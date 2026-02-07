@@ -70,6 +70,7 @@ interface ProgressUpdatePayload {
   waitingForApproval?: boolean;
   context?: string;
   elapsedMs: number;
+  activeFilePath?: string;
 }
 
 interface CheckpointPayload {
@@ -139,7 +140,9 @@ function App() {
   const [checkpoint, setCheckpoint] = useState<CheckpointPayload | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [lifecycleStage, setLifecycleStage] = useState<'sprout' | 'bloom' | 'compost' | undefined>();
-  const [ritualComplete, setRitualComplete] = useState(false);
+  const [ritualComplete, setRitualComplete] = useState<boolean>(false);
+  const [activeFilePath, setActiveFilePath] = useState<string | undefined>(undefined);
+  const [showProgressDetails, setShowProgressDetails] = useState(false);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const progressBufferRef = useRef<ProgressUpdatePayload | null>(null)
@@ -360,6 +363,43 @@ function App() {
           diff: tool.diff
         }]);
         scrollToBottom();
+      } else if (message.type === 'onToolDelta') {
+        const delta = message.value;
+        setMessages(prev => {
+          const lastMsg = prev[prev.length - 1];
+
+          // If the last message is marie's, update it. If not, create a placeholder.
+          if (lastMsg && lastMsg.role === 'marie') {
+            // Update existing tool-call or transition thinking bubble
+            const isTargetMsg = lastMsg.variant === 'tool-call' && (lastMsg.toolName === delta.name || !lastMsg.toolName);
+
+            if (isTargetMsg) {
+              return [
+                ...prev.slice(0, -1),
+                {
+                  ...lastMsg,
+                  variant: 'tool-call',
+                  toolName: delta.name || lastMsg.toolName,
+                  toolInput: (lastMsg.toolInput || '') + delta.inputDelta
+                }
+              ];
+            }
+          }
+
+          // If we fall through, this is the very first delta of a new tool call sequence
+          return [
+            ...prev,
+            {
+              role: 'marie',
+              variant: 'tool-call',
+              toolName: delta.name,
+              toolInput: delta.inputDelta,
+              text: '',
+              timestamp: getCurrentTime()
+            }
+          ]
+        });
+        scrollToBottom();
       } else if (message.type === 'onProgressUpdate') {
         const payload = message.value as ProgressUpdatePayload
         progressBufferRef.current = payload;
@@ -373,6 +413,7 @@ function App() {
               setCompletionPercent(buffered.completionPercent || 0)
               setProgressContext(buffered.context || '')
               setAchievements(buffered.achieved || [])
+              setActiveFilePath(buffered.activeFilePath)
             }
             progressTimerRef.current = null;
           }, 100); // 100ms throttle for visual stability
@@ -582,71 +623,6 @@ function App() {
         </div>
       )}
 
-      {/* Stream Status - shows during AI processing */}
-      {streamStage !== 'idle' && streamStage !== 'done' && (
-        <StreamStatus
-          stage={streamStage}
-          startedAt={streamStartedAt ?? null}
-          stepCount={stepCount}
-          toolCount={toolCount}
-          currentStep={currentStepLabel}
-          usage={tokenUsage ?? undefined}
-          completionPercent={completionPercent}
-          lifecycleStage={lifecycleStage}
-          ritualComplete={ritualComplete}
-        />
-      )}
-
-      {(progressObjectives.length > 0 || checkpoint || runError) && (
-        <div className="progress-panel">
-          <div className="progress-panel-header">
-            <span>Objective Progress</span>
-            <span className="progress-percent">{completionPercent}%</span>
-          </div>
-          {progressContext && <div className="progress-context">{progressContext}</div>}
-
-          {checkpoint && (
-            <div className={`checkpoint-banner ${checkpoint.status}`}>
-              <strong>{checkpoint.status.replace('_', ' ').toUpperCase()}:</strong> {checkpoint.summary.what}
-            </div>
-          )}
-
-          {runError && (
-            <div className="checkpoint-banner denied">Error: {runError}</div>
-          )}
-
-          {progressObjectives.length > 0 && (
-            <ul className="objective-list">
-              {progressObjectives.map(objective => (
-                <li key={objective.id} className={`objective-item ${objective.status} ${activeObjectiveId === objective.id ? 'active' : ''}`}>
-                  <span className="objective-label">{objective.label}</span>
-                  <span className="objective-state">{objective.status.replace('_', ' ')}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {achievements.length > 0 && (
-            <div className="achievement-feed">
-              <div className="achievement-title">Achieved</div>
-              <ul>
-                {achievements.slice(-4).map((achievement, idx) => (
-                  <li key={`${achievement}-${idx}`}>{achievement}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Reasoning Stream - shows AI's chain of thought */}
-      {reasoning && (
-        <ReasoningStream
-          reasoning={reasoning}
-          isStreaming={streamStage !== 'idle' && streamStage !== 'done'}
-        />
-      )}
-
       <div
         className="messages-list"
         ref={messagesListRef}
@@ -668,12 +644,101 @@ function App() {
                 diff={msg.diff}
               />
             ))}
-            {marieStatus === 'thinking' && (
-              <Message role="marie" variant="thinking" />
-            )}
             <div ref={messagesEndRef} />
           </>
         )}
+      </div>
+
+      {/* Live Activity Area - Consolidation of all status into a slim inline bar with overlay details */}
+      <div className={`live-activity-area ${showProgressDetails ? 'detailed' : 'compact'}`}>
+        {/* Inline Status Bar - Single strip of info */}
+        {(streamStage !== 'idle' && streamStage !== 'done') && (
+          <div className="inline-status-bar">
+            <div className="status-compact-info">
+              <StreamStatus
+                stage={streamStage}
+                startedAt={streamStartedAt ?? null}
+                stepCount={stepCount}
+                toolCount={toolCount}
+                currentStep={currentStepLabel}
+                usage={tokenUsage ?? undefined}
+                completionPercent={completionPercent}
+                lifecycleStage={lifecycleStage}
+                ritualComplete={ritualComplete}
+                activeFilePath={activeFilePath}
+                compact={true}
+              />
+              {reasoning && !showProgressDetails && (
+                <span className="inline-thinking-label">Marie is thinking...</span>
+              )}
+            </div>
+
+            <div className="status-actions">
+              {(progressObjectives.length > 0 || reasoning) && (
+                <button
+                  className="details-toggle-btn"
+                  onClick={() => setShowProgressDetails(!showProgressDetails)}
+                >
+                  {showProgressDetails ? 'Close Details' : 'View Details'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Overlays - Absolute positioned to avoid pushing chat up */}
+        <div className={`activity-overlay-container ${showProgressDetails ? 'visible' : 'hidden'}`}>
+          {/* Progress Overlay */}
+          {(progressObjectives.length > 0 || checkpoint || runError) && (
+            <div className="progress-panel overlay">
+              <div className="progress-panel-header">
+                <span>Objective Progress</span>
+                <span className="progress-percent">{completionPercent}%</span>
+              </div>
+              {progressContext && <div className="progress-context">{progressContext}</div>}
+
+              {checkpoint && (
+                <div className={`checkpoint-banner ${checkpoint.status}`}>
+                  <strong>{checkpoint.status.replace('_', ' ').toUpperCase()}:</strong> {checkpoint.summary.what}
+                </div>
+              )}
+
+              {runError && (
+                <div className="checkpoint-banner denied">Error: {runError}</div>
+              )}
+
+              {progressObjectives.length > 0 && (
+                <ul className="objective-list">
+                  {progressObjectives.map(objective => (
+                    <li key={objective.id} className={`objective-item ${objective.status} ${activeObjectiveId === objective.id ? 'active' : ''}`}>
+                      <span className="objective-label">{objective.label}</span>
+                      <span className="objective-state">{objective.status.replace('_', ' ')}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {achievements.length > 0 && (
+                <div className="achievement-feed">
+                  <div className="achievement-title">Achieved</div>
+                  <ul>
+                    {achievements.slice(-4).map((achievement, idx) => (
+                      <li key={`${achievement}-${idx}`}>{achievement}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Reasoning Overlay */}
+          {reasoning && (
+            <ReasoningStream
+              reasoning={reasoning}
+              isStreaming={streamStage !== 'idle' && streamStage !== 'done'}
+            />
+          )}
+        </div>
       </div>
 
       <ScrollToBottom
@@ -685,9 +750,13 @@ function App() {
       <InputArea
         onSend={sendMessage}
         onStop={handleStop}
-        disabled={marieStatus !== 'idle' && marieStatus !== 'thinking'}
+        disabled={marieStatus !== 'idle'}
         isLoading={marieStatus === 'thinking' || marieStatus === 'responding'}
-        placeholder={marieStatus === 'thinking' ? "Marie is thinking..." : "Ask Marie... (/help for commands)"}
+        placeholder={
+          marieStatus === 'thinking' ? "Marie is thinking..." :
+            marieStatus === 'responding' ? "Marie is responding..." :
+              "Ask Marie... (/help for commands)"
+        }
       />
 
       <ConfirmationModal

@@ -50,6 +50,7 @@ export type MarieStreamEvent =
         context?: string;
         lifecycleStage?: 'sprout' | 'bloom' | 'compost';
         ritualComplete?: boolean;
+        activeFilePath?: string;
         elapsedMs: number;
     }
     | {
@@ -58,6 +59,13 @@ export type MarieStreamEvent =
         status: 'awaiting_approval' | 'approved' | 'denied';
         toolName: string;
         summary: { what: string; why: string; impact: string };
+        elapsedMs: number;
+    }
+    | {
+        type: 'tool_delta';
+        runId: string;
+        name: string;
+        inputDelta: string;
         elapsedMs: number;
     }
     | { type: 'run_error'; runId: string; elapsedMs: number; message: string };
@@ -74,12 +82,14 @@ export interface RunTelemetry {
     currentContext?: string;
     lifecycleStage?: 'sprout' | 'bloom' | 'compost';
     ritualComplete?: boolean;
+    activeFilePath?: string;
     usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; reasoningTokens?: number };
 }
 
 export interface MarieCallbacks {
     onStream?: (chunk: string) => void;
     onTool?: (tool: { name: string, input: any, diff?: { old: string, new: string } }) => void;
+    onToolDelta?: (delta: { name: string, inputDelta: string }) => void;
     onEvent?: (event: MarieStreamEvent) => void;
 }
 
@@ -90,4 +100,5 @@ export interface ProgressUpdate {
     achieved?: string[];
     lifecycleStage?: 'sprout' | 'bloom' | 'compost';
     ritualComplete?: boolean;
+    activeFilePath?: string;
 }

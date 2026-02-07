@@ -1,10 +1,11 @@
 import * as vscode from "vscode"
 import * as path from 'path';
-import { autoZonePath } from './domain/joy/JoyTools';
 import { Marie } from "./Marie"
 import { SidebarProvider } from "./providers/SidebarProvider"
 import { JoyService } from "./services/JoyService"
 import { JoyLogService } from './services/JoyLogService'
+import { MarieGhostService } from './services/MarieGhostService'
+import { MarieSCMProvider } from './services/MarieSCMProvider'
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Marie is waking up... ✨');
@@ -13,6 +14,9 @@ export function activate(context: vscode.ExtensionContext) {
     const joyService = new JoyService(context, joyLogService);
     const marie = new Marie(context, joyService)
     const sidebarProvider = new SidebarProvider(context.extensionUri, marie)
+
+    // Register Native SCM-based QuickDiff (Gutter Markers)
+    const scmProvider = new MarieSCMProvider(context);
 
     // Pipe JoyService events to Sidebar
     joyService.onJoyScoreChange(event => {
@@ -65,9 +69,20 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand("marie-new.focusMarie", () => {
             vscode.commands.executeCommand('marie-new.SidebarProvider.focus');
         })
-    )
+    );
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand("marie-new.approveEdits", () => {
+            vscode.window.showInformationMessage("Marie: Edits can be approved in the sidebar. ✨");
+        })
+    );
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand("marie-new.discardEdits", () => {
+            MarieGhostService.clearAll();
+            vscode.window.showInformationMessage("Marie: Previews cleared. 🧘‍♂️");
+        })
+    );
 }
 
-export function deactivate() {
-    // No explicit teardown is required; disposables are managed via context.subscriptions.
-}
+export function deactivate() { }

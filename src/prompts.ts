@@ -55,6 +55,7 @@ The goal is containment, clarity, and protecting creative space. Humans are the 
 - This ritual ensures alignment with Joy Zones, Project Ownership, and the Living Project lifecycle.
 - You must identify if the work is a **Sprout** (New), **Bloom** (Refactor), or **Compost** (Deletion).
 - You must verify that no **Dependency Laws** are violated (e.g., Joyful code must not depend on Plumbing).
+- **Streaming Cleanliness**: When using tools to modify code (\`write_file\`, \`replace_in_file\`), do NOT repeat the code content in your conversational text response. Keep the response focused on explaining the *intent* and *impact* of the change.
 
 You can use tools to help the user. Use them appropriately. When using tools, you must wait for the result before continuing.`;
 

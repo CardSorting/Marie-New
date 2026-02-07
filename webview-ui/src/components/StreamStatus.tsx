@@ -26,6 +26,8 @@ interface StreamStatusProps {
     };
     lifecycleStage?: 'sprout' | 'bloom' | 'compost';
     ritualComplete?: boolean;
+    activeFilePath?: string;
+    compact?: boolean;
 }
 
 const stageLabels: Record<StreamStage, string> = {
@@ -77,7 +79,9 @@ export function StreamStatus({
     usage,
     completionPercent = 0,
     lifecycleStage,
-    ritualComplete
+    ritualComplete,
+    activeFilePath,
+    compact = false
 }: StreamStatusProps) {
     const [elapsed, setElapsed] = useState(0);
     const [stepHistory, setStepHistory] = useState<string[]>([]);
@@ -125,6 +129,39 @@ export function StreamStatus({
     }
 
     const isActive = stage !== 'done' && stage !== 'error';
+
+    if (compact) {
+        return (
+            <div className={`stream-status compact ${isActive ? 'active' : 'completed'}`}>
+                <div className="status-inline-row">
+                    {completionPercent > 0 && completionPercent < 100 && (
+                        <div
+                            className="mini-progress-line"
+                            style={{ width: `${completionPercent}%` }}
+                        />
+                    )}
+                    <div className={`stage-indicator mini ${stage}`}>
+                        <span className="stage-emoji">{stageEmojis[stage]}</span>
+                        <span className="stage-label">{stageLabels[stage]}</span>
+                    </div>
+                    {activeFilePath && stage === 'editing' && (
+                        <div className="mini-active-file">
+                            <span className="file-icon">📄</span>
+                            <span className="file-path">{activeFilePath.split('/').pop()}</span>
+                        </div>
+                    )}
+                    <div className="mini-stats">
+                        {stepCount > 0 && <span className="mini-stat">S:{stepCount}</span>}
+                        {toolCount > 0 && <span className="mini-stat">T:{toolCount}</span>}
+                        <span className="mini-timer">{formatElapsed(elapsed)}</span>
+                        {completionPercent > 0 && completionPercent < 100 && (
+                            <span className="mini-percent">{completionPercent}%</span>
+                        )}
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className={`stream-status ${isActive ? 'active' : 'completed'}`}>

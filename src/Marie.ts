@@ -17,7 +17,7 @@ export class Marie {
     private automationService: JoyAutomationService;
     private messages: any[] = [];
 
-    constructor(private context: vscode.ExtensionContext, private joyService: JoyService) {
+    constructor(private context: vscode.ExtensionContext, public readonly joyService: JoyService) {
         this.toolRegistry = new ToolRegistry();
         this.automationService = new JoyAutomationService(context, joyService);
         this.registerTools();

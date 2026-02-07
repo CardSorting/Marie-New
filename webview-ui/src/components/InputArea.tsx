@@ -102,7 +102,7 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
                     placeholder={placeholder || "Ask Marie..."}
-                    disabled={disabled && !isLoading}
+                    disabled={disabled || isLoading}
                     rows={1}
                 />
                 <button

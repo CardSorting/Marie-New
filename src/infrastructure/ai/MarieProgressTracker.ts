@@ -27,6 +27,10 @@ export class MarieProgressTracker {
         }
     }
 
+    public emitStream(chunk: string) {
+        this.callbacks?.onStream?.(chunk);
+    }
+
     public emitProgressUpdate(context?: string) {
         if (context) {
             this.run.currentContext = context;
@@ -46,6 +50,7 @@ export class MarieProgressTracker {
             context: this.run.currentContext,
             lifecycleStage: this.run.lifecycleStage,
             ritualComplete: this.run.ritualComplete,
+            activeFilePath: this.run.activeFilePath,
             elapsedMs: Date.now() - this.run.startedAt,
         });
     }

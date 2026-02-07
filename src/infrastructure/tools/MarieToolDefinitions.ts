@@ -183,6 +183,28 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     });
 
     registry.register({
+        name: "replace_in_file",
+        description: "Replace a specific string with another in a file. Surgical and mindful.",
+        isDestructive: true,
+        input_schema: {
+            type: "object",
+            properties: {
+                path: { type: "string" },
+                search: { type: "string" },
+                replace: { type: "string" }
+            },
+            required: ["path", "search", "replace"]
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'path');
+            const s = getStringArg(args, 'search');
+            const r = getStringArg(args, 'replace');
+            const { replaceInFile } = await import("../../plumbing/filesystem/FileService.js");
+            return await replaceInFile(p, s, r);
+        }
+    });
+
+    registry.register({
         name: "generate_joy_dashboard",
         description: "Generate a JOY.md dashboard for the workspace.",
         input_schema: { type: "object", properties: { rootPath: { type: "string" } }, required: ["rootPath"] },

@@ -176,6 +176,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                                     type: 'onCheckpointState',
                                     value: event
                                 });
+                            } else if (event.type === 'tool_delta') {
+                                webviewView.webview.postMessage({
+                                    type: 'onToolDelta',
+                                    value: { name: event.name, inputDelta: event.inputDelta }
+                                });
                             } else if (event.type === 'run_error') {
                                 webviewView.webview.postMessage({
                                     type: 'onRunError',
