@@ -15,6 +15,9 @@ export function activate(context: vscode.ExtensionContext) {
     const marie = new Marie(context, joyService)
     const sidebarProvider = new SidebarProvider(context.extensionUri, marie)
 
+    // Init stability-critical services
+    MarieGhostService.init(context);
+
     // Register Native SCM-based QuickDiff (Gutter Markers)
     const scmProvider = new MarieSCMProvider(context);
 

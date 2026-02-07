@@ -67,6 +67,10 @@ export class MarieEventDispatcher {
         }
     }
 
+    public clear() {
+        this.toolNames.clear();
+    }
+
     private updateStage(event: any) {
         const run = this.tracker.getRun();
         const stage = event.stage;

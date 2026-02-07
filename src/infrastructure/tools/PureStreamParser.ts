@@ -29,7 +29,8 @@ export class PureStreamParser {
         result.search = this.extractString(buffer, '"search":');
         result.replace = this.extractString(buffer, '"replace":');
 
-        const lineStartMatch = buffer.match(/"line_start"\s*:\s*(\d+)/);
+        // Hardened numeric parsing for line_start (ensure it's a key-value pair)
+        const lineStartMatch = buffer.match(/[{"\s,]"line_start"\s*:\s*(\d+)/);
         if (lineStartMatch) {
             result.line_start = parseInt(lineStartMatch[1]);
         }
@@ -38,10 +39,13 @@ export class PureStreamParser {
     }
 
     private extractString(buffer: string, key: string): string | undefined {
-        const start = buffer.indexOf(key);
-        if (start === -1) return undefined;
+        // Find keys preceded by curly braces or commas to ensure they are property names
+        const keyPattern = new RegExp(`[{"\\s,]${key}`);
+        const keyMatch = buffer.match(keyPattern);
+        if (!keyMatch || keyMatch.index === undefined) return undefined;
 
-        const firstQuote = buffer.indexOf('"', start + key.length);
+        const start = keyMatch.index + keyMatch[0].length;
+        const firstQuote = buffer.indexOf('"', start);
         if (firstQuote === -1) return undefined;
 
         let rawContent = buffer.substring(firstQuote + 1);
@@ -68,12 +72,22 @@ export class PureStreamParser {
     }
 
     private unescape(str: string): string {
-        return str
-            .replace(/\\n/g, '\n')
-            .replace(/\\r/g, '\r')
-            .replace(/\\"/g, '"')
-            .replace(/\\t/g, '\t')
-            .replace(/\\\\/g, '\\');
+        return str.replace(/\\(u[0-9a-fA-F]{4}|[^u])/g, (_, escape) => {
+            if (escape.startsWith('u')) {
+                return String.fromCharCode(parseInt(escape.substring(1), 16));
+            }
+            switch (escape) {
+                case 'n': return '\n';
+                case 'r': return '\r';
+                case 't': return '\t';
+                case 'b': return '\b';
+                case 'f': return '\f';
+                case '"': return '"';
+                case '\\': return '\\';
+                case '/': return '/';
+                default: return escape;
+            }
+        });
     }
 
     public clear(toolCallId: string) {

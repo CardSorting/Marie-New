@@ -8,6 +8,7 @@ import { MarieSCMProvider } from './MarieSCMProvider.js';
 export class MarieGhostService {
     private static parser = new PureStreamParser();
     private static lastUpdate = 0;
+    private static activeGhosts = new Map<string, { uri: string, range: vscode.Range, text: string }>();
 
     private static ghostDecoration = vscode.window.createTextEditorDecorationType({
         before: {
@@ -20,30 +21,46 @@ export class MarieGhostService {
         isWholeLine: true
     });
 
+    public static init(context: vscode.ExtensionContext) {
+        // Ensure ghosts persist across tab switches
+        context.subscriptions.push(
+            vscode.window.onDidChangeVisibleTextEditors(() => {
+                const uris = new Set(Array.from(this.activeGhosts.values()).map(g => g.uri));
+                uris.forEach(u => this.refreshDecorations(vscode.Uri.parse(u)));
+            })
+        );
+    }
+
     public static handleDelta(toolCallId: string, name: string, delta: string) {
         if (!['write_file', 'replace_in_file', 'write_to_file'].includes(name)) return;
 
         const input = this.parser.append(toolCallId, delta);
-        if (input.path && input.content !== undefined) {
+        const hasContent = input.content !== undefined || input.replace !== undefined;
+
+        if (input.path && hasContent) {
             const uri = vscode.Uri.file(input.path);
             const now = Date.now();
 
             if (now - this.lastUpdate > 40) {
-                this.updateGhost(uri, input);
+                this.updateGhost(toolCallId, uri, input);
                 this.lastUpdate = now;
             }
         }
     }
 
-    private static updateGhost(uri: vscode.Uri, input: PartialToolInput) {
+    private static updateGhost(toolCallId: string, uri: vscode.Uri, input: PartialToolInput) {
         const editors = vscode.window.visibleTextEditors.filter(e => e.document.uri.toString() === uri.toString());
-        editors.forEach(editor => {
-            let targetLine = 0;
+        if (editors.length === 0) return;
 
-            if (input.line_start !== undefined) {
-                targetLine = Math.max(0, input.line_start - 1);
-            } else if (input.old_content) {
-                const snapshot = input.old_content.substring(0, 30);
+        const editor = editors[0];
+        let targetLine = 0;
+
+        if (input.line_start !== undefined) {
+            targetLine = Math.max(0, input.line_start - 1);
+        } else if (input.old_content || input.search) {
+            const searchString = input.search || input.old_content || '';
+            const snapshot = searchString.substring(0, 30);
+            if (snapshot) {
                 for (let i = 0; i < editor.document.lineCount; i++) {
                     if (editor.document.lineAt(i).text.includes(snapshot)) {
                         targetLine = i;
@@ -51,37 +68,51 @@ export class MarieGhostService {
                     }
                 }
             }
+        }
 
-            const range = new vscode.Range(targetLine, 0, targetLine, 0);
-            const previewText = input.replace || input.content || '';
-            const textPreview = ` $(sync~spin) Proposed: ${previewText.substring(0, 80).replace(/\n/g, ' ')}...`;
+        const range = new vscode.Range(targetLine, 0, targetLine, 0);
+        const previewText = input.replace || input.content || '';
+        const textPreview = ` $(sync~spin) Proposed: ${previewText.substring(0, 80).replace(/\n/g, ' ')}...`;
 
-            editor.setDecorations(this.ghostDecoration, [{
-                range,
-                renderOptions: {
-                    before: {
-                        contentText: textPreview
-                    }
-                }
-            }]);
+        this.activeGhosts.set(toolCallId, { uri: uri.toString(), range, text: textPreview });
+        this.refreshDecorations(uri);
+        MarieSCMProvider.getInstance()?.registerDiff(uri, uri);
+    }
 
-            MarieSCMProvider.getInstance()?.registerDiff(uri, uri);
-        });
+    private static refreshDecorations(uri: vscode.Uri) {
+        const uriStr = uri.toString();
+        const relevantGhosts = Array.from(this.activeGhosts.values()).filter(g => g.uri === uriStr);
+        const decorations = relevantGhosts.map(g => ({
+            range: g.range,
+            renderOptions: {
+                before: { contentText: g.text }
+            }
+        }));
+
+        vscode.window.visibleTextEditors
+            .filter(e => e.document.uri.toString() === uriStr)
+            .forEach(e => e.setDecorations(this.ghostDecoration, decorations));
     }
 
     public static clear(toolCallId: string) {
+        const ghost = this.activeGhosts.get(toolCallId);
+        if (ghost) {
+            this.activeGhosts.delete(toolCallId);
+            this.refreshDecorations(vscode.Uri.parse(ghost.uri));
+            // Only clear SCM if no more ghosts for this URI
+            const remaining = Array.from(this.activeGhosts.values()).some(g => g.uri === ghost.uri);
+            if (!remaining) {
+                MarieSCMProvider.getInstance()?.clear(vscode.Uri.parse(ghost.uri));
+            }
+        }
         this.parser.clear(toolCallId);
-        vscode.window.visibleTextEditors.forEach(e => {
-            e.setDecorations(this.ghostDecoration, []);
-            MarieSCMProvider.getInstance()?.clear(e.document.uri);
-        });
     }
 
     public static clearAll() {
+        const uris = new Set(Array.from(this.activeGhosts.values()).map(g => g.uri));
+        this.activeGhosts.clear();
         this.parser.clearAll();
-        vscode.window.visibleTextEditors.forEach(e => {
-            e.setDecorations(this.ghostDecoration, []);
-            MarieSCMProvider.getInstance()?.clearAll();
-        });
+        uris.forEach(u => this.refreshDecorations(vscode.Uri.parse(u)));
+        MarieSCMProvider.getInstance()?.clearAll();
     }
 }

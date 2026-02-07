@@ -4,7 +4,7 @@ import { MarieProgressTracker } from "./MarieProgressTracker";
 import { RitualService } from "../../domain/joy/RitualService";
 import { getStringArg } from "../tools/ToolUtils";
 import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
-import { MarieGhostService } from "../../services/MarieGhostService";
+import { MarieGhostService } from "../../services/MarieGhostService.js";
 
 /**
  * Handles the validation and execution of AI tool calls.
@@ -64,6 +64,7 @@ export class MarieToolProcessor {
             });
             return result;
         } catch (error) {
+            MarieGhostService.clear(toolUse.id);
             const msg = `Error: ${getErrorMessage(error)}`;
             this.recordError(toolName, msg);
             return msg;

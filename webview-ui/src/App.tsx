@@ -149,10 +149,45 @@ function App() {
   const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messagesListRef = useRef<HTMLDivElement>(null)
+  const activityAreaRef = useRef<HTMLDivElement>(null)
+  const isAtBottomRef = useRef(true)
 
   useEffect(() => {
     // Check project health on wake up
     vscode.postMessage({ type: 'getProjectHealth' });
+
+    // IntersectionObserver for robust bottom tracking
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isAtBottomRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) {
+          setHasUnreadMessages(false);
+          setShowScrollButton(false);
+        }
+      },
+      { root: messagesListRef.current, threshold: 0.1 }
+    );
+
+    if (messagesEndRef.current) {
+      observer.observe(messagesEndRef.current);
+    }
+
+    // ResizeObserver for dynamic activity area padding
+    const resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const height = entry.contentRect.height;
+        document.documentElement.style.setProperty('--activity-area-height', `${height + 20}px`);
+      }
+    });
+
+    if (activityAreaRef.current) {
+      resizeObserver.observe(activityAreaRef.current);
+    }
+
+    return () => {
+      observer.disconnect();
+      resizeObserver.disconnect();
+    };
   }, []);
 
   const triggerSparkles = () => {
@@ -199,27 +234,47 @@ function App() {
     }, duration);
   }
 
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-    setHasUnreadMessages(false)
+  const scrollToBottom = (smooth = true) => {
+    if (!messagesEndRef.current) return;
+
+    // Use requestAnimationFrame to ensure DOM is ready and reduce layout thrashing
+    requestAnimationFrame(() => {
+      messagesEndRef.current?.scrollIntoView({
+        behavior: smooth ? 'smooth' : 'auto',
+        block: 'end'
+      });
+      setHasUnreadMessages(false);
+      isAtBottomRef.current = true;
+    });
   }
 
   const handleScroll = () => {
     if (!messagesListRef.current) return
     const { scrollTop, scrollHeight, clientHeight } = messagesListRef.current
-    const isNearBottom = scrollHeight - scrollTop - clientHeight < 100
-    setShowScrollButton(!isNearBottom)
 
-    if (isNearBottom) {
-      setHasUnreadMessages(false)
-    }
+    // Fallback: manual check only if observer isn't enough for button visibility
+    const isNearBottom = scrollHeight - scrollTop - clientHeight < 40
+    setShowScrollButton(!isNearBottom && !isAtBottomRef.current)
   }
 
   useEffect(() => {
-    if (!showScrollButton) {
-      scrollToBottom()
+    // Check if we should auto-scroll
+    let shouldScroll = isAtBottomRef.current;
+
+    // Magnetic Snap: If within 100px of bottom, force snap to bottom
+    // This handles cases where the user scrolled up slightly but is effectively still "monitoring" the stream
+    if (!shouldScroll && messagesListRef.current) {
+      const { scrollTop, scrollHeight, clientHeight } = messagesListRef.current;
+      if (scrollHeight - scrollTop - clientHeight < 100) {
+        shouldScroll = true;
+      }
+    }
+
+    if (shouldScroll) {
+      // Instant scroll during streaming (responding) to prevent jitter
+      // Smooth scroll only when the response is complete (idle)
+      scrollToBottom(marieStatus === 'idle');
     } else {
-      // If we are scrolled up and a new message comes in, show the beacon
       setHasUnreadMessages(true)
     }
   }, [messages, marieStatus])
@@ -276,7 +331,6 @@ function App() {
             }];
           }
         });
-        scrollToBottom(); // Auto-scroll to follow stream
       } else if (message.type === 'onSettings') {
         setSettings(message.value)
       } else if (message.type === 'onToast') {
@@ -362,7 +416,6 @@ function App() {
           toolInput: tool.input,
           diff: tool.diff
         }]);
-        scrollToBottom();
       } else if (message.type === 'onToolDelta') {
         const delta = message.value;
         setMessages(prev => {
@@ -399,7 +452,6 @@ function App() {
             }
           ]
         });
-        scrollToBottom();
       } else if (message.type === 'onProgressUpdate') {
         const payload = message.value as ProgressUpdatePayload
         progressBufferRef.current = payload;
@@ -424,6 +476,14 @@ function App() {
       } else if (message.type === 'onRunError') {
         setRunError(message.value?.message || 'Unknown run error')
         setStreamStage('error')
+        // Cleanup: ensure no dangling 'executing' states
+        setMessages(prev => {
+          const lastMsg = prev[prev.length - 1];
+          if (lastMsg && lastMsg.role === 'marie' && lastMsg.variant === 'tool-call' && !lastMsg.toolInput) {
+            return prev.slice(0, -1);
+          }
+          return prev;
+        });
       } else if (message.type === 'onRitualUpdate') {
         const event = message.value;
         if (event.lifecycleStage) setLifecycleStage(event.lifecycleStage);
@@ -624,7 +684,7 @@ function App() {
       )}
 
       <div
-        className="messages-list"
+        className={`messages-list ${hasUnreadMessages ? 'has-unread-pulse' : ''}`}
         ref={messagesListRef}
         onScroll={handleScroll}
       >
@@ -650,7 +710,7 @@ function App() {
       </div>
 
       {/* Live Activity Area - Consolidation of all status into a slim inline bar with overlay details */}
-      <div className={`live-activity-area ${showProgressDetails ? 'detailed' : 'compact'}`}>
+      <div className={`live-activity-area ${showProgressDetails ? 'detailed' : 'compact'}`} ref={activityAreaRef}>
         {/* Inline Status Bar - Single strip of info */}
         {(streamStage !== 'idle' && streamStage !== 'done') && (
           <div className="inline-status-bar">

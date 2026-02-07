@@ -59,6 +59,7 @@ export class MarieEngine {
         tracker.setObjectiveStatus('execute_plan', 'completed');
         tracker.setObjectiveStatus('deliver_result', 'completed');
         MarieGhostService.clearAll();
+        dispatcher.clear();
         tracker.emitProgressUpdate('Final response delivered.');
         return finalContent;
     }
