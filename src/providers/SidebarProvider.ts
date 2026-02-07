@@ -1,0 +1,213 @@
+import * as vscode from "vscode"
+import { Marie } from "../Marie"
+
+export class SidebarProvider implements vscode.WebviewViewProvider {
+    private _view?: vscode.WebviewView
+    private _statusBar?: vscode.StatusBarItem
+
+    constructor(
+        private readonly _extensionUri: vscode.Uri,
+        private readonly _marie: Marie
+    ) { }
+
+    public setStatusBar(item: vscode.StatusBarItem) {
+        this._statusBar = item;
+    }
+
+    public postMessage(message: any) {
+        if (this._view) {
+            this._view.webview.postMessage(message);
+        }
+    }
+
+    public resolveWebviewView(
+        webviewView: vscode.WebviewView,
+        _context: vscode.WebviewViewResolveContext,
+        _token: vscode.CancellationToken
+    ) {
+        this._view = webviewView
+
+        webviewView.webview.options = {
+            enableScripts: true,
+            localResourceRoots: [this._extensionUri],
+        }
+
+        webviewView.webview.html = this._getHtmlForWebview(webviewView.webview)
+
+        // Send initial settings
+        const config = vscode.workspace.getConfiguration('marie');
+        webviewView.webview.postMessage({
+            type: 'onSettings',
+            value: {
+                apiKey: config.get('apiKey'),
+                openrouterApiKey: config.get('openrouterApiKey'),
+                aiProvider: config.get('aiProvider'),
+                model: config.get('model')
+            }
+        });
+
+        webviewView.webview.onDidReceiveMessage(async (data) => {
+            switch (data.type) {
+                case "showDiff": {
+                    const { modified } = data.value;
+                    const editor = vscode.window.activeTextEditor;
+                    if (editor) {
+                        const original = editor.document.getText();
+                        const fileName = vscode.workspace.asRelativePath(editor.document.fileName);
+
+                        const doc = await vscode.workspace.openTextDocument({
+                            content: original,
+                            language: editor.document.languageId
+                        });
+                        const newDoc = await vscode.workspace.openTextDocument({
+                            content: modified,
+                            language: editor.document.languageId
+                        });
+
+                        vscode.commands.executeCommand('vscode.diff', doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
+                    } else {
+                        vscode.window.showWarningMessage("Please open a file to preview changes against.");
+                    }
+                    break;
+                }
+                case "insertAtCursor": {
+                    const editor = vscode.window.activeTextEditor;
+                    if (editor) {
+                        editor.edit(editBuilder => {
+                            editBuilder.insert(editor.selection.active, data.value);
+                        });
+                        vscode.window.showInformationMessage("Code inserted at cursor. ✨");
+                    }
+                    break;
+                }
+                case "onStatusChange": {
+                    if (this._statusBar) {
+                        const status = data.value as 'idle' | 'thinking' | 'responding';
+                        if (status === 'thinking') {
+                            this._statusBar.text = "$(loading~spin) Marie is thinking...";
+                            this._statusBar.color = new vscode.ThemeColor('progressBar.background');
+                        } else if (status === 'responding') {
+                            this._statusBar.text = "$(pencil) Marie is responding...";
+                            this._statusBar.color = new vscode.ThemeColor('textLink.foreground');
+                        } else {
+                            this._statusBar.text = "$(sparkle) Marie";
+                            this._statusBar.color = undefined;
+                        }
+                    }
+                    break;
+                }
+                case "onMessage": {
+                    if (!data.value) return
+                    const response = await this._marie.handleMessage(data.value)
+                    webviewView.webview.postMessage({
+                        type: 'onResponse',
+                        value: response
+                    })
+                    break;
+                }
+                case "updateSettings": {
+                    const config = vscode.workspace.getConfiguration('marie');
+                    const { apiKey, openrouterApiKey, aiProvider, model } = data.value;
+                    await config.update('apiKey', apiKey, vscode.ConfigurationTarget.Global);
+                    await config.update('openrouterApiKey', openrouterApiKey, vscode.ConfigurationTarget.Global);
+                    await config.update('aiProvider', aiProvider, vscode.ConfigurationTarget.Global);
+                    await config.update('model', model, vscode.ConfigurationTarget.Global);
+                    vscode.window.showInformationMessage('Marie settings updated! ✨');
+                    break;
+                }
+                case "openFile": {
+                    const fileName = data.value;
+                    const workspaceFolders = vscode.workspace.workspaceFolders;
+                    if (workspaceFolders) {
+                        const uri = vscode.Uri.joinPath(workspaceFolders[0].uri, fileName);
+                        vscode.commands.executeCommand('vscode.open', uri);
+                    }
+                    break;
+                }
+                case "getProjectHealth": {
+                    const health = await this._marie.joyService.getProjectHealth();
+                    webviewView.webview.postMessage({
+                        type: 'onProjectHealth',
+                        value: health
+                    });
+                    break;
+                }
+                case "getJoyLog": {
+                    const log = this._marie.joyService.getProjectHealth(); // This returns log too
+                    break;
+                }
+                case "foldCode": {
+                    vscode.commands.executeCommand('editor.foldAll');
+                    vscode.window.showInformationMessage("Code folded to reveal the spark of joy. ✨");
+                    break;
+                }
+                case "insertCode": {
+                    const editor = vscode.window.activeTextEditor;
+                    if (editor) {
+                        editor.edit(editBuilder => {
+                            editBuilder.insert(editor.selection.active, data.value);
+                        });
+                    }
+                    break;
+                }
+            }
+        });
+
+        // Initial file sync
+        this._sendActiveFileData(vscode.window.activeTextEditor?.document);
+
+        // Listen for active editor changes
+        vscode.window.onDidChangeActiveTextEditor(e => {
+            this._sendActiveFileData(e?.document);
+        });
+    }
+
+    public clearChat() {
+        if (this._view) {
+            this._view.webview.postMessage({ type: 'triggerClear' });
+        }
+    }
+
+    private _sendActiveFileData(document: vscode.TextDocument | undefined) {
+        if (this._view) {
+            const fileName = document ? vscode.workspace.asRelativePath(document.fileName) : 'No active file';
+            this._view.webview.postMessage({
+                type: 'onActiveFile',
+                value: fileName
+            });
+        }
+    }
+
+    private _getHtmlForWebview(webview: vscode.Webview) {
+        const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.js"));
+        const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.css"));
+
+        const nonce = getNonce();
+
+        return `<!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <link href="${styleUri}" rel="stylesheet">
+                <title>Marie Chat</title>
+            </head>
+            <body>
+                <div id="root"></div>
+                <script nonce="${nonce}">
+                    const vscode = acquireVsCodeApi();
+                </script>
+                <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
+            </body>
+            </html>`;
+    }
+}
+
+function getNonce() {
+    let text = "";
+    const possible = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    for (let i = 0; i < 32; i++) {
+        text += possible.charAt(Math.floor(Math.random() * possible.length));
+    }
+    return text;
+}
