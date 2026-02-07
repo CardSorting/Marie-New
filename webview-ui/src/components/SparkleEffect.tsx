@@ -42,7 +42,7 @@ export function SparkleEffect() {
                         width: `${s.size}px`,
                         height: `${s.size}px`,
                         boxShadow: `0 0 ${s.size}px ${s.color}`
-                    } as any}
+                    } as React.CSSProperties}
                 />
             ))}
         </div>,

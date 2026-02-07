@@ -1,9 +1,17 @@
+import type { JsonObjectSchema } from "../ai/AIProvider";
+
 export interface ToolDefinition {
     name: string;
     description: string;
-    input_schema: object;
+    input_schema: JsonObjectSchema;
     isDestructive?: boolean;
-    execute: (args: any) => Promise<string>;
+    execute: (args: Record<string, unknown>) => Promise<string>;
+}
+
+export interface RegisteredTool {
+    name: string;
+    description: string;
+    input_schema: JsonObjectSchema;
 }
 
 export class ToolRegistry {
@@ -17,7 +25,7 @@ export class ToolRegistry {
         return this.tools.get(name);
     }
 
-    getTools(): any[] {
+    getTools(): RegisteredTool[] {
         return Array.from(this.tools.values()).map(t => ({
             name: t.name,
             description: t.description,
@@ -25,7 +33,7 @@ export class ToolRegistry {
         }));
     }
 
-    async execute(name: string, args: any): Promise<string> {
+    async execute(name: string, args: Record<string, unknown>): Promise<string> {
         const tool = this.tools.get(name);
         if (!tool) {
             throw new Error(`Tool ${name} not found`);

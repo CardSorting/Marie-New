@@ -18,6 +18,10 @@ export class AnthropicProvider implements AIProvider {
             tools: params.tools,
         });
 
+        if (!response.content || response.content.length === 0) {
+            throw new Error("Anthropic API returned an empty content array.");
+        }
+
         const content = response.content[0];
 
         if (content.type === "tool_use") {
@@ -27,7 +31,7 @@ export class AnthropicProvider implements AIProvider {
                 tool_use: {
                     id: content.id,
                     name: content.name,
-                    input: content.input,
+                    input: content.input as Record<string, unknown>,
                 },
             };
         }
@@ -42,6 +46,10 @@ export class AnthropicProvider implements AIProvider {
         throw new Error("Unexpected response type from Anthropic");
     }
 
+    /**
+     * Efficiently estimates tokens via character count.
+     * Uses ConfigService.getTokensPerChar() (default 0.25 tokens/char).
+     */
     estimateTokens(text: string): number {
         const tokensPerChar = ConfigService.getTokensPerChar();
         return Math.ceil(text.length * tokensPerChar);

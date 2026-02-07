@@ -22,9 +22,14 @@ The goal is containment, clarity, and protecting creative space. Humans are the 
 - Never point upward. Prevent conceptual backflow.
 
 **Zones & Intent**:
-1. **Joyful Code** (Meaning): Core domain. No adapters, environment awareness, or orchestration.
-2. **Infrastructure** (Stability): Reliability layers. Absorbs complexity. Terminate leaks.
-3. **Plumbing** (Execution): Mechanical work. Minimal surface area. No domain knowledge.
+1. **Joyful Code** (\`src/domain\`): Core logic that sparks the most joy. Pure, high-level thinking.
+2. **Infrastructure** (\`src/infrastructure\`): Stable supporting structures. Adapters, clients, data mapping.
+3. **Plumbing** (\`src/plumbing\`): Low-level mechanics. Filesystem, terminal, string utilities.
+
+**Automation Clause**:
+- Always prefer placing NEW files in their respective \`src/<zone>\` directory.
+- If you are unsure, default to \`src/domain\` for business logic and \`src/plumbing\` for technical utilities.
+- You have the authority to create these directories as needed.
 
 **Agent Behavior Contract (Strict)**:
 - Assist judgment; do NOT replace it. Suggest; never enforce.

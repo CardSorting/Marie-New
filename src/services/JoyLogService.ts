@@ -11,6 +11,9 @@ export class JoyLogService {
     private static readonly STORAGE_KEY = 'marie.joyLog';
     private _log: TidyAchievement[] = [];
 
+    private readonly _onAchievementAdded = new vscode.EventEmitter<TidyAchievement>();
+    public readonly onAchievementAdded = this._onAchievementAdded.event;
+
     constructor(private readonly context: vscode.ExtensionContext) {
         this._loadLog();
     }
@@ -35,6 +38,7 @@ export class JoyLogService {
         }
 
         await this.context.globalState.update(JoyLogService.STORAGE_KEY, this._log);
+        this._onAchievementAdded.fire(achievement);
         return achievement;
     }
 

@@ -44,7 +44,7 @@ export async function generateJoyDashboard(rootPath: string): Promise<string> {
                 } else if (health.joyScore < 50) {
                     needsCare.push(`- ❤️‍🩹 **${path.basename(file)}** (Score: ${health.joyScore})`);
                 }
-            } catch (e) { }
+            } catch { /* Skip files that can't be analyzed */ }
         }
     }
 
@@ -133,7 +133,7 @@ export async function generateTidyChecklist(rootPath: string): Promise<string> {
             if (age > SENTIMENTAL_AGE_MS) {
                 sentimental.push(`- [ ] **${path.basename(file)}** (Last modified: ${stats.mtime.toISOString().split('T')[0]})`);
             }
-        } catch (e) { }
+        } catch { /* Ignore stat errors for individual files */ }
 
         if (file.endsWith('.ts') || file.endsWith('.js') || file.endsWith('.tsx') || file.endsWith('.jsx')) {
             // Check joy score for source code
@@ -144,7 +144,7 @@ export async function generateTidyChecklist(rootPath: string): Promise<string> {
                 if (health.joyScore < 80) {
                     clothes.push(`- [ ] **${path.basename(file)}** (Score: ${health.joyScore}): ${health.joyStatus}`);
                 }
-            } catch (e) { }
+            } catch { /* Skip files that can't be analyzed */ }
         } else if (file.endsWith('.md') || file.endsWith('.txt')) {
             papers.push(`- [ ] ${path.basename(file)}`);
         } else if (file.endsWith('.json') || file.endsWith('.config.js')) {
@@ -182,6 +182,308 @@ export async function generateTidyChecklist(rootPath: string): Promise<string> {
     return `Tidy checklist generated at ${tidyPath}`;
 }
 
+export async function ensureJoyZoningFolders(rootPath: string): Promise<void> {
+    const zones = ['domain', 'infrastructure', 'plumbing'];
+    const srcPath = path.join(rootPath, 'src');
+
+    try {
+        await fs.mkdir(srcPath, { recursive: true });
+        for (const zone of zones) {
+            const zonePath = path.join(srcPath, zone);
+            await fs.mkdir(zonePath, { recursive: true });
+
+            // Add a friendly README if missing
+            const readmePath = path.join(zonePath, 'README.md');
+            try {
+                await fs.access(readmePath);
+            } catch {
+                const zoneCapitalized = zone.charAt(0).toUpperCase() + zone.slice(1);
+                await fs.writeFile(readmePath, `# ${zoneCapitalized} Zone\n\nThis directory belongs to the ${zone.toUpperCase()} zone of the JOY concept.\n`, 'utf-8');
+            }
+        }
+    } catch (e) {
+        console.error("Failed to ensure JOY folders:", e);
+    }
+}
+
+export function autoZonePath(fileName: string, intent: string): string {
+    const lowerIntent = intent.toLowerCase();
+    const lowerFileName = fileName.toLowerCase();
+
+    // Heuristics for Joyful (Domain)
+    if (lowerIntent.includes('logic') || lowerIntent.includes('business') || lowerIntent.includes('core') ||
+        lowerIntent.includes('rule') || lowerIntent.includes('domain') || lowerFileName.includes('model')) {
+
+        if (lowerFileName.includes('entity')) return 'src/domain/entities';
+        if (lowerFileName.includes('value')) return 'src/domain/values';
+        if (lowerFileName.includes('event')) return 'src/domain/events';
+        return 'src/domain';
+    }
+
+    // Heuristics for Infrastructure
+    if (lowerIntent.includes('service') || lowerIntent.includes('api') || lowerIntent.includes('database') ||
+        lowerIntent.includes('adapter') || lowerIntent.includes('infrastructure') || lowerIntent.includes('client')) {
+
+        if (lowerFileName.includes('gateway') || lowerFileName.includes('client')) return 'src/infrastructure/gateways';
+        if (lowerFileName.includes('adapter')) return 'src/infrastructure/adapters';
+        if (lowerFileName.includes('repository')) return 'src/infrastructure/repositories';
+        return 'src/infrastructure';
+    }
+
+    // Heuristics for Plumbing
+    if (lowerIntent.includes('util') || lowerIntent.includes('tool') || lowerIntent.includes('system') ||
+        lowerIntent.includes('format') || lowerIntent.includes('parse') || lowerIntent.includes('plumbing')) {
+
+        if (lowerFileName.includes('tool')) return 'src/plumbing/tools';
+        if (lowerFileName.includes('util')) return 'src/plumbing/utils';
+        return 'src/plumbing';
+    }
+
+    return 'src'; // Default fallback
+}
+
+export interface ReorgProposal {
+    file: string;
+    currentPath: string;
+    suggestedPath: string;
+    reason: string;
+}
+
+export async function proposeReorganization(rootPath: string): Promise<ReorgProposal[]> {
+    const files = await getAllFiles(rootPath);
+    const proposals: ReorgProposal[] = [];
+
+    for (const file of files) {
+        if (file.includes('node_modules') || file.includes('.git') || file.includes('dist')) continue;
+        if (!file.endsWith('.ts') && !file.endsWith('.tsx') && !file.endsWith('.js')) continue;
+
+        const relativePath = path.relative(rootPath, file);
+        const content = await fs.readFile(file, 'utf-8');
+        const suggestedZone = autoZonePath(path.basename(file), content);
+        const suggestedPath = path.join(suggestedZone, path.basename(file));
+
+        if (!relativePath.startsWith(suggestedZone)) {
+            proposals.push({
+                file: path.basename(file),
+                currentPath: relativePath,
+                suggestedPath: suggestedPath,
+                reason: `Heuristics suggest this belongs in ${suggestedZone} based on purpose and content.`
+            });
+        }
+    }
+
+    return proposals;
+}
+
+export async function synthesizeZoneManuals(rootPath: string): Promise<string> {
+    const zones = ['domain', 'infrastructure', 'plumbing'];
+    let updatedCount = 0;
+
+    for (const zone of zones) {
+        const zonePath = path.join(rootPath, 'src', zone);
+        try {
+            const entries = await fs.readdir(zonePath, { withFileTypes: true });
+            const files = entries.filter(e => e.isFile() && !e.name.startsWith('.'));
+
+            if (files.length === 0) continue;
+
+            const fileList = files.map(f => `- \`${f.name}\``).join('\n');
+            const summary = `This zone currently contains ${files.length} sprouts that define our ${zone.toUpperCase()} layer.`;
+
+            const readmePath = path.join(zonePath, 'README.md');
+            const content = `# ${zone.charAt(0).toUpperCase() + zone.slice(1)} Zone\n\n${summary}\n\n### Current Inhabitants:\n${fileList}\n\n*Last synthesized by Marie on ${new Date().toLocaleDateString()}*`;
+
+            await fs.writeFile(readmePath, content, 'utf-8');
+            updatedCount++;
+        } catch (e) {
+            console.error(`Failed to synthesize manual for ${zone}:`, e);
+        }
+    }
+
+    return `Synthesized ${updatedCount} zone manuals. The knowledge is now fresh. ✨`;
+}
+
+export async function executeRestoration(rootPath: string): Promise<string> {
+    const proposals = await proposeReorganization(rootPath);
+    if (proposals.length === 0) return "No restoration needed. Project order is absolute. ✨";
+
+    let movedCount = 0;
+    for (const p of proposals) {
+        try {
+            const from = path.join(rootPath, p.currentPath);
+            const to = path.join(rootPath, p.suggestedPath);
+            await fs.mkdir(path.dirname(to), { recursive: true });
+            await fs.rename(from, to);
+            movedCount++;
+        } catch (e) {
+            console.error(`Restoration failed for ${p.file}:`, e);
+        }
+    }
+
+    return `Restoration complete. Moved ${movedCount} files to their rightful homes. 🌸`;
+}
+
+export async function scaffoldZoneAbstractions(rootPath: string): Promise<string> {
+    const zones = [
+        { name: 'domain', file: 'DomainEntity.ts', content: `export abstract class DomainEntity {\n    constructor(public readonly id: string) {}\n    // The Domain is pure logic. No dependencies here. ✨\n}\n` },
+        { name: 'infrastructure', file: 'BaseAdapter.ts', content: `export abstract class BaseAdapter {\n    // Infrastructure connects the Domain to the world. 🌍\n    protected abstract connect(): Promise<void>;\n}\n` },
+        { name: 'plumbing', file: 'BaseTool.ts', content: `export abstract class BaseTool {\n    // Plumbing is mechanical. Low-level work. 🔧\n    protected format(input: string): string {\n        return input.trim();\n    }\n}\n` }
+    ];
+
+    let createdCount = 0;
+    for (const zone of zones) {
+        const zonePath = path.join(rootPath, 'src', zone.name);
+        const filePath = path.join(zonePath, zone.file);
+
+        try {
+            await fs.mkdir(zonePath, { recursive: true });
+            try {
+                await fs.access(filePath);
+            } catch {
+                await fs.writeFile(filePath, zone.content, 'utf-8');
+                createdCount++;
+            }
+        } catch (e) {
+            console.error(`Scaffolding failed for ${zone.name}:`, e);
+        }
+    }
+
+    return createdCount > 0 ? `Scaffolded ${createdCount} zone abstractions. The patterns are set. 🏛️` : "Zones are already well-guarded.";
+}
+
+export function detectMigrationNeeds(filePath: string, content: string): { shouldMigrate: boolean, targetZone?: string, reason?: string } {
+    const isPlumbing = filePath.includes('/plumbing/');
+    const isInfrastructure = filePath.includes('/infrastructure/');
+    const lowerContent = content.toLowerCase();
+
+    // If a plumbing file starts talking about "Entity", "User", "Order", it's leaking domain.
+    const domainKeywords = ['entity', 'user', 'order', 'product', 'logic', 'business'];
+    const domainMatch = domainKeywords.find(word => lowerContent.includes(word));
+
+    if (isPlumbing && domainMatch) {
+        return {
+            shouldMigrate: true,
+            targetZone: 'src/domain',
+            reason: `Found domain keyword '${domainMatch}' in plumbing. This file has evolved and deserves ascension.`
+        };
+    }
+
+    if (isInfrastructure && (lowerContent.includes('sql') || lowerContent.includes('fetch'))) {
+        // This is fine, infrastructure is for IO/Adapters.
+    }
+
+    return { shouldMigrate: false };
+}
+export interface ClusteringProposal {
+    zone: string;
+    fileCount: number;
+    suggestedClusters: string[];
+    reason: string;
+}
+
+export async function sowFeature(rootPath: string, featureName: string, intent: string): Promise<string> {
+    const zones = [
+        { name: 'domain', suffix: 'Entity.ts', comment: 'Core logic and business rules. Purity and intent reside here. ✨' },
+        { name: 'infrastructure', suffix: 'Repository.ts', comment: 'Connecting the core to the world. Adapters and data reside here. 🌍' },
+        { name: 'plumbing', suffix: 'Utils.ts', comment: 'The mechanical support. Technical utilities reside here. 🔧' }
+    ];
+
+    const kebabName = featureName.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    const pascalName = featureName.charAt(0).toUpperCase() + featureName.slice(1);
+
+    let createdCount = 0;
+    for (const zone of zones) {
+        const zonePath = path.join(rootPath, 'src', zone.name, kebabName);
+        const fileName = `${pascalName}${zone.suffix}`;
+        const filePath = path.join(zonePath, fileName);
+
+        const content = `/**\n * ${pascalName} ${zone.name.charAt(0).toUpperCase() + zone.name.slice(1)}\n * Intent: ${intent}\n * \n * ${zone.comment}\n */\n\nexport class ${pascalName}${zone.suffix.replace('.ts', '')} {\n    // A new sprout in the ${zone.name} zone.\n}\n`;
+
+        try {
+            await fs.mkdir(zonePath, { recursive: true });
+            await fs.writeFile(filePath, content, 'utf-8');
+            createdCount++;
+        } catch (e) {
+            console.error(`Sowing failed for ${zone.name}:`, e);
+        }
+    }
+
+    return `Successfully sowed '${featureName}' across ${createdCount} JOY zones. Your feature has taken root. 🌱`;
+}
+
+export async function proposeClustering(rootPath: string): Promise<ClusteringProposal[]> {
+    const zones = ['domain', 'infrastructure', 'plumbing'];
+    const proposals: ClusteringProposal[] = [];
+
+    for (const zone of zones) {
+        const zonePath = path.join(rootPath, 'src', zone);
+        try {
+            const entries = await fs.readdir(zonePath, { withFileTypes: true });
+            const files = entries.filter(e => e.isFile() && !e.name.startsWith('.'));
+
+            if (files.length > 10) {
+                // Heuristic: suggest clusters based on common prefixes/suffixes
+                const names = files.map(f => f.name);
+                const suffixes = ['Service', 'Repository', 'Entity', 'Tool', 'Util', 'Adapter'];
+                const clusters = suffixes.filter(s => names.some(n => n.includes(s)));
+
+                proposals.push({
+                    zone,
+                    fileCount: files.length,
+                    suggestedClusters: clusters.length > 0 ? clusters : ['common', 'core', 'shared'],
+                    reason: `The ${zone} zone is becoming a bit crowded with ${files.length} files. Clustering will restore clarity.`
+                });
+            }
+        } catch { /* Zone directory may not exist yet */ }
+    }
+
+    return proposals;
+}
+
+export async function isProjectJoyful(rootPath: string): Promise<boolean> {
+    try {
+        const zones = ['src/domain', 'src/infrastructure', 'src/plumbing'];
+        for (const zone of zones) {
+            await fs.access(path.join(rootPath, zone));
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export async function executeGenesisRitual(rootPath: string): Promise<string> {
+    const files = await getAllFiles(rootPath);
+    let totalMoved = 0;
+
+    for (const file of files) {
+        if (file.includes('node_modules') || file.includes('.git') || file.includes('dist')) continue;
+        if (!file.endsWith('.ts') && !file.endsWith('.tsx') && !file.endsWith('.js')) continue;
+
+        const relativePath = path.relative(rootPath, file);
+        // Skip if already in JOY structure
+        if (relativePath.startsWith('src/domain') ||
+            relativePath.startsWith('src/infrastructure') ||
+            relativePath.startsWith('src/plumbing')) continue;
+
+        const content = await fs.readFile(file, 'utf-8');
+        const suggestedZone = autoZonePath(path.basename(file), content);
+        const targetPath = path.join(rootPath, suggestedZone, path.basename(file));
+
+        try {
+            await fs.mkdir(path.dirname(targetPath), { recursive: true });
+            await fs.rename(file, targetPath);
+            totalMoved++;
+        } catch (e) {
+            console.error(`Genesis move failed for ${file}:`, e);
+        }
+    }
+
+    await ensureJoyZoningFolders(rootPath);
+    await synthesizeZoneManuals(rootPath);
+
+    return `Genesis Ritual complete. Converted ${totalMoved} files to the JOY ecosystem. Your project is reborn. ✨`;
+}
 async function getAllFiles(dir: string): Promise<string[]> {
     const results: string[] = [];
     const excludedDirs = new Set(ConfigService.getExcludedFiles());

@@ -1,4 +1,6 @@
 import * as vscode from "vscode"
+import * as path from 'path';
+import { autoZonePath } from './domain/joy/JoyTools';
 import { Marie } from "./Marie"
 import { SidebarProvider } from "./providers/SidebarProvider"
 import { JoyService } from "./services/JoyService"
@@ -9,12 +11,24 @@ export function activate(context: vscode.ExtensionContext) {
 
     const joyLogService = new JoyLogService(context);
     const joyService = new JoyService(context, joyLogService);
-    const marie = new Marie(joyService)
+    const marie = new Marie(context, joyService)
     const sidebarProvider = new SidebarProvider(context.extensionUri, marie)
 
-    // Connect JoyService to SidebarProvider
-    joyService.setOnJoyScoreChange((score, status, tips) => {
-        sidebarProvider.postMessage({ type: 'onJoyScore', value: { score, status, tips } });
+    // Pipe JoyService events to Sidebar
+    joyService.onJoyScoreChange(event => {
+        sidebarProvider.postMessage({ type: 'onJoyScore', value: event });
+    });
+
+    joyService.onLettingGoRequest(event => {
+        sidebarProvider.postMessage({
+            type: 'requestLettingGo',
+            value: { fileName: vscode.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
+        });
+    });
+
+    // Pipe JoyLogService achievements to Sidebar
+    joyLogService.onAchievementAdded(achievement => {
+        sidebarProvider.postMessage({ type: 'onToast', value: achievement.description });
     });
 
     // Marie Status Bar Companion
@@ -54,4 +68,6 @@ export function activate(context: vscode.ExtensionContext) {
     )
 }
 
-export function deactivate() { }
+export function deactivate() {
+    // No explicit teardown is required; disposables are managed via context.subscriptions.
+}

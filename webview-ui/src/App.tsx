@@ -1,13 +1,24 @@
 import { useState, useEffect, useRef } from 'react'
 import { Message } from './components/Message'
 import { Header } from './components/Header'
+import { LettingGoModal } from './components/LettingGoModal'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { InputArea } from './components/InputArea'
 import { ScrollToBottom } from './components/ScrollToBottom'
 import { ConfirmationModal } from './components/ConfirmationModal'
 import { SettingsModal } from './components/SettingsModal'
 import { SparkleEffect } from './components/SparkleEffect'
+import { SproutRitual } from './components/SproutRitual'
+import { ProjectVitality } from './components/ProjectVitality'
 import './App.css'
+
+interface VscodeInterface {
+  postMessage(message: any): void;
+  setState(state: any): void;
+  getState(): any;
+}
+
+declare const vscode: VscodeInterface;
 
 interface MessageType {
   role: 'user' | 'marie'
@@ -23,6 +34,8 @@ interface Settings {
 }
 
 type MarieStatus = 'idle' | 'thinking' | 'responding';
+
+type JoyZone = 'joyful' | 'infrastructure' | 'plumbing' | null;
 
 interface ToastType {
   id: string;
@@ -47,10 +60,24 @@ function App() {
   const [activeFile, setActiveFile] = useState('No active file')
   const [joyScore, setJoyScore] = useState(100)
   const [showSparkles, setShowSparkles] = useState(false)
-  const [projectHealth, setProjectHealth] = useState<any>(null)
+  const [projectHealth, setProjectHealth] = useState<{
+    average: number;
+    log: { id: string, description: string, timestamp: number, points: number }[];
+    clutterCount: number;
+    joyfulFiles: number;
+    plumbingFiles: number;
+    zoningViolations: number;
+    migrationAlerts?: { file: string, reason: string }[];
+    clusteringAlerts?: { zone: string, fileCount: number, suggestedClusters: string[], reason: string }[];
+    isJoyful?: boolean;
+  } | null>(null)
   const [showMorningReport, setShowMorningReport] = useState(false)
-  const toastTimerRef = useRef<any>(null)
+  const [lettingGoFile, setLettingGoFile] = useState<{ fileName: string, lines: number, fullPath: string } | null>(null)
+  const [currentZone, setCurrentZone] = useState<JoyZone>(null)
+  const [sproutingFile, setSproutingFile] = useState<{ fileName: string, suggestedPath?: string } | null>(null)
+  const [isVitalityOpen, setIsVitalityOpen] = useState(false)
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messagesListRef = useRef<HTMLDivElement>(null)
 
@@ -154,7 +181,19 @@ function App() {
       } else if (message.type === 'onToast') {
         showToast(message.value)
       } else if (message.type === 'onActiveFile') {
-        setActiveFile(message.value)
+        const filePath = message.value;
+        setActiveFile(filePath);
+
+        // Calculate Zone
+        if (filePath.includes('/domain/') || filePath.includes('/core/')) {
+          setCurrentZone('joyful');
+        } else if (filePath.includes('/infrastructure/') || filePath.includes('/services/')) {
+          setCurrentZone('infrastructure');
+        } else if (filePath.includes('/plumbing/') || filePath.includes('/utils/')) {
+          setCurrentZone('plumbing');
+        } else {
+          setCurrentZone(null);
+        }
       } else if (message.type === 'triggerClear') {
         confirmClearChat()
       } else if (message.type === 'onJoyScore') {
@@ -166,6 +205,13 @@ function App() {
           setShowMorningReport(true);
           vscode.setState({ ...initialState, hasSeenMorningReport: true });
         }
+      } else if (message.type === 'requestLettingGo') {
+        setLettingGoFile(message.value)
+      } else if (message.type === 'onNewFile') {
+        setSproutingFile({
+          fileName: message.value,
+          suggestedPath: message.suggestedPath
+        })
       }
     }
 
@@ -187,6 +233,34 @@ function App() {
       return;
     }
 
+    if (trimmedText === '/tidy') {
+      setMessages(prev => [...prev, {
+        role: 'user',
+        text: trimmedText,
+        timestamp: getCurrentTime()
+      }]);
+      vscode.postMessage({ type: 'requestTidy' });
+      setMessages(prev => [...prev, {
+        role: 'marie',
+        text: "Tidying up your file... ✨",
+        timestamp: getCurrentTime()
+      }]);
+      triggerSparkles();
+      return;
+    }
+
+    if (trimmedText === '/commit') {
+      const commitMsg = "Generate a joyful commit message for the staged changes.";
+      setMessages(prev => [...prev, {
+        role: 'user',
+        text: "/commit",
+        timestamp: getCurrentTime()
+      }]);
+      setMarieStatus('thinking');
+      vscode.postMessage({ type: 'onMessage', value: commitMsg });
+      return;
+    }
+
     if (trimmedText === '/help') {
       setMessages(prev => [...prev, {
         role: 'user',
@@ -197,7 +271,7 @@ function App() {
       setTimeout(() => {
         setMessages(prev => [...prev, {
           role: 'marie',
-          text: "**Available Commands:**\n\n- `/clear` - Clear the chat history\n- `/help` - Show this help message",
+          text: "**Available Commands:**\n\n- `/tidy` - Format & organize imports\n- `/commit` - Generate a joyful commit message\n- `/clear` - Clear the chat history\n- `/help` - Show this help message",
           timestamp: getCurrentTime()
         }]);
       }, 200);
@@ -231,10 +305,56 @@ function App() {
     vscode.postMessage({ type: 'updateSettings', value: newSettings });
   }
 
+  const handleLettingGoConfirm = () => {
+    if (lettingGoFile) {
+      vscode.postMessage({ type: 'confirmDelete', value: lettingGoFile.fullPath });
+      setLettingGoFile(null);
+      triggerSparkles(); // Celebrate the release
+    }
+  }
+
   return (
     <div className={`app-container ${marieStatus === 'thinking' ? 'marie-pulse' : ''}`}>
       {showSparkles && <SparkleEffect />}
 
+      {/* Sprout Ritual Modal */}
+      {sproutingFile && (
+        <SproutRitual
+          fileName={sproutingFile.fileName}
+          suggestedPath={sproutingFile.suggestedPath}
+          onConfirm={(intent, finalPath) => {
+            vscode.postMessage({
+              type: 'plantIntent',
+              value: {
+                fileName: sproutingFile.fileName,
+                intent,
+                finalPath: finalPath || sproutingFile.suggestedPath || sproutingFile.fileName
+              }
+            });
+            setSproutingFile(null);
+            triggerSparkles();
+          }}
+          onCancel={() => setSproutingFile(null)}
+        />
+      )}
+
+      {/* Project Vitality Dashboard */}
+      {isVitalityOpen && projectHealth && (
+        <ProjectVitality
+          health={{
+            ...projectHealth,
+            clutterCount: projectHealth.clutterCount || 0,
+            joyfulFiles: projectHealth.joyfulFiles || 0,
+            plumbingFiles: projectHealth.plumbingFiles || 0,
+            clusteringAlerts: projectHealth.clusteringAlerts || []
+          }}
+          onRestore={() => vscode.postMessage({ type: 'onMessage', value: 'Please restore project order. Reason: Manual vitality restoration pulse.' })}
+          onSynthesize={() => vscode.postMessage({ type: 'onMessage', value: 'Please synthesize zone manuals.' })}
+          onClose={() => setIsVitalityOpen(false)}
+        />
+      )}
+
+      {/* Morning Report Overlay */}
       {showMorningReport && projectHealth && (
         <div className="morning-report-overlay">
           <div className="morning-report-card staggered-reveal">
@@ -253,6 +373,16 @@ function App() {
         </div>
       )}
 
+      {/* Letting Go Ritual Modal */}
+      {lettingGoFile && (
+        <LettingGoModal
+          fileName={lettingGoFile.fileName}
+          lines={lettingGoFile.lines}
+          onConfirm={handleLettingGoConfirm}
+          onCancel={() => setLettingGoFile(null)}
+        />
+      )}
+
       {marieStatus === 'thinking' && (
         <div className={`marie-brain-waves ${getHealthClass()}`}>
           <div className="brain-wave" />
@@ -263,7 +393,9 @@ function App() {
       <Header
         onClear={requestClearChat}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenVitality={() => setIsVitalityOpen(true)}
         activeFile={activeFile}
+        zone={currentZone}
       />
 
       {activeFile && (

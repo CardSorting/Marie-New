@@ -3,6 +3,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ConfigService } from '../config/ConfigService';
 import { SUMMARIZATION_SYSTEM_PROMPT, SUMMARIZATION_USER_PROMPT } from '../../prompts';
 import { AIProvider } from './AIProvider';
+import { getErrorMessage } from '../../plumbing/utils/ErrorUtils';
 
 export class ContextManager {
     private static estimateTokens(text: string): number {
@@ -84,8 +85,10 @@ export class ContextManager {
             vscode.window.showInformationMessage(`Marie finished tidying. Tokens reduced from ${currentTokens} to ${this.getTotalTokens(newHistory)}.`);
             return newHistory;
 
-        } catch (error) {
-            vscode.window.showErrorMessage("Failed to summarize conversation. Continuing with full history.");
+        } catch (error: unknown) {
+            const message = getErrorMessage(error);
+            console.error("Context summarization failed:", message);
+            vscode.window.showErrorMessage(`Failed to summarize conversation: ${message}. Continuing with full history.`);
             return messages;
         }
     }

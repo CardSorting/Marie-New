@@ -11,7 +11,25 @@
 }
 
 /* Light Mode Overrides (Assumes VS Code variables handle this mostly, but we key off common ones) */
-/* Actually, standard vscode vars switch automatically. We just need to make sure our custom rgba match */
+/* Actually, standard vscode vars switch automatically. We just need to ensure our custom rgba match. */
+
+.marie-pulse {
+  animation: bgPulse 4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  transition: background 1s ease-in-out;
+}
+
+@keyframes bgPulse {
+
+  0%,
+  100% {
+    background-color: var(--vscode-editor-background);
+  }
+
+  50% {
+    background-color: rgba(236, 72, 153, 0.03);
+    /* Subtle pink glow */
+  }
+}
 
 .app-container {
   display: flex;

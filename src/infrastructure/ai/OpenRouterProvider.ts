@@ -1,5 +1,36 @@
 import { AIProvider, AIRequestParams, AIResponse } from "./AIProvider";
 import { ConfigService } from "../config/ConfigService";
+import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
+
+interface OpenRouterMessage {
+    role: string;
+    content: string;
+    tool_calls?: {
+        id: string;
+        type: "function";
+        function: {
+            name: string;
+            arguments: string;
+        };
+    }[];
+    tool_call_id?: string;
+}
+
+interface OpenRouterResponse {
+    choices: {
+        message: {
+            content: string | null;
+            tool_calls?: {
+                id: string;
+                type: "function";
+                function: {
+                    name: string;
+                    arguments: string;
+                };
+            }[];
+        };
+    }[];
+}
 
 export class OpenRouterProvider implements AIProvider {
     private apiKey: string;
@@ -14,8 +45,9 @@ export class OpenRouterProvider implements AIProvider {
             method: "POST",
             headers: {
                 "Authorization": `Bearer ${this.apiKey}`,
-                "HTTP-Referer": "https://github.com/bozoegg/Marie-New", // Optional
-                "X-Title": "Marie-New VS Code Extension", // Optional
+                // Identification for OpenRouter analytics & rankings
+                "HTTP-Referer": "https://github.com/bozoegg/Marie-New",
+                "X-Title": "Marie-New VS Code Extension",
                 "Content-Type": "application/json"
             },
             body: JSON.stringify({
@@ -31,30 +63,45 @@ export class OpenRouterProvider implements AIProvider {
             throw new Error(`OpenRouter API error: ${error}`);
         }
 
-        const data = await response.json() as any;
+        const data = await response.json() as OpenRouterResponse;
+
+        if (!data.choices || data.choices.length === 0) {
+            throw new Error("OpenRouter API returned no choices.");
+        }
+
         const choice = data.choices[0].message;
 
         if (choice.tool_calls && choice.tool_calls.length > 0) {
             const toolCall = choice.tool_calls[0];
-            return {
-                role: "assistant",
-                content: choice.content || "",
-                tool_use: {
-                    id: toolCall.id,
-                    name: toolCall.function.name,
-                    input: JSON.parse(toolCall.function.arguments),
-                },
-            };
+            try {
+                return {
+                    role: "assistant",
+                    content: choice.content || "",
+                    tool_use: {
+                        id: toolCall.id,
+                        name: toolCall.function.name,
+                        input: JSON.parse(toolCall.function.arguments),
+                    },
+                };
+            } catch (error: unknown) {
+                console.error("Failed to parse tool arguments from OpenRouter:", getErrorMessage(error));
+                // Fallback to plain text if tool arguments are malformed
+                return {
+                    role: "assistant",
+                    content: choice.content || `(Message error: Malformed tool arguments - ${getErrorMessage(error)})`,
+                };
+            }
         }
 
         return {
             role: "assistant",
             content: choice.content || "",
         };
+
     }
 
-    private getOpenAiMessages(params: AIRequestParams) {
-        const messages: any[] = [];
+    private getOpenAiMessages(params: AIRequestParams): OpenRouterMessage[] {
+        const messages: OpenRouterMessage[] = [];
         if (params.system) {
             messages.push({ role: "system", content: params.system });
         }
@@ -63,13 +110,14 @@ export class OpenRouterProvider implements AIProvider {
             if (typeof msg.content === 'string') {
                 messages.push({ role: msg.role, content: msg.content });
             } else if (Array.isArray(msg.content)) {
-                // Handle complex Anthropic content blocks
+                // Map Anthropic content blocks to OpenAI format
                 for (const block of msg.content) {
                     if (block.type === 'text') {
                         messages.push({ role: msg.role, content: block.text });
                     } else if (block.type === 'tool_use') {
                         messages.push({
                             role: "assistant",
+                            content: "",
                             tool_calls: [{
                                 id: block.id,
                                 type: "function",
@@ -115,13 +163,13 @@ export class OpenRouterProvider implements AIProvider {
             if (!response.ok) {
                 throw new Error(`Failed to fetch models: ${response.statusText}`);
             }
-            const data = await response.json() as any;
-            return data.data.map((m: any) => ({
+            const data = await response.json() as { data: { id: string, name?: string }[] };
+            return data.data.map((m) => ({
                 id: m.id,
                 name: m.name || m.id
             }));
-        } catch (error) {
-            console.error('Error fetching OpenRouter models:', error);
+        } catch (error: unknown) {
+            console.error('Error fetching OpenRouter models:', getErrorMessage(error));
             // Fallback to a small list if fetch fails
             return [
                 { id: 'anthropic/claude-3.5-sonnet', name: 'Claude 3.5 Sonnet' },

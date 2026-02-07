@@ -1,5 +1,12 @@
 import * as vscode from "vscode"
+import * as path from "path"
 import { Marie } from "../Marie"
+import { getErrorMessage } from "../plumbing/utils/ErrorUtils"
+
+export interface WebviewMessage {
+    type: string;
+    value?: unknown;
+}
 
 export class SidebarProvider implements vscode.WebviewViewProvider {
     private _view?: vscode.WebviewView
@@ -14,7 +21,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         this._statusBar = item;
     }
 
-    public postMessage(message: any) {
+    public postMessage(message: WebviewMessage) {
         if (this._view) {
             this._view.webview.postMessage(message);
         }
@@ -48,6 +55,16 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
         webviewView.webview.onDidReceiveMessage(async (data) => {
             switch (data.type) {
+                case "confirmDelete": {
+                    try {
+                        const fileUriToDelete = vscode.Uri.file(data.value);
+                        await vscode.workspace.fs.delete(fileUriToDelete);
+                        vscode.window.showInformationMessage(`Let go of ${path.basename(data.value)} with gratitude. 🍂`);
+                    } catch (e: unknown) {
+                        vscode.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e)}`);
+                    }
+                    break;
+                }
                 case "showDiff": {
                     const { modified } = data.value;
                     const editor = vscode.window.activeTextEditor;
@@ -132,13 +149,39 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                     });
                     break;
                 }
-                case "getJoyLog": {
-                    const log = this._marie.joyService.getProjectHealth(); // This returns log too
-                    break;
-                }
                 case "foldCode": {
                     vscode.commands.executeCommand('editor.foldAll');
                     vscode.window.showInformationMessage("Code folded to reveal the spark of joy. ✨");
+                    break;
+                }
+                case "requestTidy": {
+                    vscode.commands.executeCommand('editor.action.formatDocument');
+                    vscode.commands.executeCommand('editor.action.organizeImports');
+                    vscode.window.showInformationMessage("Tidied up! ✨");
+                    break;
+                }
+                case "plantIntent": {
+                    const { fileName, intent, finalPath } = data.value;
+                    const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+
+                    if (root && finalPath && finalPath !== fileName) {
+                        try {
+                            const oldPath = path.join(root, fileName);
+                            const newPath = path.join(root, finalPath);
+
+                            // Atomically relocate the file to its proper JOY zone
+                            await vscode.workspace.fs.rename(
+                                vscode.Uri.file(oldPath),
+                                vscode.Uri.file(newPath),
+                                { overwrite: true }
+                            );
+                            vscode.window.showInformationMessage(`Planted ${path.basename(finalPath)} in the ${finalPath.split('/')[1] || 'proper'} zone. 🌱`);
+                        } catch (e: unknown) {
+                            console.error("Failed to relocate file:", e);
+                        }
+                    }
+
+                    await this._marie.joyService.addAchievement(`Planted intent for ${path.basename(finalPath || fileName)}: "${intent}" ✨`, 15);
                     break;
                 }
                 case "insertCode": {

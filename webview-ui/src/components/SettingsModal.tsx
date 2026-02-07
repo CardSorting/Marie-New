@@ -15,7 +15,11 @@ interface SettingsModalProps {
     onCancel: () => void;
 }
 
-declare const vscode: any;
+interface VscodeInterface {
+    postMessage(message: any): void;
+}
+
+declare const vscode: VscodeInterface;
 
 export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: SettingsModalProps) {
     const [settings, setSettings] = useState<Settings>(initialSettings);
@@ -47,12 +51,13 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: Set
                 setIsLoadingModels(false);
 
                 // If current model isn't in newly fetched models, mark as custom
-                const isPreset = message.value.some((p: any) => p.id === settings.model);
+                const isPreset = (message.value as { id: string }[]).some(p => p.id === settings.model);
                 if (!isPreset && settings.model) {
                     setCustomModel(settings.model);
                 }
             }
         };
+
 
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);

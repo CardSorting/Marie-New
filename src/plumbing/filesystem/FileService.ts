@@ -35,7 +35,7 @@ export async function searchFiles(query: string, searchPath: string): Promise<st
         let entries;
         try {
             entries = await fs.readdir(dir, { withFileTypes: true })
-        } catch (e) {
+        } catch (error: unknown) {
             return; // Access denied or other error
         }
 
@@ -56,7 +56,7 @@ export async function searchFiles(query: string, searchPath: string): Promise<st
                     if (content.includes(query)) {
                         results.push(fullPath)
                     }
-                } catch (e) {
+                } catch (error: unknown) {
                     // Ignore binary files or read errors
                 }
             }

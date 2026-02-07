@@ -1,4 +1,5 @@
 import * as vscode from "vscode"
+import * as path from "path"
 import { readFile, writeFile, listFiles, searchFiles, replaceInFile, deleteFile } from "./plumbing/filesystem/FileService"
 import { executeCommand } from "./plumbing/system/TerminalService"
 import { checkCodeHealth } from "./plumbing/analysis/CodeHealthService"
@@ -7,10 +8,13 @@ import { ContextManager } from "./infrastructure/ai/ContextManager"
 import { ToolRegistry } from "./infrastructure/tools/ToolRegistry"
 import { ConfigService } from "./infrastructure/config/ConfigService"
 import { SYSTEM_PROMPT, KONMARI_PRINCIPLES, getLettingGoMessage } from "./prompts"
-import { generateTidyChecklist, logGratitude, foldCode, cherishFile, generateJoyDashboard } from "./domain/joy/JoyTools"
+import { generateTidyChecklist, logGratitude, foldCode, cherishFile, generateJoyDashboard, ensureJoyZoningFolders, autoZonePath, proposeReorganization, synthesizeZoneManuals, executeRestoration } from "./domain/joy/JoyTools"
 import { getStagedDiff, logReflection } from "./plumbing/git/GitService"
 import { JoyService } from "./services/JoyService"
+import { JoyAutomationService } from "./services/JoyAutomationService"
 import { AIProvider } from "./infrastructure/ai/AIProvider"
+import { getErrorMessage } from "./plumbing/utils/ErrorUtils"
+import { getStringArg, getArrayArg } from "./infrastructure/tools/ToolUtils"
 import { AnthropicProvider } from "./infrastructure/ai/AnthropicProvider"
 import { OpenRouterProvider } from "./infrastructure/ai/OpenRouterProvider"
 import Anthropic from "@anthropic-ai/sdk"
@@ -22,17 +26,29 @@ export class Marie {
     private config: ConfigService
     private interactionService: InteractionService
     public readonly joyService: JoyService
+    public readonly automationService: JoyAutomationService
 
     constructor(
+        private readonly context: vscode.ExtensionContext,
         joyService: JoyService
     ) {
         this.joyService = joyService
+        this.messages = context.workspaceState.get<Anthropic.MessageParam[]>('marie.chatHistory') || []
         this.config = new ConfigService()
         this.interactionService = new InteractionService()
+        this.automationService = new JoyAutomationService(this.joyService['context'], this.joyService)
         this.initializeProvider()
         this.toolRegistry = new ToolRegistry()
         this.registerTools()
         this.showStartupRitual()
+        this.ensureStructure()
+    }
+
+    private async ensureStructure() {
+        const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+        if (root) {
+            await ensureJoyZoningFolders(root);
+        }
     }
 
     private showStartupRitual() {
@@ -56,7 +72,7 @@ export class Marie {
     }
 
     private registerTools() {
-        // ... (tools remain the same)
+        // Register all callable tools exposed to the AI runtime.
         this.toolRegistry.register({
             name: "write_file",
             description: "Write content to a file. Always use absolute paths.",
@@ -70,8 +86,10 @@ export class Marie {
                 required: ["path", "content"],
             },
             execute: async (args) => {
-                await writeFile(args.path, args.content)
-                return `File written to ${args.path}`
+                const p = getStringArg(args, 'path');
+                const c = getStringArg(args, 'content');
+                await writeFile(p, c)
+                return `File written to ${p}`
             }
         })
 
@@ -87,9 +105,10 @@ export class Marie {
                 required: ["path"],
             },
             execute: async (args) => {
-                await deleteFile(args.path)
-                await logGratitude(`Discarded '${args.path}'`);
-                return `File '${args.path}' has been discarded. ${getLettingGoMessage()}`
+                const p = getStringArg(args, 'path');
+                await deleteFile(p)
+                await logGratitude(`Discarded '${p}'`);
+                return `File '${p}' has been discarded. ${getLettingGoMessage()}`
             }
         })
 
@@ -103,7 +122,10 @@ export class Marie {
                 },
                 required: ["rootPath"],
             },
-            execute: async (args) => await generateTidyChecklist(args.rootPath)
+            execute: async (args) => {
+                const rp = getStringArg(args, 'rootPath');
+                return await generateTidyChecklist(rp);
+            }
         })
 
         this.toolRegistry.register({
@@ -117,7 +139,10 @@ export class Marie {
                 },
                 required: ["path"],
             },
-            execute: async (args) => await foldCode(args.path)
+            execute: async (args) => {
+                const p = getStringArg(args, 'path');
+                return await foldCode(p);
+            }
         })
 
         this.toolRegistry.register({
@@ -131,7 +156,10 @@ export class Marie {
                 },
                 required: ["path"],
             },
-            execute: async (args) => await cherishFile(args.path)
+            execute: async (args) => {
+                const p = getStringArg(args, 'path');
+                return await cherishFile(p);
+            }
         })
 
         this.toolRegistry.register({
@@ -144,7 +172,10 @@ export class Marie {
                 },
                 required: ["cwd"],
             },
-            execute: async (args) => await getStagedDiff(args.cwd)
+            execute: async (args) => {
+                const c = getStringArg(args, 'cwd');
+                return await getStagedDiff(c);
+            }
         })
 
         this.toolRegistry.register({
@@ -158,7 +189,8 @@ export class Marie {
                 required: ["message"],
             },
             execute: async (args) => {
-                await logReflection(args.message)
+                const m = getStringArg(args, 'message');
+                await logReflection(m)
                 return "Reflection logged to JOURNAL.md. 📓"
             }
         })
@@ -173,7 +205,10 @@ export class Marie {
                 },
                 required: ["rootPath"],
             },
-            execute: async (args) => await generateJoyDashboard(args.rootPath)
+            execute: async (args) => {
+                const rp = getStringArg(args, 'rootPath');
+                return await generateJoyDashboard(rp);
+            }
         })
 
         this.toolRegistry.register({
@@ -187,8 +222,9 @@ export class Marie {
                 required: ["intention"],
             },
             execute: async (args) => {
-                this.joyService.setIntention(args.intention)
-                return `Intention set: '${args.intention}'`
+                const i = getStringArg(args, 'intention');
+                this.joyService.setIntention(i)
+                return `Intention set: '${i}'`
             }
         })
 
@@ -202,7 +238,10 @@ export class Marie {
                 },
                 required: ["path"],
             },
-            execute: async (args) => await readFile(args.path)
+            execute: async (args) => {
+                const p = getStringArg(args, 'path');
+                return await readFile(p);
+            }
         })
 
         this.toolRegistry.register({
@@ -216,7 +255,10 @@ export class Marie {
                 },
                 required: ["command"],
             },
-            execute: async (args) => await executeCommand(args.command)
+            execute: async (args) => {
+                const c = getStringArg(args, 'command');
+                return await executeCommand(c);
+            }
         })
 
         this.toolRegistry.register({
@@ -230,7 +272,8 @@ export class Marie {
                 required: ["path"],
             },
             execute: async (args) => {
-                const files = await listFiles(args.path)
+                const p = getStringArg(args, 'path');
+                const files = await listFiles(p)
                 return JSON.stringify(files)
             }
         })
@@ -246,21 +289,11 @@ export class Marie {
                 },
                 required: ["query", "path"],
             },
-            execute: async (args) => await searchFiles(args.query, args.path)
-        })
-
-        this.toolRegistry.register({
-            name: "search_files",
-            description: "Search for a string in files within a directory (recursive). Returns list of matching files.",
-            input_schema: {
-                type: "object",
-                properties: {
-                    query: { type: "string", description: "The string to search for" },
-                    path: { type: "string", description: "The directory to search in" },
-                },
-                required: ["query", "path"],
-            },
-            execute: async (args) => await searchFiles(args.query, args.path)
+            execute: async (args) => {
+                const q = getStringArg(args, 'query');
+                const p = getStringArg(args, 'path');
+                return await searchFiles(q, p);
+            }
         })
 
         this.toolRegistry.register({
@@ -276,7 +309,154 @@ export class Marie {
                 },
                 required: ["path", "search", "replace"],
             },
-            execute: async (args) => await replaceInFile(args.path, args.search, args.replace)
+            execute: async (args) => {
+                const p = getStringArg(args, 'path');
+                const s = getStringArg(args, 'search');
+                const r = getStringArg(args, 'replace');
+                return await replaceInFile(p, s, r);
+            }
+        })
+
+        this.toolRegistry.register({
+            name: "organize_joy_zones",
+            description: "Sweep the project and relocate files into their proper JOY zones (domain, infrastructure, plumbing) based on their contents and purpose.",
+            isDestructive: true,
+            input_schema: {
+                type: "object",
+                properties: {
+                    reason: { type: "string", description: "The reason for this reorganization" }
+                },
+                required: ["reason"]
+            },
+            execute: async (args) => {
+                const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+                if (!root) return "No workspace detected.";
+
+                const proposals = await proposeReorganization(root);
+                if (proposals.length === 0) return "The project structure perfectly reflects the JOY concept. ✨";
+
+                let output = "I have identified several opportunities to refine our structure:\n\n";
+                proposals.forEach(p => {
+                    output += `- **${p.file}**: Move to \`${p.suggestedPath}\`\n  *Reason*: ${p.reason}\n\n`;
+                });
+                output += "Would you like me to apply these changes? Use the `apply_joy_relocation` tool to proceed.";
+                return output;
+            }
+        })
+
+        this.toolRegistry.register({
+            name: "apply_joy_relocation",
+            description: "Apply a proposed JOY relocation move.",
+            isDestructive: true,
+            input_schema: {
+                type: "object",
+                properties: {
+                    plans: {
+                        type: "array",
+                        items: {
+                            type: "object",
+                            properties: {
+                                from: { type: "string" },
+                                to: { type: "string" }
+                            },
+                            required: ["from", "to"]
+                        }
+                    }
+                },
+                required: ["plans"]
+            },
+            execute: async (args: Record<string, unknown>) => {
+                const plans = getArrayArg<{ from: string, to: string }>(args, 'plans');
+                const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+                if (!root) return "No workspace detected.";
+
+                for (const plan of plans) {
+                    try {
+                        const oldPath = path.join(root, plan.from);
+                        const newPath = path.join(root, plan.to);
+                        await vscode.workspace.fs.rename(vscode.Uri.file(oldPath), vscode.Uri.file(newPath), { overwrite: true });
+                    } catch (error: unknown) {
+                        return `Error relocating ${plan.from}: ${getErrorMessage(error)}`;
+                    }
+                }
+                return `Relocation complete. The garden is now in order. 🌸`;
+            }
+        })
+
+        this.toolRegistry.register({
+            name: "restore_project_order",
+            description: "Automatically batch-relocate all files to their proper JOY zones. Use with caution.",
+            isDestructive: true,
+            input_schema: {
+                type: "object",
+                properties: {
+                    reason: { type: "string", description: "The reason for this deep restoration" }
+                },
+                required: ["reason"]
+            },
+            execute: async (args) => {
+                const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+                if (!root) return "No workspace detected.";
+                const result = await executeRestoration(root);
+                await this.joyService.addAchievement(`Executed a Great Restoration: ${args.reason} ✨`, 100);
+                return result;
+            }
+        })
+
+        this.toolRegistry.register({
+            name: "synthesize_zone_manuals",
+            description: "Automatically update README files in each zone to reflect their current contents and purpose.",
+            input_schema: {
+                type: "object",
+                properties: {}
+            },
+            execute: async () => {
+                const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+                if (!root) return "No workspace detected.";
+                return await synthesizeZoneManuals(root);
+            }
+        })
+
+        this.toolRegistry.register({
+            name: "execute_genesis_ritual",
+            description: "Convert an entire project to the JOY structure. Proactively moves files to their designated zones. 🌊✨",
+            input_schema: {
+                type: "object",
+                properties: {}
+            },
+            execute: async () => {
+                return await this.automationService.triggerGenesis();
+            }
+        });
+
+        this.toolRegistry.register({
+            name: "sow_joy_feature",
+            description: "Scaffold a new feature structure across all JOY zones (Domain, Infrastructure, Plumbing). 🌱",
+            input_schema: {
+                type: "object",
+                properties: {
+                    name: { type: "string", description: "The name of the feature (e.g. 'auth', 'user_profile')" },
+                    intent: { type: "string", description: "The architectural intent of this feature." }
+                },
+                required: ["name", "intent"]
+            },
+            execute: async (args) => {
+                const n = getStringArg(args, 'name');
+                const i = getStringArg(args, 'intent');
+                return await this.automationService.sowJoyFeature(n, i);
+            }
+        });
+
+        this.toolRegistry.register({
+            name: "perform_garden_pulse",
+            description: "Deep audit of project structure and scaffolding. Proactively checks for structural drift and migration needs.",
+            input_schema: {
+                type: "object",
+                properties: {}
+            },
+            execute: async () => {
+                return await this.automationService.performGardenPulse();
+            }
         })
 
         this.toolRegistry.register({
@@ -289,7 +469,10 @@ export class Marie {
                 },
                 required: ["path"],
             },
-            execute: async (args) => await checkCodeHealth(args.path)
+            execute: async (args) => {
+                const p = getStringArg(args, 'path');
+                return await checkCodeHealth(p);
+            }
         })
     }
 
@@ -301,12 +484,26 @@ export class Marie {
         }
 
         this.messages.push({ role: "user", content: text })
+        await this.saveHistory()
 
         try {
             return await this.chatLoop()
-        } catch (error: any) {
-            return `Error communicating with AI: ${error.message}`
+        } catch (error: unknown) {
+            return `Error communicating with AI: ${getErrorMessage(error)}`
         }
+    }
+
+    private async saveHistory() {
+        // Keep last 50 messages to prevent workspaceState bloat
+        if (this.messages.length > 50) {
+            this.messages = this.messages.slice(this.messages.length - 50)
+        }
+        await this.context.workspaceState.update('marie.chatHistory', this.messages)
+    }
+
+    public async clearHistory() {
+        this.messages = []
+        await this.context.workspaceState.update('marie.chatHistory', [])
     }
 
     async getModels(): Promise<{ id: string, name: string }[]> {
@@ -329,12 +526,12 @@ export class Marie {
         })
 
         this.messages.push({
-            role: "assistant", content: [
-                response.tool_use
-                    ? { type: "tool_use", ...response.tool_use }
-                    : { type: "text", text: response.content }
-            ] as any
+            role: "assistant",
+            content: response.tool_use
+                ? [{ type: "tool_use", ...response.tool_use } as Anthropic.ToolUseBlockParam]
+                : response.content
         })
+        await this.saveHistory()
 
         if (response.tool_use) {
             const toolName = response.tool_use.name
@@ -353,8 +550,8 @@ export class Marie {
             } else {
                 try {
                     toolResult = await this.toolRegistry.execute(toolName, toolInput)
-                } catch (error: any) {
-                    toolResult = `Error executing tool ${toolName}: ${error.message}`
+                } catch (error: unknown) {
+                    toolResult = `Error executing tool ${toolName}: ${getErrorMessage(error)}`
                 }
             }
 
@@ -368,6 +565,7 @@ export class Marie {
                     },
                 ],
             })
+            await this.saveHistory()
 
             return await this.chatLoop()
         }

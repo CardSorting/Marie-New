@@ -3,6 +3,7 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { exec } from "child_process";
 import { promisify } from "util";
+import { getErrorMessage } from "../utils/ErrorUtils";
 
 const execAsync = promisify(exec);
 
@@ -13,8 +14,8 @@ export async function getStagedDiff(cwd: string): Promise<string> {
             return "No staged changes found. Please stage your changes using 'git add' first.";
         }
         return stdout;
-    } catch (error: any) {
-        return `Error getting git diff: ${error.message}. Are you in a git repository?`;
+    } catch (error: unknown) {
+        return `Error getting git diff: ${getErrorMessage(error)}. Are you in a git repository?`;
     }
 }
 

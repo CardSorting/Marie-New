@@ -1,13 +1,215 @@
-"use strict";var nn=Object.create;var ft=Object.defineProperty;var on=Object.getOwnPropertyDescriptor;var an=Object.getOwnPropertyNames;var cn=Object.getPrototypeOf,ln=Object.prototype.hasOwnProperty;var un=(s,e)=>{for(var t in e)ft(s,t,{get:e[t],enumerable:!0})},Fr=(s,e,t,r)=>{if(e&&typeof e=="object"||typeof e=="function")for(let n of an(e))!ln.call(s,n)&&n!==t&&ft(s,n,{get:()=>e[n],enumerable:!(r=on(e,n))||r.enumerable});return s};var P=(s,e,t)=>(t=s!=null?nn(cn(s)):{},Fr(e||!s||!s.__esModule?ft(t,"default",{value:s,enumerable:!0}):t,s)),hn=s=>Fr(ft({},"__esModule",{value:!0}),s);var to={};un(to,{activate:()=>Zn,deactivate:()=>eo});module.exports=hn(to);var ht=P(require("vscode"));var sn=P(require("vscode"));var jr=P(require("vscode")),A=P(require("fs/promises")),ne=P(require("path"));var er=P(require("vscode")),b=class{static getConfig(){return er.workspace.getConfiguration("marie")}static getApiKey(){return this.getConfig().get("apiKey")}static getOpenRouterApiKey(){return this.getConfig().get("openrouterApiKey")}static getAiProvider(){return this.getConfig().get("aiProvider","anthropic")}static getModel(){return this.getConfig().get("model","claude-3-5-sonnet-20241022")}static getRequireApproval(){return this.getConfig().get("requireApproval",!0)}static getMaxContextTokens(){return this.getConfig().get("maxContextTokens",1e5)}static getExcludedFiles(){let e=er.workspace.getConfiguration("files").get("exclude",{}),t=Object.keys(e).filter(n=>e[n]),r=["node_modules","dist","build","out","coverage",".git",".vscode",".idea",".DS_Store"];return Array.from(new Set([...r,...t]))}static getKeepRecentMessages(){return this.getConfig().get("keepRecentMessages",10)}static getTokensPerChar(){return this.getConfig().get("tokensPerChar",.25)}};async function Nr(s){let e=ge(s);return await A.readFile(e,"utf-8")}async function Br(s,e){let t=ge(s);await A.mkdir(ne.dirname(t),{recursive:!0}),await A.writeFile(t,e,"utf-8")}async function Dr(s){let e=ge(s);await A.unlink(e)}var mt=50;async function tr(s,e){let t=ge(e),r=[],n=new Set(b.getExcludedFiles());async function o(c){if(r.length>=mt)return;let l;try{l=await A.readdir(c,{withFileTypes:!0})}catch{return}for(let p of l){if(r.length>=mt)return;let h=ne.join(c,p.name);if(p.isDirectory()){if(n.has(p.name))continue;await o(h)}else{if(p.name.endsWith(".log")||p.name.endsWith(".lock"))continue;try{(await A.readFile(h,"utf-8")).includes(s)&&r.push(h)}catch{}}}}if(await o(t),r.length===0)return"No matches found.";let a=r.join(`
-`);return r.length>=mt?`${a}
+"use strict";
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-(Limit reached: showing first ${mt} matches)`:a}async function Lr(s,e,t){let r=ge(s),n=await A.readFile(r,"utf-8");if(!n.includes(e))throw new Error(`Search term "${e}" not found in file ${s}`);let o=n.split(e).join(t);return await A.writeFile(r,o,"utf-8"),`Successfully replaced ${e} with ${t} in ${s}`}async function qr(s){let e=ge(s);return await A.readdir(e)}function ge(s){if(ne.isAbsolute(s))return s;let e=jr.workspace.workspaceFolders;return e?ne.join(e[0].uri.fsPath,s):s}var Ur=P(require("vscode")),Wr=require("child_process");async function Hr(s){return new Promise(e=>{let t=Ur.workspace.workspaceFolders,r=t?t[0].uri.fsPath:void 0;(0,Wr.exec)(s,{cwd:r,maxBuffer:1024*1024*5},(n,o,a)=>{let c="";o&&(c+=`STDOUT:
-${o}
-`),a&&(c+=`STDERR:
-${a}
-`),n&&(c+=`ERROR:
-${n.message}
-`),c.trim()||(c="Command executed with no output."),e(c.trim())})})}var es=P(require("fs/promises"));var Xr=`You are Marie, a highly capable AI coding partner. You focus on clean code and user happiness.
+// src/extension.ts
+var extension_exports = {};
+__export(extension_exports, {
+  activate: () => activate,
+  deactivate: () => deactivate
+});
+module.exports = __toCommonJS(extension_exports);
+var vscode13 = __toESM(require("vscode"));
+
+// src/Marie.ts
+var vscode9 = __toESM(require("vscode"));
+var path5 = __toESM(require("path"));
+
+// src/plumbing/filesystem/FileService.ts
+var vscode2 = __toESM(require("vscode"));
+var fs = __toESM(require("fs/promises"));
+var path = __toESM(require("path"));
+
+// src/infrastructure/config/ConfigService.ts
+var vscode = __toESM(require("vscode"));
+var ConfigService = class {
+  static getConfig() {
+    return vscode.workspace.getConfiguration("marie");
+  }
+  static getApiKey() {
+    return this.getConfig().get("apiKey");
+  }
+  static getOpenRouterApiKey() {
+    return this.getConfig().get("openrouterApiKey");
+  }
+  static getAiProvider() {
+    return this.getConfig().get("aiProvider", "anthropic");
+  }
+  static getModel() {
+    return this.getConfig().get("model", "claude-3-5-sonnet-20241022");
+  }
+  static getRequireApproval() {
+    return this.getConfig().get("requireApproval", true);
+  }
+  static getMaxContextTokens() {
+    return this.getConfig().get("maxContextTokens", 1e5);
+  }
+  static getExcludedFiles() {
+    const filesExclude = vscode.workspace.getConfiguration("files").get("exclude", {});
+    const userExclusions = Object.keys(filesExclude).filter((key) => filesExclude[key]);
+    const defaultExclusions = [
+      "node_modules",
+      "dist",
+      "build",
+      "out",
+      "coverage",
+      ".git",
+      ".vscode",
+      ".idea",
+      ".DS_Store"
+    ];
+    return Array.from(/* @__PURE__ */ new Set([...defaultExclusions, ...userExclusions]));
+  }
+  static getKeepRecentMessages() {
+    return this.getConfig().get("keepRecentMessages", 10);
+  }
+  static getTokensPerChar() {
+    return this.getConfig().get("tokensPerChar", 0.25);
+  }
+};
+
+// src/plumbing/filesystem/FileService.ts
+async function readFile2(filePath) {
+  const absolutePath = resolvePath(filePath);
+  return await fs.readFile(absolutePath, "utf-8");
+}
+async function writeFile2(filePath, content) {
+  const absolutePath = resolvePath(filePath);
+  await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+  await fs.writeFile(absolutePath, content, "utf-8");
+}
+async function deleteFile(filePath) {
+  const absolutePath = resolvePath(filePath);
+  await fs.unlink(absolutePath);
+}
+var MAX_SEARCH_MATCHES = 50;
+async function searchFiles(query, searchPath) {
+  const absolutePath = resolvePath(searchPath);
+  const results = [];
+  const excludedDirs = new Set(ConfigService.getExcludedFiles());
+  async function searchDir(dir) {
+    if (results.length >= MAX_SEARCH_MATCHES)
+      return;
+    let entries;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      return;
+    }
+    for (const entry of entries) {
+      if (results.length >= MAX_SEARCH_MATCHES)
+        return;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (excludedDirs.has(entry.name))
+          continue;
+        await searchDir(fullPath);
+      } else {
+        if (entry.name.endsWith(".log") || entry.name.endsWith(".lock"))
+          continue;
+        try {
+          const content = await fs.readFile(fullPath, "utf-8");
+          if (content.includes(query)) {
+            results.push(fullPath);
+          }
+        } catch (error) {
+        }
+      }
+    }
+  }
+  await searchDir(absolutePath);
+  if (results.length === 0)
+    return "No matches found.";
+  const output = results.join("\n");
+  return results.length >= MAX_SEARCH_MATCHES ? `${output}
+
+(Limit reached: showing first ${MAX_SEARCH_MATCHES} matches)` : output;
+}
+async function replaceInFile(filePath, search, replace) {
+  const absolutePath = resolvePath(filePath);
+  const content = await fs.readFile(absolutePath, "utf-8");
+  if (!content.includes(search)) {
+    throw new Error(`Search term "${search}" not found in file ${filePath}`);
+  }
+  const newContent = content.split(search).join(replace);
+  await fs.writeFile(absolutePath, newContent, "utf-8");
+  return `Successfully replaced ${search} with ${replace} in ${filePath}`;
+}
+async function listFiles(dirPath) {
+  const absolutePath = resolvePath(dirPath);
+  return await fs.readdir(absolutePath);
+}
+function resolvePath(p) {
+  if (path.isAbsolute(p))
+    return p;
+  const workspaceFolders = vscode2.workspace.workspaceFolders;
+  if (!workspaceFolders)
+    return p;
+  return path.join(workspaceFolders[0].uri.fsPath, p);
+}
+
+// src/plumbing/system/TerminalService.ts
+var vscode3 = __toESM(require("vscode"));
+var import_child_process = require("child_process");
+async function executeCommand(command) {
+  return new Promise((resolve) => {
+    const workspaceFolders = vscode3.workspace.workspaceFolders;
+    const cwd = workspaceFolders ? workspaceFolders[0].uri.fsPath : void 0;
+    (0, import_child_process.exec)(command, {
+      cwd,
+      maxBuffer: 1024 * 1024 * 5
+      /* 5MB */
+    }, (error, stdout, stderr) => {
+      let output = "";
+      if (stdout)
+        output += `STDOUT:
+${stdout}
+`;
+      if (stderr)
+        output += `STDERR:
+${stderr}
+`;
+      if (error)
+        output += `ERROR:
+${error.message}
+`;
+      if (!output.trim())
+        output = "Command executed with no output.";
+      resolve(output.trim());
+    });
+  });
+}
+
+// src/plumbing/analysis/CodeHealthService.ts
+var fs3 = __toESM(require("fs/promises"));
+
+// src/prompts.ts
+var SYSTEM_PROMPT = `You are Marie, a highly capable AI coding partner. You focus on clean code and user happiness.
 
 CORE PHILOSOPHY (KONMARI):
 1. **Mindfulness**: Before making changes, ask: What purpose did this serve? What has it taught us? What brings clarity now?
@@ -31,9 +233,14 @@ The goal is containment, clarity, and protecting creative space. Humans are the 
 - Never point upward. Prevent conceptual backflow.
 
 **Zones & Intent**:
-1. **Joyful Code** (Meaning): Core domain. No adapters, environment awareness, or orchestration.
-2. **Infrastructure** (Stability): Reliability layers. Absorbs complexity. Terminate leaks.
-3. **Plumbing** (Execution): Mechanical work. Minimal surface area. No domain knowledge.
+1. **Joyful Code** (\`src/domain\`): Core logic that sparks the most joy. Pure, high-level thinking.
+2. **Infrastructure** (\`src/infrastructure\`): Stable supporting structures. Adapters, clients, data mapping.
+3. **Plumbing** (\`src/plumbing\`): Low-level mechanics. Filesystem, terminal, string utilities.
+
+**Automation Clause**:
+- Always prefer placing NEW files in their respective \`src/<zone>\` directory.
+- If you are unsure, default to \`src/domain\` for business logic and \`src/plumbing\` for technical utilities.
+- You have the authority to create these directories as needed.
 
 **Agent Behavior Contract (Strict)**:
 - Assist judgment; do NOT replace it. Suggest; never enforce.
@@ -54,78 +261,3366 @@ The goal is containment, clarity, and protecting creative space. Humans are the 
 - Verify the *Project* name for every file.
 - End with concrete structural suggestions.
 
-You can use tools to help the user. Use them appropriately. When using tools, you must wait for the result before continuing.`,Yr="You are a helpful assistant summarizer.",zr="Please summarize the conversation so far. Focus on: 1. Key architectural decisions made. 2. Critical file paths modified. 3. Current active task status. Be concise.",Jr=["Sparking Joy! \u2728","May your code be clean and your mind be clear. \u{1F33F}","Refactoring is an act of gratitude for the code. \u{1F64F}","Tidying up creates space for new ideas. \u{1F9F9}","Every line of code is a gift. \u{1F381}","Find joy in the simple functions. \u{1F338}"];function Vr(){return Jr[Math.floor(Math.random()*Jr.length)]}var Kr=["Absolutely radiant! \u2728","This code sparks immense joy! \u{1F496}","A masterpiece of clarity. \u{1F3DB}\uFE0F","Pristine and powerful. \u{1F48E}","Zero clutter, 100% joy. \u{1F680}"];function Qr(){return Kr[Math.floor(Math.random()*Kr.length)]}var rr=["Discard everything that does not spark joy.","Cherish who you are now.","Tidy your space, tidy your mind.","Keep only what speaks to your heart.","Pursue the ultimate simplicity."],Gr=["Thank you for your service. \u{1F64F}","You have fulfilled your purpose. Goodbye. \u{1F338}","Making space for the new. \u2728","Released with gratitude. \u{1F343}"];function Zr(){return Gr[Math.floor(Math.random()*Gr.length)]}async function oe(s){try{let e=await es.readFile(s,"utf-8"),t=e.split(`
-`),r=t.length,n=(e.match(/TODO|FIXME/g)||[]).length,o=(e.match(/: ANY/gi)||e.match(/: any/g)||[]).length,a=(e.match(/console\.log/g)||[]).length,c=(e.match(/\/\*[\s\S]*?\*\//g)||[]).filter(f=>f.split(`
-`).length>2).length,l=0,p=0;t.forEach(f=>{let S=f.search(/\S/);S>-1&&(p=Math.floor(S/4),p>l&&(l=p))});let h=100;h-=o*2,h-=n*1,h-=a*3,h-=c*2,r>300&&(h-=10),l>4&&(h-=(l-4)*5),h=Math.max(0,h);let m=[],y=Vr();return h>=95?y=Qr():h<80&&(y="Let's tidy this up together. \u{1F9F9}"),r>300&&m.push("\u2022 This file is getting a bit heavy (> 300 lines). Consider splitting it up to let it breathe."),a>0&&m.push(`\u2022 Found ${a} console.log statements. Removing debug code reveals the true logic.`),c>0&&m.push(`\u2022 Found ${c} large commented-out blocks. If it's not needed, let it go (git has history).`),n>0&&m.push(`\u2022 You have ${n} uncommitted tasks. Identifying them is the first step to completion.`),o>0&&m.push(`\u2022 There are ${o} 'any' types. Giving them specific types brings clarity.`),l>4&&m.push(`\u2022 Detected deep nesting (depth: ${l}). Flattening logic brings peace of mind.`),m.length===0&&h===100?m.push("\u2022 Perfection. This file sparks pure joy!"):m.length===0&&m.push("\u2022 Looks good, just minor energetic tweaks needed."),JSON.stringify({path:s,lines:r,todos:n,anys:o,maxDepth:l,joyScore:h,clutter:{consoleLogs:a,commentedBlocks:c},joyStatus:y,tips:m},null,2)}catch(e){return`Could not check health of ${s}: ${e.message}`}}var ts=P(require("vscode"));var De=class{static async requestPermission(e,t){if(!b.getRequireApproval())return!0;let n=`Marie wants to execute: ${e}`,o=JSON.stringify(t,null,2);return e==="write_file"||e==="replace_in_file"?n=`Marie wants to modify: ${t.path}`:e==="execute_command"&&(n=`Marie wants to run: ${t.command}`),await ts.window.showInformationMessage(n,{modal:!0,detail:`Arguments:
-${o}`},"Allow","Deny")==="Allow"}};var gt=P(require("vscode"));var yt=class{static estimateTokens(e){let t=b.getTokensPerChar();return Math.ceil(e.length*t)}static getMessageTokens(e){return typeof e.content=="string"?this.estimateTokens(e.content):Array.isArray(e.content)?e.content.reduce((t,r)=>{if(r.type==="text")return t+this.estimateTokens(r.text);if(r.type==="tool_use")return t+this.estimateTokens(JSON.stringify(r.input));if(r.type==="tool_result"){let n=typeof r.content=="string"?r.content:JSON.stringify(r.content);return t+this.estimateTokens(n||"")}return t},0):0}static getTotalTokens(e){return e.reduce((t,r)=>t+this.getMessageTokens(r),0)}static async manage(e,t){let r=b.getMaxContextTokens(),n=this.getTotalTokens(e);if(n<r)return e;gt.window.showInformationMessage(`Marie is tidying up conversation history (${n} tokens)...`);let o=b.getKeepRecentMessages();if(e.length<=o)return e;let a=e.slice(0,e.length-o),c=e.slice(e.length-o);try{let h=[{role:"user",content:`[System Note: Previous conversation summary]
-${(await t.createMessage({model:b.getModel(),max_tokens:1024,messages:[...a,{role:"user",content:zr}],system:Yr})).content||"Summary unavailable."}`},...c];return gt.window.showInformationMessage(`Marie finished tidying. Tokens reduced from ${n} to ${this.getTotalTokens(h)}.`),h}catch{return gt.window.showErrorMessage("Failed to summarize conversation. Continuing with full history."),e}}};var wt=class{tools=new Map;register(e){this.tools.set(e.name,e)}getTool(e){return this.tools.get(e)}getTools(){return Array.from(this.tools.values()).map(e=>({name:e.name,description:e.description,input_schema:e.input_schema}))}async execute(e,t){let r=this.tools.get(e);if(!r)throw new Error(`Tool ${e} not found`);return await r.execute(t)}};var N=P(require("vscode")),E=P(require("fs/promises")),T=P(require("path"));async function rs(s){let e=N.workspace.workspaceFolders;if(!e)return;let t=T.join(e[0].uri.fsPath,"GRATITUDE.md"),n=`- **${new Date().toISOString().split("T")[0]}**: ${s}
-`;try{await E.appendFile(t,n,"utf-8")}catch{await E.writeFile(t,`# Gratitude Journal
+You can use tools to help the user. Use them appropriately. When using tools, you must wait for the result before continuing.`;
+var SUMMARIZATION_SYSTEM_PROMPT = "You are a helpful assistant summarizer.";
+var SUMMARIZATION_USER_PROMPT = "Please summarize the conversation so far. Focus on: 1. Key architectural decisions made. 2. Critical file paths modified. 3. Current active task status. Be concise.";
+var GRATITUDE_MESSAGES = [
+  "Sparking Joy! \u2728",
+  "May your code be clean and your mind be clear. \u{1F33F}",
+  "Refactoring is an act of gratitude for the code. \u{1F64F}",
+  "Tidying up creates space for new ideas. \u{1F9F9}",
+  "Every line of code is a gift. \u{1F381}",
+  "Find joy in the simple functions. \u{1F338}"
+];
+function getGratitudeMessage() {
+  return GRATITUDE_MESSAGES[Math.floor(Math.random() * GRATITUDE_MESSAGES.length)];
+}
+var CELEBRATION_MESSAGES = [
+  "Absolutely radiant! \u2728",
+  "This code sparks immense joy! \u{1F496}",
+  "A masterpiece of clarity. \u{1F3DB}\uFE0F",
+  "Pristine and powerful. \u{1F48E}",
+  "Zero clutter, 100% joy. \u{1F680}"
+];
+function getCelebrationMessage() {
+  return CELEBRATION_MESSAGES[Math.floor(Math.random() * CELEBRATION_MESSAGES.length)];
+}
+var KONMARI_PRINCIPLES = [
+  "Discard everything that does not spark joy.",
+  "Cherish who you are now.",
+  "Tidy your space, tidy your mind.",
+  "Keep only what speaks to your heart.",
+  "Pursue the ultimate simplicity."
+];
+var LETTING_GO_MESSAGES = [
+  "Thank you for your service. \u{1F64F}",
+  "You have fulfilled your purpose. Goodbye. \u{1F338}",
+  "Making space for the new. \u2728",
+  "Released with gratitude. \u{1F343}"
+];
+function getLettingGoMessage() {
+  return LETTING_GO_MESSAGES[Math.floor(Math.random() * LETTING_GO_MESSAGES.length)];
+}
 
-A record of things that have served their purpose and passed on.
+// src/domain/joy/JoyTools.ts
+var vscode4 = __toESM(require("vscode"));
+var fs2 = __toESM(require("fs/promises"));
+var path2 = __toESM(require("path"));
+async function logGratitude(message) {
+  const workspaceFolders = vscode4.workspace.workspaceFolders;
+  if (!workspaceFolders)
+    return;
+  const gratitudePath = path2.join(workspaceFolders[0].uri.fsPath, "GRATITUDE.md");
+  const date = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+  const entry = `- **${date}**: ${message}
+`;
+  try {
+    await fs2.appendFile(gratitudePath, entry, "utf-8");
+  } catch (e) {
+    const header = "# Gratitude Journal\n\nA record of things that have served their purpose and passed on.\n\n";
+    await fs2.writeFile(gratitudePath, header + entry, "utf-8");
+  }
+}
+async function generateJoyDashboard(rootPath) {
+  const files = await getAllFiles(rootPath);
+  let totalScore = 0;
+  let scoredFiles = 0;
+  const hallOfFame = [];
+  const needsCare = [];
+  for (const file of files) {
+    if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
+      continue;
+    if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
+      try {
+        const healthJson = await checkCodeHealth(file);
+        const health = JSON.parse(healthJson);
+        totalScore += health.joyScore;
+        scoredFiles++;
+        if (health.joyScore === 100) {
+          hallOfFame.push(`- \u{1F3C6} **${path2.basename(file)}**`);
+        } else if (health.joyScore < 50) {
+          needsCare.push(`- \u2764\uFE0F\u200D\u{1FA79} **${path2.basename(file)}** (Score: ${health.joyScore})`);
+        }
+      } catch {
+      }
+    }
+  }
+  const avgScore = scoredFiles > 0 ? Math.round(totalScore / scoredFiles) : 0;
+  const getRecentLines = async (filename, count) => {
+    try {
+      const content = await fs2.readFile(path2.join(rootPath, filename), "utf-8");
+      const lines = content.split("\n").filter((l) => l.trim().length > 0 && !l.startsWith("#"));
+      return lines.slice(-count);
+    } catch {
+      return ["*No entries yet.*"];
+    }
+  };
+  const recentGratitude = await getRecentLines("GRATITUDE.md", 3);
+  const recentReflections = await getRecentLines("JOURNAL.md", 3);
+  let output = `# Joy Dashboard \u{1F31F}
 
-`+n,"utf-8")}}async function ss(s){let e=await as(s),t=0,r=0,n=[],o=[];for(let y of e)if(!(y.includes("node_modules")||y.includes(".git")||y.includes("dist"))&&(y.endsWith(".ts")||y.endsWith(".js")||y.endsWith(".tsx")||y.endsWith(".jsx")))try{let f=await oe(y),S=JSON.parse(f);t+=S.joyScore,r++,S.joyScore===100?n.push(`- \u{1F3C6} **${T.basename(y)}**`):S.joyScore<50&&o.push(`- \u2764\uFE0F\u200D\u{1FA79} **${T.basename(y)}** (Score: ${S.joyScore})`)}catch{}let a=r>0?Math.round(t/r):0,c=async(y,f)=>{try{return(await E.readFile(T.join(s,y),"utf-8")).split(`
-`).filter(me=>me.trim().length>0&&!me.startsWith("#")).slice(-f)}catch{return["*No entries yet.*"]}},l=await c("GRATITUDE.md",3),p=await c("JOURNAL.md",3),h=`# Joy Dashboard \u{1F31F}
+`;
+  output += `**Workspace Joy Score**: ${avgScore}/100
 
-`;h+=`**Workspace Joy Score**: ${a}/100
+`;
+  if (avgScore >= 90)
+    output += `*Your workspace is radiating joy!* \u2728
 
-`,a>=90?h+=`*Your workspace is radiating joy!* \u2728
+`;
+  else if (avgScore >= 70)
+    output += `*A tidy and functional space. Keep going!* \u{1F33F}
 
-`:a>=70?h+=`*A tidy and functional space. Keep going!* \u{1F33F}
+`;
+  else
+    output += `*Your workspace needs some love and attention.* \u2764\uFE0F
 
-`:h+=`*Your workspace needs some love and attention.* \u2764\uFE0F
+`;
+  output += `## \u{1F3C6} Hall of Fame (Perfect Score)
+${hallOfFame.length > 0 ? hallOfFame.join("\n") : "*No perfect files yet. Keep polishing!*"}
 
-`,h+=`## \u{1F3C6} Hall of Fame (Perfect Score)
-${n.length>0?n.join(`
-`):"*No perfect files yet. Keep polishing!*"}
+`;
+  output += `## \u2764\uFE0F\u200D\u{1FA79} Needs Care (Score < 50)
+${needsCare.length > 0 ? needsCare.join("\n") : "*Everything is in decent shape!*"}
 
-`,h+=`## \u2764\uFE0F\u200D\u{1FA79} Needs Care (Score < 50)
-${o.length>0?o.join(`
-`):"*Everything is in decent shape!*"}
+`;
+  output += `## \u{1F64F} Recent Gratitude
+${recentGratitude.join("\n")}
 
-`,h+=`## \u{1F64F} Recent Gratitude
-${l.join(`
-`)}
+`;
+  output += `## \u{1F4D3} Recent Reflections
+${recentReflections.join("\n")}
+`;
+  const dashboardPath = path2.join(rootPath, "JOY.md");
+  await fs2.writeFile(dashboardPath, output, "utf-8");
+  return `Joy Dashboard generated at ${dashboardPath}`;
+}
+async function cherishFile(filePath) {
+  const now = /* @__PURE__ */ new Date();
+  await fs2.utimes(filePath, now, now);
+  return `File '${path2.basename(filePath)}' has been cherished. It is deemed active and sparks joy.`;
+}
+async function foldCode(filePath) {
+  const uri = vscode4.Uri.file(filePath);
+  try {
+    const doc = await vscode4.workspace.openTextDocument(uri);
+    const editor = await vscode4.window.showTextDocument(doc);
+    await vscode4.commands.executeCommand("editor.action.organizeImports");
+    await vscode4.commands.executeCommand("editor.action.formatDocument");
+    await doc.save();
+    await vscode4.commands.executeCommand("workbench.action.closeActiveEditor");
+    return `File '${path2.basename(filePath)}' has been folded neatly.`;
+  } catch (e) {
+    return `Could not fold '${path2.basename(filePath)}': ${e.message}`;
+  }
+}
+async function generateTidyChecklist(rootPath) {
+  const files = await getAllFiles(rootPath);
+  const clothes = [];
+  const papers = [];
+  const komono = [];
+  const sentimental = [];
+  const now = /* @__PURE__ */ new Date();
+  const SENTIMENTAL_AGE_MS = 90 * 24 * 60 * 60 * 1e3;
+  let output = "# Tidying Checklist \u{1F9F9}\n\n";
+  for (const file of files) {
+    if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
+      continue;
+    try {
+      const stats = await fs2.stat(file);
+      const age = now.getTime() - stats.mtime.getTime();
+      if (age > SENTIMENTAL_AGE_MS) {
+        sentimental.push(`- [ ] **${path2.basename(file)}** (Last modified: ${stats.mtime.toISOString().split("T")[0]})`);
+      }
+    } catch {
+    }
+    if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
+      try {
+        const healthJson = await checkCodeHealth(file);
+        const health = JSON.parse(healthJson);
+        if (health.joyScore < 80) {
+          clothes.push(`- [ ] **${path2.basename(file)}** (Score: ${health.joyScore}): ${health.joyStatus}`);
+        }
+      } catch {
+      }
+    } else if (file.endsWith(".md") || file.endsWith(".txt")) {
+      papers.push(`- [ ] ${path2.basename(file)}`);
+    } else if (file.endsWith(".json") || file.endsWith(".config.js")) {
+      komono.push(`- [ ] ${path2.basename(file)}`);
+    }
+  }
+  if (clothes.length > 0) {
+    output += "## \u{1F455} Clothes (Source Code)\n*Focus on files with low Joy Scores.*\n";
+    output += clothes.join("\n") + "\n\n";
+  }
+  if (papers.length > 0) {
+    output += "## \u{1F4C4} Papers (Documentation)\n*Ensure these are up to date.*\n";
+    output += papers.join("\n") + "\n\n";
+  }
+  if (komono.length > 0) {
+    output += "## \u{1F9F6} Komono (Config & Misc)\n*Is this configuration still essential?*\n";
+    output += komono.join("\n") + "\n\n";
+  }
+  if (sentimental.length > 0) {
+    output += "## \u{1F9F8} Sentimental (Legacy)\n*These items haven't been touched in over 90 days. Do they still serve a purpose?*\n";
+    output += sentimental.join("\n") + "\n\n";
+  }
+  if (clothes.length === 0 && papers.length === 0 && komono.length === 0 && sentimental.length === 0) {
+    output += "Your workspace is pristine! \u2728";
+  }
+  const tidyPath = path2.join(rootPath, "TIDYING.md");
+  await fs2.writeFile(tidyPath, output, "utf-8");
+  return `Tidy checklist generated at ${tidyPath}`;
+}
+async function ensureJoyZoningFolders(rootPath) {
+  const zones = ["domain", "infrastructure", "plumbing"];
+  const srcPath = path2.join(rootPath, "src");
+  try {
+    await fs2.mkdir(srcPath, { recursive: true });
+    for (const zone of zones) {
+      const zonePath = path2.join(srcPath, zone);
+      await fs2.mkdir(zonePath, { recursive: true });
+      const readmePath = path2.join(zonePath, "README.md");
+      try {
+        await fs2.access(readmePath);
+      } catch {
+        const zoneCapitalized = zone.charAt(0).toUpperCase() + zone.slice(1);
+        await fs2.writeFile(readmePath, `# ${zoneCapitalized} Zone
 
-`,h+=`## \u{1F4D3} Recent Reflections
-${p.join(`
-`)}
-`;let m=T.join(s,"JOY.md");return await E.writeFile(m,h,"utf-8"),`Joy Dashboard generated at ${m}`}async function ns(s){let e=new Date;return await E.utimes(s,e,e),`File '${T.basename(s)}' has been cherished. It is deemed active and sparks joy.`}async function os(s){let e=N.Uri.file(s);try{let t=await N.workspace.openTextDocument(e),r=await N.window.showTextDocument(t);return await N.commands.executeCommand("editor.action.organizeImports"),await N.commands.executeCommand("editor.action.formatDocument"),await t.save(),await N.commands.executeCommand("workbench.action.closeActiveEditor"),`File '${T.basename(s)}' has been folded neatly.`}catch(t){return`Could not fold '${T.basename(s)}': ${t.message}`}}async function is(s){let e=await as(s),t=[],r=[],n=[],o=[],a=new Date,c=90*24*60*60*1e3,l=`# Tidying Checklist \u{1F9F9}
+This directory belongs to the ${zone.toUpperCase()} zone of the JOY concept.
+`, "utf-8");
+      }
+    }
+  } catch (e) {
+    console.error("Failed to ensure JOY folders:", e);
+  }
+}
+function autoZonePath(fileName, intent) {
+  const lowerIntent = intent.toLowerCase();
+  const lowerFileName = fileName.toLowerCase();
+  if (lowerIntent.includes("logic") || lowerIntent.includes("business") || lowerIntent.includes("core") || lowerIntent.includes("rule") || lowerIntent.includes("domain") || lowerFileName.includes("model")) {
+    if (lowerFileName.includes("entity"))
+      return "src/domain/entities";
+    if (lowerFileName.includes("value"))
+      return "src/domain/values";
+    if (lowerFileName.includes("event"))
+      return "src/domain/events";
+    return "src/domain";
+  }
+  if (lowerIntent.includes("service") || lowerIntent.includes("api") || lowerIntent.includes("database") || lowerIntent.includes("adapter") || lowerIntent.includes("infrastructure") || lowerIntent.includes("client")) {
+    if (lowerFileName.includes("gateway") || lowerFileName.includes("client"))
+      return "src/infrastructure/gateways";
+    if (lowerFileName.includes("adapter"))
+      return "src/infrastructure/adapters";
+    if (lowerFileName.includes("repository"))
+      return "src/infrastructure/repositories";
+    return "src/infrastructure";
+  }
+  if (lowerIntent.includes("util") || lowerIntent.includes("tool") || lowerIntent.includes("system") || lowerIntent.includes("format") || lowerIntent.includes("parse") || lowerIntent.includes("plumbing")) {
+    if (lowerFileName.includes("tool"))
+      return "src/plumbing/tools";
+    if (lowerFileName.includes("util"))
+      return "src/plumbing/utils";
+    return "src/plumbing";
+  }
+  return "src";
+}
+async function proposeReorganization(rootPath) {
+  const files = await getAllFiles(rootPath);
+  const proposals = [];
+  for (const file of files) {
+    if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
+      continue;
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(".js"))
+      continue;
+    const relativePath = path2.relative(rootPath, file);
+    const content = await fs2.readFile(file, "utf-8");
+    const suggestedZone = autoZonePath(path2.basename(file), content);
+    const suggestedPath = path2.join(suggestedZone, path2.basename(file));
+    if (!relativePath.startsWith(suggestedZone)) {
+      proposals.push({
+        file: path2.basename(file),
+        currentPath: relativePath,
+        suggestedPath,
+        reason: `Heuristics suggest this belongs in ${suggestedZone} based on purpose and content.`
+      });
+    }
+  }
+  return proposals;
+}
+async function synthesizeZoneManuals(rootPath) {
+  const zones = ["domain", "infrastructure", "plumbing"];
+  let updatedCount = 0;
+  for (const zone of zones) {
+    const zonePath = path2.join(rootPath, "src", zone);
+    try {
+      const entries = await fs2.readdir(zonePath, { withFileTypes: true });
+      const files = entries.filter((e) => e.isFile() && !e.name.startsWith("."));
+      if (files.length === 0)
+        continue;
+      const fileList = files.map((f) => `- \`${f.name}\``).join("\n");
+      const summary = `This zone currently contains ${files.length} sprouts that define our ${zone.toUpperCase()} layer.`;
+      const readmePath = path2.join(zonePath, "README.md");
+      const content = `# ${zone.charAt(0).toUpperCase() + zone.slice(1)} Zone
 
-`;for(let h of e)if(!(h.includes("node_modules")||h.includes(".git")||h.includes("dist"))){try{let m=await E.stat(h);a.getTime()-m.mtime.getTime()>c&&o.push(`- [ ] **${T.basename(h)}** (Last modified: ${m.mtime.toISOString().split("T")[0]})`)}catch{}if(h.endsWith(".ts")||h.endsWith(".js")||h.endsWith(".tsx")||h.endsWith(".jsx"))try{let m=await oe(h),y=JSON.parse(m);y.joyScore<80&&t.push(`- [ ] **${T.basename(h)}** (Score: ${y.joyScore}): ${y.joyStatus}`)}catch{}else h.endsWith(".md")||h.endsWith(".txt")?r.push(`- [ ] ${T.basename(h)}`):(h.endsWith(".json")||h.endsWith(".config.js"))&&n.push(`- [ ] ${T.basename(h)}`)}t.length>0&&(l+=`## \u{1F455} Clothes (Source Code)
-*Focus on files with low Joy Scores.*
-`,l+=t.join(`
-`)+`
+${summary}
 
-`),r.length>0&&(l+=`## \u{1F4C4} Papers (Documentation)
-*Ensure these are up to date.*
-`,l+=r.join(`
-`)+`
+### Current Inhabitants:
+${fileList}
 
-`),n.length>0&&(l+=`## \u{1F9F6} Komono (Config & Misc)
-*Is this configuration still essential?*
-`,l+=n.join(`
-`)+`
+*Last synthesized by Marie on ${(/* @__PURE__ */ new Date()).toLocaleDateString()}*`;
+      await fs2.writeFile(readmePath, content, "utf-8");
+      updatedCount++;
+    } catch (e) {
+      console.error(`Failed to synthesize manual for ${zone}:`, e);
+    }
+  }
+  return `Synthesized ${updatedCount} zone manuals. The knowledge is now fresh. \u2728`;
+}
+async function executeRestoration(rootPath) {
+  const proposals = await proposeReorganization(rootPath);
+  if (proposals.length === 0)
+    return "No restoration needed. Project order is absolute. \u2728";
+  let movedCount = 0;
+  for (const p of proposals) {
+    try {
+      const from = path2.join(rootPath, p.currentPath);
+      const to = path2.join(rootPath, p.suggestedPath);
+      await fs2.mkdir(path2.dirname(to), { recursive: true });
+      await fs2.rename(from, to);
+      movedCount++;
+    } catch (e) {
+      console.error(`Restoration failed for ${p.file}:`, e);
+    }
+  }
+  return `Restoration complete. Moved ${movedCount} files to their rightful homes. \u{1F338}`;
+}
+async function scaffoldZoneAbstractions(rootPath) {
+  const zones = [
+    { name: "domain", file: "DomainEntity.ts", content: `export abstract class DomainEntity {
+    constructor(public readonly id: string) {}
+    // The Domain is pure logic. No dependencies here. \u2728
+}
+` },
+    { name: "infrastructure", file: "BaseAdapter.ts", content: `export abstract class BaseAdapter {
+    // Infrastructure connects the Domain to the world. \u{1F30D}
+    protected abstract connect(): Promise<void>;
+}
+` },
+    { name: "plumbing", file: "BaseTool.ts", content: `export abstract class BaseTool {
+    // Plumbing is mechanical. Low-level work. \u{1F527}
+    protected format(input: string): string {
+        return input.trim();
+    }
+}
+` }
+  ];
+  let createdCount = 0;
+  for (const zone of zones) {
+    const zonePath = path2.join(rootPath, "src", zone.name);
+    const filePath = path2.join(zonePath, zone.file);
+    try {
+      await fs2.mkdir(zonePath, { recursive: true });
+      try {
+        await fs2.access(filePath);
+      } catch {
+        await fs2.writeFile(filePath, zone.content, "utf-8");
+        createdCount++;
+      }
+    } catch (e) {
+      console.error(`Scaffolding failed for ${zone.name}:`, e);
+    }
+  }
+  return createdCount > 0 ? `Scaffolded ${createdCount} zone abstractions. The patterns are set. \u{1F3DB}\uFE0F` : "Zones are already well-guarded.";
+}
+function detectMigrationNeeds(filePath, content) {
+  const isPlumbing = filePath.includes("/plumbing/");
+  const isInfrastructure = filePath.includes("/infrastructure/");
+  const lowerContent = content.toLowerCase();
+  const domainKeywords = ["entity", "user", "order", "product", "logic", "business"];
+  const domainMatch = domainKeywords.find((word) => lowerContent.includes(word));
+  if (isPlumbing && domainMatch) {
+    return {
+      shouldMigrate: true,
+      targetZone: "src/domain",
+      reason: `Found domain keyword '${domainMatch}' in plumbing. This file has evolved and deserves ascension.`
+    };
+  }
+  if (isInfrastructure && (lowerContent.includes("sql") || lowerContent.includes("fetch"))) {
+  }
+  return { shouldMigrate: false };
+}
+async function sowFeature(rootPath, featureName, intent) {
+  const zones = [
+    { name: "domain", suffix: "Entity.ts", comment: "Core logic and business rules. Purity and intent reside here. \u2728" },
+    { name: "infrastructure", suffix: "Repository.ts", comment: "Connecting the core to the world. Adapters and data reside here. \u{1F30D}" },
+    { name: "plumbing", suffix: "Utils.ts", comment: "The mechanical support. Technical utilities reside here. \u{1F527}" }
+  ];
+  const kebabName = featureName.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+  const pascalName = featureName.charAt(0).toUpperCase() + featureName.slice(1);
+  let createdCount = 0;
+  for (const zone of zones) {
+    const zonePath = path2.join(rootPath, "src", zone.name, kebabName);
+    const fileName = `${pascalName}${zone.suffix}`;
+    const filePath = path2.join(zonePath, fileName);
+    const content = `/**
+ * ${pascalName} ${zone.name.charAt(0).toUpperCase() + zone.name.slice(1)}
+ * Intent: ${intent}
+ * 
+ * ${zone.comment}
+ */
 
-`),o.length>0&&(l+=`## \u{1F9F8} Sentimental (Legacy)
-*These items haven't been touched in over 90 days. Do they still serve a purpose?*
-`,l+=o.join(`
-`)+`
+export class ${pascalName}${zone.suffix.replace(".ts", "")} {
+    // A new sprout in the ${zone.name} zone.
+}
+`;
+    try {
+      await fs2.mkdir(zonePath, { recursive: true });
+      await fs2.writeFile(filePath, content, "utf-8");
+      createdCount++;
+    } catch (e) {
+      console.error(`Sowing failed for ${zone.name}:`, e);
+    }
+  }
+  return `Successfully sowed '${featureName}' across ${createdCount} JOY zones. Your feature has taken root. \u{1F331}`;
+}
+async function proposeClustering(rootPath) {
+  const zones = ["domain", "infrastructure", "plumbing"];
+  const proposals = [];
+  for (const zone of zones) {
+    const zonePath = path2.join(rootPath, "src", zone);
+    try {
+      const entries = await fs2.readdir(zonePath, { withFileTypes: true });
+      const files = entries.filter((e) => e.isFile() && !e.name.startsWith("."));
+      if (files.length > 10) {
+        const names = files.map((f) => f.name);
+        const suffixes = ["Service", "Repository", "Entity", "Tool", "Util", "Adapter"];
+        const clusters = suffixes.filter((s) => names.some((n) => n.includes(s)));
+        proposals.push({
+          zone,
+          fileCount: files.length,
+          suggestedClusters: clusters.length > 0 ? clusters : ["common", "core", "shared"],
+          reason: `The ${zone} zone is becoming a bit crowded with ${files.length} files. Clustering will restore clarity.`
+        });
+      }
+    } catch {
+    }
+  }
+  return proposals;
+}
+async function isProjectJoyful(rootPath) {
+  try {
+    const zones = ["src/domain", "src/infrastructure", "src/plumbing"];
+    for (const zone of zones) {
+      await fs2.access(path2.join(rootPath, zone));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function executeGenesisRitual(rootPath) {
+  const files = await getAllFiles(rootPath);
+  let totalMoved = 0;
+  for (const file of files) {
+    if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
+      continue;
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(".js"))
+      continue;
+    const relativePath = path2.relative(rootPath, file);
+    if (relativePath.startsWith("src/domain") || relativePath.startsWith("src/infrastructure") || relativePath.startsWith("src/plumbing"))
+      continue;
+    const content = await fs2.readFile(file, "utf-8");
+    const suggestedZone = autoZonePath(path2.basename(file), content);
+    const targetPath = path2.join(rootPath, suggestedZone, path2.basename(file));
+    try {
+      await fs2.mkdir(path2.dirname(targetPath), { recursive: true });
+      await fs2.rename(file, targetPath);
+      totalMoved++;
+    } catch (e) {
+      console.error(`Genesis move failed for ${file}:`, e);
+    }
+  }
+  await ensureJoyZoningFolders(rootPath);
+  await synthesizeZoneManuals(rootPath);
+  return `Genesis Ritual complete. Converted ${totalMoved} files to the JOY ecosystem. Your project is reborn. \u2728`;
+}
+async function getAllFiles(dir) {
+  const results = [];
+  const excludedDirs = new Set(ConfigService.getExcludedFiles());
+  async function scan(directory) {
+    const entries = await fs2.readdir(directory, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path2.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (!excludedDirs.has(entry.name)) {
+          await scan(fullPath);
+        }
+      } else {
+        results.push(fullPath);
+      }
+    }
+  }
+  await scan(dir);
+  return results;
+}
 
-`),t.length===0&&r.length===0&&n.length===0&&o.length===0&&(l+="Your workspace is pristine! \u2728");let p=T.join(s,"TIDYING.md");return await E.writeFile(p,l,"utf-8"),`Tidy checklist generated at ${p}`}async function as(s){let e=[],t=new Set(b.getExcludedFiles());async function r(n){let o=await E.readdir(n,{withFileTypes:!0});for(let a of o){let c=T.join(n,a.name);a.isDirectory()?t.has(a.name)||await r(c):e.push(c)}}return await r(s),e}var cs=P(require("vscode")),_t=P(require("fs/promises")),ls=P(require("path")),us=require("child_process"),hs=require("util"),dn=(0,hs.promisify)(us.exec);async function ds(s){try{let{stdout:e}=await dn("git diff --cached",{cwd:s});return e.trim()?e:"No staged changes found. Please stage your changes using 'git add' first."}catch(e){return`Error getting git diff: ${e.message}. Are you in a git repository?`}}async function ps(s){let e=cs.workspace.workspaceFolders;if(!e)return;let t=ls.join(e[0].uri.fsPath,"JOURNAL.md"),r=new Date().toISOString().split("T")[0],n=new Date().toLocaleTimeString(),o=`
-### ${r} ${n}
-${s}
-`;try{await _t.appendFile(t,o,"utf-8")}catch{await _t.writeFile(t,`# Code Journal \u{1F4D3}
+// src/plumbing/analysis/CodeHealthService.ts
+async function checkCodeHealth(path7) {
+  try {
+    const content = await fs3.readFile(path7, "utf-8");
+    const lines = content.split("\n");
+    const totalLines = lines.length;
+    const todos = (content.match(/TODO|FIXME/g) || []).length;
+    const anyRegex = /:\s*any\b|as\s+any\b|<\s*any\s*>/gi;
+    const anys = (content.match(anyRegex) || []).length;
+    const consoleLogs = (content.match(/console\.log/g) || []).length;
+    const blockComments = (content.match(/\/\*[\s\S]*?\*\//g) || []).filter((c) => c.split("\n").length > 2).length;
+    let maxDepth = 0;
+    lines.forEach((line) => {
+      const leadingWhitespace = line.match(/^\s*/)?.[0] || "";
+      const spaces = leadingWhitespace.length;
+      if (line.trim().length > 0) {
+        const depth = Math.floor(spaces / 2);
+        if (depth > maxDepth)
+          maxDepth = depth;
+      }
+    });
+    const filePath = path7.replace(/\\/g, "/");
+    const zoningHealth = {
+      currentZone: "unknown",
+      isBackflowPresent: false,
+      illegalImports: [],
+      migrationNeed: { shouldMigrate: false }
+    };
+    if (filePath.includes("/domain/"))
+      zoningHealth.currentZone = "domain";
+    else if (filePath.includes("/infrastructure/"))
+      zoningHealth.currentZone = "infrastructure";
+    else if (filePath.includes("/plumbing/"))
+      zoningHealth.currentZone = "plumbing";
+    const imports = content.match(/import\s+.*\s+from\s+['"](.*)['"]/g) || [];
+    imports.forEach((imp) => {
+      const match = imp.match(/from\s+['"](.*)['"]/);
+      if (!match)
+        return;
+      const importPath = match[1].toLowerCase();
+      if (zoningHealth.currentZone === "plumbing") {
+        if (importPath.includes("/domain/") || importPath.includes("/infrastructure/")) {
+          zoningHealth.isBackflowPresent = true;
+          zoningHealth.illegalImports.push(imp);
+        }
+      } else if (zoningHealth.currentZone === "infrastructure") {
+        if (importPath.includes("/domain/")) {
+          zoningHealth.isBackflowPresent = true;
+          zoningHealth.illegalImports.push(imp);
+        }
+      }
+    });
+    zoningHealth.migrationNeed = detectMigrationNeeds(path7, content);
+    let joyScore = 100;
+    const tips = [];
+    if (totalLines > 300) {
+      joyScore -= 10;
+      tips.push("\u2022 This file is growing large. Consider if it can be split to maintain focus.");
+    }
+    if (maxDepth > 5) {
+      joyScore -= 15;
+      tips.push("\u2022 Deep nesting detected. Can we simplify the logic to bring more clarity?");
+    }
+    if (todos > 0) {
+      joyScore -= todos * 2;
+      tips.push(`\u2022 ${todos} lingering TODOs. Each one is a small weight on our minds.`);
+    }
+    if (anys > 5) {
+      joyScore -= 10;
+      tips.push("\u2022 Frequent use of 'any' masks the true nature of our data.");
+    }
+    if (consoleLogs > 0) {
+      joyScore -= 5;
+      tips.push("\u2022 Console logs are whispers from development. They can be removed now.");
+    }
+    if (zoningHealth.isBackflowPresent) {
+      joyScore -= 20;
+      tips.push(`\u2022 \u26A0\uFE0F **Zoning Violation**: This file imports from a higher conceptual zone. Respect the Downward Flow Law.`);
+    }
+    joyScore = Math.max(0, Math.min(100, joyScore));
+    let joyStatus = "Developing";
+    if (joyScore === 100)
+      joyStatus = getCelebrationMessage();
+    else
+      joyStatus = getGratitudeMessage();
+    if (tips.length === 0 && joyScore === 100) {
+      tips.push("\u2022 Perfection. This file sparks pure joy!");
+    } else if (tips.length === 0) {
+      tips.push("\u2022 Looks good, just minor energetic tweaks needed.");
+    }
+    return JSON.stringify({
+      path: path7,
+      lines: totalLines,
+      todos,
+      anys,
+      maxDepth,
+      joyScore,
+      clutter: {
+        consoleLogs,
+        commentedBlocks: blockComments
+      },
+      joyStatus,
+      tips,
+      zoningHealth
+    });
+  } catch (error) {
+    console.error("Error checking code health:", error);
+    throw error;
+  }
+}
 
-A space for reflection, ideas, and mindfulness.
-`+o,"utf-8")}}function u(s,e,t,r,n){if(r==="m")throw new TypeError("Private method is not writable");if(r==="a"&&!n)throw new TypeError("Private accessor was defined without a setter");if(typeof e=="function"?s!==e||!n:!e.has(s))throw new TypeError("Cannot write private member to an object whose class did not declare it");return r==="a"?n.call(s,t):n?n.value=t:e.set(s,t),t}function i(s,e,t,r){if(t==="a"&&!r)throw new TypeError("Private accessor was defined without a getter");if(typeof e=="function"?s!==e||!r:!e.has(s))throw new TypeError("Cannot read private member from an object whose class did not declare it");return t==="m"?r:t==="a"?r.call(s):r?r.value:e.get(s)}var sr=function(){let{crypto:s}=globalThis;if(s?.randomUUID)return sr=s.randomUUID.bind(s),s.randomUUID();let e=new Uint8Array(1),t=s?()=>s.getRandomValues(e)[0]:()=>Math.random()*255&255;return"10000000-1000-4000-8000-100000000000".replace(/[018]/g,r=>(+r^t()&15>>+r/4).toString(16))};function H(s){return typeof s=="object"&&s!==null&&("name"in s&&s.name==="AbortError"||"message"in s&&String(s.message).includes("FetchRequestCanceledException"))}var Le=s=>{if(s instanceof Error)return s;if(typeof s=="object"&&s!==null){try{if(Object.prototype.toString.call(s)==="[object Error]"){let e=new Error(s.message,s.cause?{cause:s.cause}:{});return s.stack&&(e.stack=s.stack),s.cause&&!e.cause&&(e.cause=s.cause),s.name&&(e.name=s.name),e}}catch{}try{return new Error(JSON.stringify(s))}catch{}}return new Error(s)};var d=class extends Error{},M=class s extends d{constructor(e,t,r,n){super(`${s.makeMessage(e,t,r)}`),this.status=e,this.headers=n,this.requestID=n?.get("request-id"),this.error=t}static makeMessage(e,t,r){let n=t?.message?typeof t.message=="string"?t.message:JSON.stringify(t.message):t?JSON.stringify(t):r;return e&&n?`${e} ${n}`:e?`${e} status code (no body)`:n||"(no status code or body)"}static generate(e,t,r,n){if(!e||!n)return new V({message:r,cause:Le(t)});let o=t;return e===400?new we(e,o,r,n):e===401?new _e(e,o,r,n):e===403?new be(e,o,r,n):e===404?new xe(e,o,r,n):e===409?new Se(e,o,r,n):e===422?new ke(e,o,r,n):e===429?new Pe(e,o,r,n):e>=500?new Me(e,o,r,n):new s(e,o,r,n)}},R=class extends M{constructor({message:e}={}){super(void 0,void 0,e||"Request was aborted.",void 0)}},V=class extends M{constructor({message:e,cause:t}){super(void 0,void 0,e||"Connection error.",void 0),t&&(this.cause=t)}},ye=class extends V{constructor({message:e}={}){super({message:e??"Request timed out."})}},we=class extends M{},_e=class extends M{},be=class extends M{},xe=class extends M{},Se=class extends M{},ke=class extends M{},Pe=class extends M{},Me=class extends M{};var fn=/^[a-z][a-z0-9+.-]*:/i,fs=s=>fn.test(s),nr=s=>(nr=Array.isArray,nr(s)),or=nr;function bt(s){return typeof s!="object"?{}:s??{}}function ms(s){if(!s)return!0;for(let e in s)return!1;return!0}function gs(s,e){return Object.prototype.hasOwnProperty.call(s,e)}var ys=(s,e)=>{if(typeof e!="number"||!Number.isInteger(e))throw new d(`${s} must be an integer`);if(e<0)throw new d(`${s} must be a positive integer`);return e};var xt=s=>{try{return JSON.parse(s)}catch{return}};var ws=s=>new Promise(e=>setTimeout(e,s));var Q="0.73.0";var Ss=()=>typeof window<"u"&&typeof window.document<"u"&&typeof navigator<"u";function mn(){return typeof Deno<"u"&&Deno.build!=null?"deno":typeof EdgeRuntime<"u"?"edge":Object.prototype.toString.call(typeof globalThis.process<"u"?globalThis.process:0)==="[object process]"?"node":"unknown"}var gn=()=>{let s=mn();if(s==="deno")return{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Q,"X-Stainless-OS":bs(Deno.build.os),"X-Stainless-Arch":_s(Deno.build.arch),"X-Stainless-Runtime":"deno","X-Stainless-Runtime-Version":typeof Deno.version=="string"?Deno.version:Deno.version?.deno??"unknown"};if(typeof EdgeRuntime<"u")return{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Q,"X-Stainless-OS":"Unknown","X-Stainless-Arch":`other:${EdgeRuntime}`,"X-Stainless-Runtime":"edge","X-Stainless-Runtime-Version":globalThis.process.version};if(s==="node")return{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Q,"X-Stainless-OS":bs(globalThis.process.platform??"unknown"),"X-Stainless-Arch":_s(globalThis.process.arch??"unknown"),"X-Stainless-Runtime":"node","X-Stainless-Runtime-Version":globalThis.process.version??"unknown"};let e=yn();return e?{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Q,"X-Stainless-OS":"Unknown","X-Stainless-Arch":"unknown","X-Stainless-Runtime":`browser:${e.browser}`,"X-Stainless-Runtime-Version":e.version}:{"X-Stainless-Lang":"js","X-Stainless-Package-Version":Q,"X-Stainless-OS":"Unknown","X-Stainless-Arch":"unknown","X-Stainless-Runtime":"unknown","X-Stainless-Runtime-Version":"unknown"}};function yn(){if(typeof navigator>"u"||!navigator)return null;let s=[{key:"edge",pattern:/Edge(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"ie",pattern:/MSIE(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"ie",pattern:/Trident(?:.*rv\:(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"chrome",pattern:/Chrome(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"firefox",pattern:/Firefox(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/},{key:"safari",pattern:/(?:Version\W+(\d+)\.(\d+)(?:\.(\d+))?)?(?:\W+Mobile\S*)?\W+Safari/}];for(let{key:e,pattern:t}of s){let r=t.exec(navigator.userAgent);if(r){let n=r[1]||0,o=r[2]||0,a=r[3]||0;return{browser:e,version:`${n}.${o}.${a}`}}}return null}var _s=s=>s==="x32"?"x32":s==="x86_64"||s==="x64"?"x64":s==="arm"?"arm":s==="aarch64"||s==="arm64"?"arm64":s?`other:${s}`:"unknown",bs=s=>(s=s.toLowerCase(),s.includes("ios")?"iOS":s==="android"?"Android":s==="darwin"?"MacOS":s==="win32"?"Windows":s==="freebsd"?"FreeBSD":s==="openbsd"?"OpenBSD":s==="linux"?"Linux":s?`Other:${s}`:"Unknown"),xs,ks=()=>xs??(xs=gn());function Ps(){if(typeof fetch<"u")return fetch;throw new Error("`fetch` is not defined as a global; Either pass `fetch` to the client, `new Anthropic({ fetch })` or polyfill the global, `globalThis.fetch = fetch`")}function ir(...s){let e=globalThis.ReadableStream;if(typeof e>"u")throw new Error("`ReadableStream` is not defined as a global; You will need to polyfill it, `globalThis.ReadableStream = ReadableStream`");return new e(...s)}function St(s){let e=Symbol.asyncIterator in s?s[Symbol.asyncIterator]():s[Symbol.iterator]();return ir({start(){},async pull(t){let{done:r,value:n}=await e.next();r?t.close():t.enqueue(n)},async cancel(){await e.return?.()}})}function qe(s){if(s[Symbol.asyncIterator])return s;let e=s.getReader();return{async next(){try{let t=await e.read();return t?.done&&e.releaseLock(),t}catch(t){throw e.releaseLock(),t}},async return(){let t=e.cancel();return e.releaseLock(),await t,{done:!0,value:void 0}},[Symbol.asyncIterator](){return this}}}async function Ms(s){if(s===null||typeof s!="object")return;if(s[Symbol.asyncIterator]){await s[Symbol.asyncIterator]().return?.();return}let e=s.getReader(),t=e.cancel();e.releaseLock(),await t}var vs=({headers:s,body:e})=>({bodyHeaders:{"content-type":"application/json"},body:JSON.stringify(e)});function As(s){let e=0;for(let n of s)e+=n.length;let t=new Uint8Array(e),r=0;for(let n of s)t.set(n,r),r+=n.length;return t}var Rs;function Ue(s){let e;return(Rs??(e=new globalThis.TextEncoder,Rs=e.encode.bind(e)))(s)}var Ts;function ar(s){let e;return(Ts??(e=new globalThis.TextDecoder,Ts=e.decode.bind(e)))(s)}var I,O,J=class{constructor(){I.set(this,void 0),O.set(this,void 0),u(this,I,new Uint8Array,"f"),u(this,O,null,"f")}decode(e){if(e==null)return[];let t=e instanceof ArrayBuffer?new Uint8Array(e):typeof e=="string"?Ue(e):e;u(this,I,As([i(this,I,"f"),t]),"f");let r=[],n;for(;(n=bn(i(this,I,"f"),i(this,O,"f")))!=null;){if(n.carriage&&i(this,O,"f")==null){u(this,O,n.index,"f");continue}if(i(this,O,"f")!=null&&(n.index!==i(this,O,"f")+1||n.carriage)){r.push(ar(i(this,I,"f").subarray(0,i(this,O,"f")-1))),u(this,I,i(this,I,"f").subarray(i(this,O,"f")),"f"),u(this,O,null,"f");continue}let o=i(this,O,"f")!==null?n.preceding-1:n.preceding,a=ar(i(this,I,"f").subarray(0,o));r.push(a),u(this,I,i(this,I,"f").subarray(n.index),"f"),u(this,O,null,"f")}return r}flush(){return i(this,I,"f").length?this.decode(`
-`):[]}};I=new WeakMap,O=new WeakMap;J.NEWLINE_CHARS=new Set([`
-`,"\r"]);J.NEWLINE_REGEXP=/\r\n|[\n\r]/g;function bn(s,e){for(let n=e??0;n<s.length;n++){if(s[n]===10)return{preceding:n,index:n+1,carriage:!1};if(s[n]===13)return{preceding:n,index:n+1,carriage:!0}}return null}function Es(s){for(let r=0;r<s.length-1;r++){if(s[r]===10&&s[r+1]===10||s[r]===13&&s[r+1]===13)return r+2;if(s[r]===13&&s[r+1]===10&&r+3<s.length&&s[r+2]===13&&s[r+3]===10)return r+4}return-1}var Pt={off:0,error:200,warn:300,info:400,debug:500},cr=(s,e,t)=>{if(s){if(gs(Pt,s))return s;v(t).warn(`${e} was set to ${JSON.stringify(s)}, expected one of ${JSON.stringify(Object.keys(Pt))}`)}};function We(){}function kt(s,e,t){return!e||Pt[s]>Pt[t]?We:e[s].bind(e)}var xn={error:We,warn:We,info:We,debug:We},Is=new WeakMap;function v(s){let e=s.logger,t=s.logLevel??"off";if(!e)return xn;let r=Is.get(e);if(r&&r[0]===t)return r[1];let n={error:kt("error",e,t),warn:kt("warn",e,t),info:kt("info",e,t),debug:kt("debug",e,t)};return Is.set(e,[t,n]),n}var K=s=>(s.options&&(s.options={...s.options},delete s.options.headers),s.headers&&(s.headers=Object.fromEntries((s.headers instanceof Headers?[...s.headers]:Object.entries(s.headers)).map(([e,t])=>[e,e.toLowerCase()==="x-api-key"||e.toLowerCase()==="authorization"||e.toLowerCase()==="cookie"||e.toLowerCase()==="set-cookie"?"***":t]))),"retryOfRequestLogID"in s&&(s.retryOfRequestLogID&&(s.retryOf=s.retryOfRequestLogID),delete s.retryOfRequestLogID),s);var He,q=class s{constructor(e,t,r){this.iterator=e,He.set(this,void 0),this.controller=t,u(this,He,r,"f")}static fromSSEResponse(e,t,r){let n=!1,o=r?v(r):console;async function*a(){if(n)throw new d("Cannot iterate over a consumed stream, use `.tee()` to split the stream.");n=!0;let c=!1;try{for await(let l of Sn(e,t)){if(l.event==="completion")try{yield JSON.parse(l.data)}catch(p){throw o.error("Could not parse message into JSON:",l.data),o.error("From chunk:",l.raw),p}if(l.event==="message_start"||l.event==="message_delta"||l.event==="message_stop"||l.event==="content_block_start"||l.event==="content_block_delta"||l.event==="content_block_stop")try{yield JSON.parse(l.data)}catch(p){throw o.error("Could not parse message into JSON:",l.data),o.error("From chunk:",l.raw),p}if(l.event!=="ping"&&l.event==="error")throw new M(void 0,xt(l.data)??l.data,void 0,e.headers)}c=!0}catch(l){if(H(l))return;throw l}finally{c||t.abort()}}return new s(a,t,r)}static fromReadableStream(e,t,r){let n=!1;async function*o(){let c=new J,l=qe(e);for await(let p of l)for(let h of c.decode(p))yield h;for(let p of c.flush())yield p}async function*a(){if(n)throw new d("Cannot iterate over a consumed stream, use `.tee()` to split the stream.");n=!0;let c=!1;try{for await(let l of o())c||l&&(yield JSON.parse(l));c=!0}catch(l){if(H(l))return;throw l}finally{c||t.abort()}}return new s(a,t,r)}[(He=new WeakMap,Symbol.asyncIterator)](){return this.iterator()}tee(){let e=[],t=[],r=this.iterator(),n=o=>({next:()=>{if(o.length===0){let a=r.next();e.push(a),t.push(a)}return o.shift()}});return[new s(()=>n(e),this.controller,i(this,He,"f")),new s(()=>n(t),this.controller,i(this,He,"f"))]}toReadableStream(){let e=this,t;return ir({async start(){t=e[Symbol.asyncIterator]()},async pull(r){try{let{value:n,done:o}=await t.next();if(o)return r.close();let a=Ue(JSON.stringify(n)+`
-`);r.enqueue(a)}catch(n){r.error(n)}},async cancel(){await t.return?.()}})}};async function*Sn(s,e){if(!s.body)throw e.abort(),typeof globalThis.navigator<"u"&&globalThis.navigator.product==="ReactNative"?new d("The default react-native fetch implementation does not support streaming. Please use expo/fetch: https://docs.expo.dev/versions/latest/sdk/expo/#expofetch-api"):new d("Attempted to iterate over a response with no body");let t=new lr,r=new J,n=qe(s.body);for await(let o of kn(n))for(let a of r.decode(o)){let c=t.decode(a);c&&(yield c)}for(let o of r.flush()){let a=t.decode(o);a&&(yield a)}}async function*kn(s){let e=new Uint8Array;for await(let t of s){if(t==null)continue;let r=t instanceof ArrayBuffer?new Uint8Array(t):typeof t=="string"?Ue(t):t,n=new Uint8Array(e.length+r.length);n.set(e),n.set(r,e.length),e=n;let o;for(;(o=Es(e))!==-1;)yield e.slice(0,o),e=e.slice(o)}e.length>0&&(yield e)}var lr=class{constructor(){this.event=null,this.data=[],this.chunks=[]}decode(e){if(e.endsWith("\r")&&(e=e.substring(0,e.length-1)),!e){if(!this.event&&!this.data.length)return null;let o={event:this.event,data:this.data.join(`
-`),raw:this.chunks};return this.event=null,this.data=[],this.chunks=[],o}if(this.chunks.push(e),e.startsWith(":"))return null;let[t,r,n]=Pn(e,":");return n.startsWith(" ")&&(n=n.substring(1)),t==="event"?this.event=n:t==="data"&&this.data.push(n),null}};function Pn(s,e){let t=s.indexOf(e);return t!==-1?[s.substring(0,t),e,s.substring(t+e.length)]:[s,"",""]}async function Mt(s,e){let{response:t,requestLogID:r,retryOfRequestLogID:n,startTime:o}=e,a=await(async()=>{if(e.options.stream)return v(s).debug("response",t.status,t.url,t.headers,t.body),e.options.__streamClass?e.options.__streamClass.fromSSEResponse(t,e.controller):q.fromSSEResponse(t,e.controller);if(t.status===204)return null;if(e.options.__binaryResponse)return t;let l=t.headers.get("content-type")?.split(";")[0]?.trim();if(l?.includes("application/json")||l?.endsWith("+json")){if(t.headers.get("content-length")==="0")return;let y=await t.json();return ur(y,t)}return await t.text()})();return v(s).debug(`[${r}] response parsed`,K({retryOfRequestLogID:n,url:t.url,status:t.status,body:a,durationMs:Date.now()-o})),a}function ur(s,e){return!s||typeof s!="object"||Array.isArray(s)?s:Object.defineProperty(s,"_request_id",{value:e.headers.get("request-id"),enumerable:!1})}var Je,ie=class s extends Promise{constructor(e,t,r=Mt){super(n=>{n(null)}),this.responsePromise=t,this.parseResponse=r,Je.set(this,void 0),u(this,Je,e,"f")}_thenUnwrap(e){return new s(i(this,Je,"f"),this.responsePromise,async(t,r)=>ur(e(await this.parseResponse(t,r),r),r.response))}asResponse(){return this.responsePromise.then(e=>e.response)}async withResponse(){let[e,t]=await Promise.all([this.parse(),this.asResponse()]);return{data:e,response:t,request_id:t.headers.get("request-id")}}parse(){return this.parsedPromise||(this.parsedPromise=this.responsePromise.then(e=>this.parseResponse(i(this,Je,"f"),e))),this.parsedPromise}then(e,t){return this.parse().then(e,t)}catch(e){return this.parse().catch(e)}finally(e){return this.parse().finally(e)}};Je=new WeakMap;var vt,Rt=class{constructor(e,t,r,n){vt.set(this,void 0),u(this,vt,e,"f"),this.options=n,this.response=t,this.body=r}hasNextPage(){return this.getPaginatedItems().length?this.nextPageRequestOptions()!=null:!1}async getNextPage(){let e=this.nextPageRequestOptions();if(!e)throw new d("No next page expected; please check `.hasNextPage()` before calling `.getNextPage()`.");return await i(this,vt,"f").requestAPIList(this.constructor,e)}async*iterPages(){let e=this;for(yield e;e.hasNextPage();)e=await e.getNextPage(),yield e}async*[(vt=new WeakMap,Symbol.asyncIterator)](){for await(let e of this.iterPages())for(let t of e.getPaginatedItems())yield t}},Ke=class extends ie{constructor(e,t,r){super(e,t,async(n,o)=>new r(n,o.response,await Mt(n,o),o.options))}async*[Symbol.asyncIterator](){let e=await this;for await(let t of e)yield t}},$=class extends Rt{constructor(e,t,r,n){super(e,t,r,n),this.data=r.data||[],this.has_more=r.has_more||!1,this.first_id=r.first_id||null,this.last_id=r.last_id||null}getPaginatedItems(){return this.data??[]}hasNextPage(){return this.has_more===!1?!1:super.hasNextPage()}nextPageRequestOptions(){if(this.options.query?.before_id){let t=this.first_id;return t?{...this.options,query:{...bt(this.options.query),before_id:t}}:null}let e=this.last_id;return e?{...this.options,query:{...bt(this.options.query),after_id:e}}:null}};var ve=class extends Rt{constructor(e,t,r,n){super(e,t,r,n),this.data=r.data||[],this.has_more=r.has_more||!1,this.next_page=r.next_page||null}getPaginatedItems(){return this.data??[]}hasNextPage(){return this.has_more===!1?!1:super.hasNextPage()}nextPageRequestOptions(){let e=this.next_page;return e?{...this.options,query:{...bt(this.options.query),page:e}}:null}};var dr=()=>{if(typeof File>"u"){let{process:s}=globalThis,e=typeof s?.versions?.node=="string"&&parseInt(s.versions.node.split("."))<20;throw new Error("`File` is not defined as a global, which is required for file uploads."+(e?" Update to Node 20 LTS or newer, or set `globalThis.File` to `import('node:buffer').File`.":""))}};function ae(s,e,t){return dr(),new File(s,e??"unknown_file",t)}function Ge(s,e){let t=typeof s=="object"&&s!==null&&("name"in s&&s.name&&String(s.name)||"url"in s&&s.url&&String(s.url)||"filename"in s&&s.filename&&String(s.filename)||"path"in s&&s.path&&String(s.path))||"";return e?t.split(/[\\/]/).pop()||void 0:t}var pr=s=>s!=null&&typeof s=="object"&&typeof s[Symbol.asyncIterator]=="function";var Re=async(s,e,t=!0)=>({...s,body:await Rn(s.body,e,t)}),Os=new WeakMap;function vn(s){let e=typeof s=="function"?s:s.fetch,t=Os.get(e);if(t)return t;let r=(async()=>{try{let n="Response"in e?e.Response:(await e("data:,")).constructor,o=new FormData;return o.toString()!==await new n(o).text()}catch{return!0}})();return Os.set(e,r),r}var Rn=async(s,e,t=!0)=>{if(!await vn(e))throw new TypeError("The provided fetch function does not support file uploads with the current global FormData class.");let r=new FormData;return await Promise.all(Object.entries(s||{}).map(([n,o])=>hr(r,n,o,t))),r},Tn=s=>s instanceof Blob&&"name"in s;var hr=async(s,e,t,r)=>{if(t!==void 0){if(t==null)throw new TypeError(`Received null for "${e}"; to pass null in FormData, you must use the string 'null'`);if(typeof t=="string"||typeof t=="number"||typeof t=="boolean")s.append(e,String(t));else if(t instanceof Response){let n={},o=t.headers.get("Content-Type");o&&(n={type:o}),s.append(e,ae([await t.blob()],Ge(t,r),n))}else if(pr(t))s.append(e,ae([await new Response(St(t)).blob()],Ge(t,r)));else if(Tn(t))s.append(e,ae([t],Ge(t,r),{type:t.type}));else if(Array.isArray(t))await Promise.all(t.map(n=>hr(s,e+"[]",n,r)));else if(typeof t=="object")await Promise.all(Object.entries(t).map(([n,o])=>hr(s,`${e}[${n}]`,o,r)));else throw new TypeError(`Invalid value given to form, expected a string, number, boolean, object, Array, File or Blob but got ${t} instead`)}};var Cs=s=>s!=null&&typeof s=="object"&&typeof s.size=="number"&&typeof s.type=="string"&&typeof s.text=="function"&&typeof s.slice=="function"&&typeof s.arrayBuffer=="function",An=s=>s!=null&&typeof s=="object"&&typeof s.name=="string"&&typeof s.lastModified=="number"&&Cs(s),En=s=>s!=null&&typeof s=="object"&&typeof s.url=="string"&&typeof s.blob=="function";async function Tt(s,e,t){if(dr(),s=await s,e||(e=Ge(s,!0)),An(s))return s instanceof File&&e==null&&t==null?s:ae([await s.arrayBuffer()],e??s.name,{type:s.type,lastModified:s.lastModified,...t});if(En(s)){let n=await s.blob();return e||(e=new URL(s.url).pathname.split(/[\\/]/).pop()),ae(await fr(n),e,t)}let r=await fr(s);if(!t?.type){let n=r.find(o=>typeof o=="object"&&"type"in o&&o.type);typeof n=="string"&&(t={...t,type:n})}return ae(r,e,t)}async function fr(s){let e=[];if(typeof s=="string"||ArrayBuffer.isView(s)||s instanceof ArrayBuffer)e.push(s);else if(Cs(s))e.push(s instanceof Blob?s:await s.arrayBuffer());else if(pr(s))for await(let t of s)e.push(...await fr(t));else{let t=s?.constructor?.name;throw new Error(`Unexpected data type: ${typeof s}${t?`; constructor: ${t}`:""}${In(s)}`)}return e}function In(s){return typeof s!="object"||s===null?"":`; props: [${Object.getOwnPropertyNames(s).map(t=>`"${t}"`).join(", ")}]`}var w=class{constructor(e){this._client=e}};var $s=Symbol.for("brand.privateNullableHeaders");function*Cn(s){if(!s)return;if($s in s){let{values:r,nulls:n}=s;yield*r.entries();for(let o of n)yield[o,null];return}let e=!1,t;s instanceof Headers?t=s.entries():or(s)?t=s:(e=!0,t=Object.entries(s??{}));for(let r of t){let n=r[0];if(typeof n!="string")throw new TypeError("expected header name to be a string");let o=or(r[1])?r[1]:[r[1]],a=!1;for(let c of o)c!==void 0&&(e&&!a&&(a=!0,yield[n,null]),yield[n,c])}}var g=s=>{let e=new Headers,t=new Set;for(let r of s){let n=new Set;for(let[o,a]of Cn(r)){let c=o.toLowerCase();n.has(c)||(e.delete(o),n.add(c)),a===null?(e.delete(o),t.add(c)):(e.append(o,a),t.delete(c))}}return{[$s]:!0,values:e,nulls:t}};var Xe=Symbol("anthropic.sdk.stainlessHelper");function At(s){return typeof s=="object"&&s!==null&&Xe in s}function mr(s,e){let t=new Set;if(s)for(let r of s)At(r)&&t.add(r[Xe]);if(e){for(let r of e)if(At(r)&&t.add(r[Xe]),Array.isArray(r.content))for(let n of r.content)At(n)&&t.add(n[Xe])}return Array.from(t)}function Et(s,e){let t=mr(s,e);return t.length===0?{}:{"x-stainless-helper":t.join(", ")}}function Fs(s){return At(s)?{"x-stainless-helper":s[Xe]}:{}}function Ns(s){return s.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g,encodeURIComponent)}var js=Object.freeze(Object.create(null)),$n=(s=Ns)=>function(t,...r){if(t.length===1)return t[0];let n=!1,o=[],a=t.reduce((h,m,y)=>{/[?#]/.test(m)&&(n=!0);let f=r[y],S=(n?encodeURIComponent:s)(""+f);return y!==r.length&&(f==null||typeof f=="object"&&f.toString===Object.getPrototypeOf(Object.getPrototypeOf(f.hasOwnProperty??js)??js)?.toString)&&(S=f+"",o.push({start:h.length+m.length,length:S.length,error:`Value of type ${Object.prototype.toString.call(f).slice(8,-1)} is not a valid path parameter`})),h+m+(y===r.length?"":S)},""),c=a.split(/[?#]/,1)[0],l=/(?<=^|\/)(?:\.|%2e){1,2}(?=\/|$)/gi,p;for(;(p=l.exec(c))!==null;)o.push({start:p.index,length:p[0].length,error:`Value "${p[0]}" can't be safely passed as a path parameter`});if(o.sort((h,m)=>h.start-m.start),o.length>0){let h=0,m=o.reduce((y,f)=>{let S=" ".repeat(f.start-h),dt="^".repeat(f.length);return h=f.start+f.length,y+S+dt},"");throw new d(`Path parameters result in path with invalid segments:
-${o.map(y=>y.error).join(`
-`)}
-${a}
-${m}`)}return a},_=$n(Ns);var Te=class extends w{list(e={},t){let{betas:r,...n}=e??{};return this._client.getAPIList("/v1/files",$,{query:n,...t,headers:g([{"anthropic-beta":[...r??[],"files-api-2025-04-14"].toString()},t?.headers])})}delete(e,t={},r){let{betas:n}=t??{};return this._client.delete(_`/v1/files/${e}`,{...r,headers:g([{"anthropic-beta":[...n??[],"files-api-2025-04-14"].toString()},r?.headers])})}download(e,t={},r){let{betas:n}=t??{};return this._client.get(_`/v1/files/${e}/content`,{...r,headers:g([{"anthropic-beta":[...n??[],"files-api-2025-04-14"].toString(),Accept:"application/binary"},r?.headers]),__binaryResponse:!0})}retrieveMetadata(e,t={},r){let{betas:n}=t??{};return this._client.get(_`/v1/files/${e}`,{...r,headers:g([{"anthropic-beta":[...n??[],"files-api-2025-04-14"].toString()},r?.headers])})}upload(e,t){let{betas:r,...n}=e;return this._client.post("/v1/files",Re({body:n,...t,headers:g([{"anthropic-beta":[...r??[],"files-api-2025-04-14"].toString()},Fs(n.file),t?.headers])},this._client))}};var Ae=class extends w{retrieve(e,t={},r){let{betas:n}=t??{};return this._client.get(_`/v1/models/${e}?beta=true`,{...r,headers:g([{...n?.toString()!=null?{"anthropic-beta":n?.toString()}:void 0},r?.headers])})}list(e={},t){let{betas:r,...n}=e??{};return this._client.getAPIList("/v1/models?beta=true",$,{query:n,...t,headers:g([{...r?.toString()!=null?{"anthropic-beta":r?.toString()}:void 0},t?.headers])})}};var It={"claude-opus-4-20250514":8192,"claude-opus-4-0":8192,"claude-4-opus-20250514":8192,"anthropic.claude-opus-4-20250514-v1:0":8192,"claude-opus-4@20250514":8192,"claude-opus-4-1-20250805":8192,"anthropic.claude-opus-4-1-20250805-v1:0":8192,"claude-opus-4-1@20250805":8192};function Bs(s){return s?.output_format??s?.output_config?.format}function gr(s,e,t){let r=Bs(e);return!e||!("parse"in(r??{}))?{...s,content:s.content.map(n=>{if(n.type==="text"){let o=Object.defineProperty({...n},"parsed_output",{value:null,enumerable:!1});return Object.defineProperty(o,"parsed",{get(){return t.logger.warn("The `parsed` property on `text` blocks is deprecated, please use `parsed_output` instead."),null},enumerable:!1})}return n}),parsed_output:null}:yr(s,e,t)}function yr(s,e,t){let r=null,n=s.content.map(o=>{if(o.type==="text"){let a=Nn(e,o.text);r===null&&(r=a);let c=Object.defineProperty({...o},"parsed_output",{value:a,enumerable:!1});return Object.defineProperty(c,"parsed",{get(){return t.logger.warn("The `parsed` property on `text` blocks is deprecated, please use `parsed_output` instead."),a},enumerable:!1})}return o});return{...s,content:n,parsed_output:r}}function Nn(s,e){let t=Bs(s);if(t?.type!=="json_schema")return null;try{return"parse"in t?t.parse(e):JSON.parse(e)}catch(r){throw new d(`Failed to parse structured output: ${r}`)}}var Bn=s=>{let e=0,t=[];for(;e<s.length;){let r=s[e];if(r==="\\"){e++;continue}if(r==="{"){t.push({type:"brace",value:"{"}),e++;continue}if(r==="}"){t.push({type:"brace",value:"}"}),e++;continue}if(r==="["){t.push({type:"paren",value:"["}),e++;continue}if(r==="]"){t.push({type:"paren",value:"]"}),e++;continue}if(r===":"){t.push({type:"separator",value:":"}),e++;continue}if(r===","){t.push({type:"delimiter",value:","}),e++;continue}if(r==='"'){let c="",l=!1;for(r=s[++e];r!=='"';){if(e===s.length){l=!0;break}if(r==="\\"){if(e++,e===s.length){l=!0;break}c+=r+s[e],r=s[++e]}else c+=r,r=s[++e]}r=s[++e],l||t.push({type:"string",value:c});continue}if(r&&/\s/.test(r)){e++;continue}let o=/[0-9]/;if(r&&o.test(r)||r==="-"||r==="."){let c="";for(r==="-"&&(c+=r,r=s[++e]);r&&o.test(r)||r===".";)c+=r,r=s[++e];t.push({type:"number",value:c});continue}let a=/[a-z]/i;if(r&&a.test(r)){let c="";for(;r&&a.test(r)&&e!==s.length;)c+=r,r=s[++e];if(c=="true"||c=="false"||c==="null")t.push({type:"name",value:c});else{e++;continue}continue}e++}return t},Ee=s=>{if(s.length===0)return s;let e=s[s.length-1];switch(e.type){case"separator":return s=s.slice(0,s.length-1),Ee(s);break;case"number":let t=e.value[e.value.length-1];if(t==="."||t==="-")return s=s.slice(0,s.length-1),Ee(s);case"string":let r=s[s.length-2];if(r?.type==="delimiter")return s=s.slice(0,s.length-1),Ee(s);if(r?.type==="brace"&&r.value==="{")return s=s.slice(0,s.length-1),Ee(s);break;case"delimiter":return s=s.slice(0,s.length-1),Ee(s);break}return s},Dn=s=>{let e=[];return s.map(t=>{t.type==="brace"&&(t.value==="{"?e.push("}"):e.splice(e.lastIndexOf("}"),1)),t.type==="paren"&&(t.value==="["?e.push("]"):e.splice(e.lastIndexOf("]"),1))}),e.length>0&&e.reverse().map(t=>{t==="}"?s.push({type:"brace",value:"}"}):t==="]"&&s.push({type:"paren",value:"]"})}),s},Ln=s=>{let e="";return s.map(t=>{switch(t.type){case"string":e+='"'+t.value+'"';break;default:e+=t.value;break}}),e},Ot=s=>JSON.parse(Ln(Dn(Ee(Bn(s)))));var F,Z,Ie,Ye,Ct,ze,Ve,$t,Qe,G,Ze,Ft,jt,ce,Nt,Bt,et,wr,Ds,Dt,_r,br,xr,Ls,qs="__json_buf";function Us(s){return s.type==="tool_use"||s.type==="server_tool_use"||s.type==="mcp_tool_use"}var Lt=class s{constructor(e,t){F.add(this),this.messages=[],this.receivedMessages=[],Z.set(this,void 0),Ie.set(this,null),this.controller=new AbortController,Ye.set(this,void 0),Ct.set(this,()=>{}),ze.set(this,()=>{}),Ve.set(this,void 0),$t.set(this,()=>{}),Qe.set(this,()=>{}),G.set(this,{}),Ze.set(this,!1),Ft.set(this,!1),jt.set(this,!1),ce.set(this,!1),Nt.set(this,void 0),Bt.set(this,void 0),et.set(this,void 0),Dt.set(this,r=>{if(u(this,Ft,!0,"f"),H(r)&&(r=new R),r instanceof R)return u(this,jt,!0,"f"),this._emit("abort",r);if(r instanceof d)return this._emit("error",r);if(r instanceof Error){let n=new d(r.message);return n.cause=r,this._emit("error",n)}return this._emit("error",new d(String(r)))}),u(this,Ye,new Promise((r,n)=>{u(this,Ct,r,"f"),u(this,ze,n,"f")}),"f"),u(this,Ve,new Promise((r,n)=>{u(this,$t,r,"f"),u(this,Qe,n,"f")}),"f"),i(this,Ye,"f").catch(()=>{}),i(this,Ve,"f").catch(()=>{}),u(this,Ie,e,"f"),u(this,et,t?.logger??console,"f")}get response(){return i(this,Nt,"f")}get request_id(){return i(this,Bt,"f")}async withResponse(){u(this,ce,!0,"f");let e=await i(this,Ye,"f");if(!e)throw new Error("Could not resolve a `Response` object");return{data:this,response:e,request_id:e.headers.get("request-id")}}static fromReadableStream(e){let t=new s(null);return t._run(()=>t._fromReadableStream(e)),t}static createMessage(e,t,r,{logger:n}={}){let o=new s(t,{logger:n});for(let a of t.messages)o._addMessageParam(a);return u(o,Ie,{...t,stream:!0},"f"),o._run(()=>o._createMessage(e,{...t,stream:!0},{...r,headers:{...r?.headers,"X-Stainless-Helper-Method":"stream"}})),o}_run(e){e().then(()=>{this._emitFinal(),this._emit("end")},i(this,Dt,"f"))}_addMessageParam(e){this.messages.push(e)}_addMessage(e,t=!0){this.receivedMessages.push(e),t&&this._emit("message",e)}async _createMessage(e,t,r){let n=r?.signal,o;n&&(n.aborted&&this.controller.abort(),o=this.controller.abort.bind(this.controller),n.addEventListener("abort",o));try{i(this,F,"m",_r).call(this);let{response:a,data:c}=await e.create({...t,stream:!0},{...r,signal:this.controller.signal}).withResponse();this._connected(a);for await(let l of c)i(this,F,"m",br).call(this,l);if(c.controller.signal?.aborted)throw new R;i(this,F,"m",xr).call(this)}finally{n&&o&&n.removeEventListener("abort",o)}}_connected(e){this.ended||(u(this,Nt,e,"f"),u(this,Bt,e?.headers.get("request-id"),"f"),i(this,Ct,"f").call(this,e),this._emit("connect"))}get ended(){return i(this,Ze,"f")}get errored(){return i(this,Ft,"f")}get aborted(){return i(this,jt,"f")}abort(){this.controller.abort()}on(e,t){return(i(this,G,"f")[e]||(i(this,G,"f")[e]=[])).push({listener:t}),this}off(e,t){let r=i(this,G,"f")[e];if(!r)return this;let n=r.findIndex(o=>o.listener===t);return n>=0&&r.splice(n,1),this}once(e,t){return(i(this,G,"f")[e]||(i(this,G,"f")[e]=[])).push({listener:t,once:!0}),this}emitted(e){return new Promise((t,r)=>{u(this,ce,!0,"f"),e!=="error"&&this.once("error",r),this.once(e,t)})}async done(){u(this,ce,!0,"f"),await i(this,Ve,"f")}get currentMessage(){return i(this,Z,"f")}async finalMessage(){return await this.done(),i(this,F,"m",wr).call(this)}async finalText(){return await this.done(),i(this,F,"m",Ds).call(this)}_emit(e,...t){if(i(this,Ze,"f"))return;e==="end"&&(u(this,Ze,!0,"f"),i(this,$t,"f").call(this));let r=i(this,G,"f")[e];if(r&&(i(this,G,"f")[e]=r.filter(n=>!n.once),r.forEach(({listener:n})=>n(...t))),e==="abort"){let n=t[0];!i(this,ce,"f")&&!r?.length&&Promise.reject(n),i(this,ze,"f").call(this,n),i(this,Qe,"f").call(this,n),this._emit("end");return}if(e==="error"){let n=t[0];!i(this,ce,"f")&&!r?.length&&Promise.reject(n),i(this,ze,"f").call(this,n),i(this,Qe,"f").call(this,n),this._emit("end")}}_emitFinal(){this.receivedMessages.at(-1)&&this._emit("finalMessage",i(this,F,"m",wr).call(this))}async _fromReadableStream(e,t){let r=t?.signal,n;r&&(r.aborted&&this.controller.abort(),n=this.controller.abort.bind(this.controller),r.addEventListener("abort",n));try{i(this,F,"m",_r).call(this),this._connected(null);let o=q.fromReadableStream(e,this.controller);for await(let a of o)i(this,F,"m",br).call(this,a);if(o.controller.signal?.aborted)throw new R;i(this,F,"m",xr).call(this)}finally{r&&n&&r.removeEventListener("abort",n)}}[(Z=new WeakMap,Ie=new WeakMap,Ye=new WeakMap,Ct=new WeakMap,ze=new WeakMap,Ve=new WeakMap,$t=new WeakMap,Qe=new WeakMap,G=new WeakMap,Ze=new WeakMap,Ft=new WeakMap,jt=new WeakMap,ce=new WeakMap,Nt=new WeakMap,Bt=new WeakMap,et=new WeakMap,Dt=new WeakMap,F=new WeakSet,wr=function(){if(this.receivedMessages.length===0)throw new d("stream ended without producing a Message with role=assistant");return this.receivedMessages.at(-1)},Ds=function(){if(this.receivedMessages.length===0)throw new d("stream ended without producing a Message with role=assistant");let t=this.receivedMessages.at(-1).content.filter(r=>r.type==="text").map(r=>r.text);if(t.length===0)throw new d("stream ended without producing a content block with type=text");return t.join(" ")},_r=function(){this.ended||u(this,Z,void 0,"f")},br=function(t){if(this.ended)return;let r=i(this,F,"m",Ls).call(this,t);switch(this._emit("streamEvent",t,r),t.type){case"content_block_delta":{let n=r.content.at(-1);switch(t.delta.type){case"text_delta":{n.type==="text"&&this._emit("text",t.delta.text,n.text||"");break}case"citations_delta":{n.type==="text"&&this._emit("citation",t.delta.citation,n.citations??[]);break}case"input_json_delta":{Us(n)&&n.input&&this._emit("inputJson",t.delta.partial_json,n.input);break}case"thinking_delta":{n.type==="thinking"&&this._emit("thinking",t.delta.thinking,n.thinking);break}case"signature_delta":{n.type==="thinking"&&this._emit("signature",n.signature);break}case"compaction_delta":{n.type==="compaction"&&n.content&&this._emit("compaction",n.content);break}default:t.delta}break}case"message_stop":{this._addMessageParam(r),this._addMessage(gr(r,i(this,Ie,"f"),{logger:i(this,et,"f")}),!0);break}case"content_block_stop":{this._emit("contentBlock",r.content.at(-1));break}case"message_start":{u(this,Z,r,"f");break}case"content_block_start":case"message_delta":break}},xr=function(){if(this.ended)throw new d("stream has ended, this shouldn't happen");let t=i(this,Z,"f");if(!t)throw new d("request ended without sending any chunks");return u(this,Z,void 0,"f"),gr(t,i(this,Ie,"f"),{logger:i(this,et,"f")})},Ls=function(t){let r=i(this,Z,"f");if(t.type==="message_start"){if(r)throw new d(`Unexpected event order, got ${t.type} before receiving "message_stop"`);return t.message}if(!r)throw new d(`Unexpected event order, got ${t.type} before "message_start"`);switch(t.type){case"message_stop":return r;case"message_delta":return r.container=t.delta.container,r.stop_reason=t.delta.stop_reason,r.stop_sequence=t.delta.stop_sequence,r.usage.output_tokens=t.usage.output_tokens,r.context_management=t.context_management,t.usage.input_tokens!=null&&(r.usage.input_tokens=t.usage.input_tokens),t.usage.cache_creation_input_tokens!=null&&(r.usage.cache_creation_input_tokens=t.usage.cache_creation_input_tokens),t.usage.cache_read_input_tokens!=null&&(r.usage.cache_read_input_tokens=t.usage.cache_read_input_tokens),t.usage.server_tool_use!=null&&(r.usage.server_tool_use=t.usage.server_tool_use),t.usage.iterations!=null&&(r.usage.iterations=t.usage.iterations),r;case"content_block_start":return r.content.push(t.content_block),r;case"content_block_delta":{let n=r.content.at(t.index);switch(t.delta.type){case"text_delta":{n?.type==="text"&&(r.content[t.index]={...n,text:(n.text||"")+t.delta.text});break}case"citations_delta":{n?.type==="text"&&(r.content[t.index]={...n,citations:[...n.citations??[],t.delta.citation]});break}case"input_json_delta":{if(n&&Us(n)){let o=n[qs]||"";o+=t.delta.partial_json;let a={...n};if(Object.defineProperty(a,qs,{value:o,enumerable:!1,writable:!0}),o)try{a.input=Ot(o)}catch(c){let l=new d(`Unable to parse tool parameter JSON from model. Please retry your request or adjust your prompt. Error: ${c}. JSON: ${o}`);i(this,Dt,"f").call(this,l)}r.content[t.index]=a}break}case"thinking_delta":{n?.type==="thinking"&&(r.content[t.index]={...n,thinking:n.thinking+t.delta.thinking});break}case"signature_delta":{n?.type==="thinking"&&(r.content[t.index]={...n,signature:t.delta.signature});break}case"compaction_delta":{n?.type==="compaction"&&(r.content[t.index]={...n,content:(n.content||"")+t.delta.content});break}default:t.delta}return r}case"content_block_stop":return r}},Symbol.asyncIterator)](){let e=[],t=[],r=!1;return this.on("streamEvent",n=>{let o=t.shift();o?o.resolve(n):e.push(n)}),this.on("end",()=>{r=!0;for(let n of t)n.resolve(void 0);t.length=0}),this.on("abort",n=>{r=!0;for(let o of t)o.reject(n);t.length=0}),this.on("error",n=>{r=!0;for(let o of t)o.reject(n);t.length=0}),{next:async()=>e.length?{value:e.shift(),done:!1}:r?{value:void 0,done:!0}:new Promise((o,a)=>t.push({resolve:o,reject:a})).then(o=>o?{value:o,done:!1}:{value:void 0,done:!0}),return:async()=>(this.abort(),{value:void 0,done:!0})}}toReadableStream(){return new q(this[Symbol.asyncIterator].bind(this),this.controller).toReadableStream()}};var le=class extends Error{constructor(e){let t=typeof e=="string"?e:e.map(r=>r.type==="text"?r.text:`[${r.type}]`).join(" ");super(t),this.name="ToolError",this.content=e}};var Ws=`You have been working on the task described above but have not yet completed it. Write a continuation summary that will allow you (or another instance of yourself) to resume work efficiently in a future context window where the conversation history will be replaced with this summary. Your summary should be structured, concise, and actionable. Include:
+// src/services/InteractionService.ts
+var vscode5 = __toESM(require("vscode"));
+var InteractionService = class {
+  static async requestPermission(toolName, args) {
+    const requireApproval = ConfigService.getRequireApproval();
+    if (!requireApproval) {
+      return true;
+    }
+    let message = `Marie wants to execute: ${toolName}`;
+    let detail = JSON.stringify(args, null, 2);
+    if (toolName === "write_file" || toolName === "replace_in_file") {
+      const path7 = typeof args.path === "string" ? args.path : "(unknown path)";
+      message = `Marie wants to modify: ${path7}`;
+    } else if (toolName === "execute_command") {
+      const command = typeof args.command === "string" ? args.command : "(unknown command)";
+      message = `Marie wants to run: ${command}`;
+    }
+    const choice = await vscode5.window.showInformationMessage(
+      message,
+      { modal: true, detail: `Arguments:
+${detail}` },
+      "Allow",
+      "Deny"
+    );
+    return choice === "Allow";
+  }
+};
+
+// src/infrastructure/ai/ContextManager.ts
+var vscode6 = __toESM(require("vscode"));
+
+// src/plumbing/utils/ErrorUtils.ts
+function getErrorMessage(error) {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
+}
+
+// src/infrastructure/ai/ContextManager.ts
+var ContextManager = class {
+  static estimateTokens(text) {
+    const tokensPerChar = ConfigService.getTokensPerChar();
+    return Math.ceil(text.length * tokensPerChar);
+  }
+  static getMessageTokens(message) {
+    if (typeof message.content === "string") {
+      return this.estimateTokens(message.content);
+    } else if (Array.isArray(message.content)) {
+      return message.content.reduce((acc, block) => {
+        if (block.type === "text") {
+          return acc + this.estimateTokens(block.text);
+        }
+        if (block.type === "tool_use") {
+          return acc + this.estimateTokens(JSON.stringify(block.input));
+        }
+        if (block.type === "tool_result") {
+          const content = typeof block.content === "string" ? block.content : JSON.stringify(block.content);
+          return acc + this.estimateTokens(content || "");
+        }
+        return acc;
+      }, 0);
+    }
+    return 0;
+  }
+  static getTotalTokens(messages) {
+    return messages.reduce((acc, msg) => acc + this.getMessageTokens(msg), 0);
+  }
+  static async manage(messages, provider) {
+    const maxTokens = ConfigService.getMaxContextTokens();
+    const currentTokens = this.getTotalTokens(messages);
+    if (currentTokens < maxTokens) {
+      return messages;
+    }
+    vscode6.window.showInformationMessage(`Marie is tidying up conversation history (${currentTokens} tokens)...`);
+    const keepRecent = ConfigService.getKeepRecentMessages();
+    if (messages.length <= keepRecent) {
+      return messages;
+    }
+    const olderMessages = messages.slice(0, messages.length - keepRecent);
+    const recentMessages = messages.slice(messages.length - keepRecent);
+    try {
+      const summaryResponse = await provider.createMessage({
+        model: ConfigService.getModel(),
+        max_tokens: 1024,
+        messages: [
+          ...olderMessages,
+          {
+            role: "user",
+            content: SUMMARIZATION_USER_PROMPT
+          }
+        ],
+        system: SUMMARIZATION_SYSTEM_PROMPT
+      });
+      const summaryText = summaryResponse.content || "Summary unavailable.";
+      const newHistory = [
+        {
+          role: "user",
+          content: `[System Note: Previous conversation summary]
+${summaryText}`
+        },
+        ...recentMessages
+      ];
+      vscode6.window.showInformationMessage(`Marie finished tidying. Tokens reduced from ${currentTokens} to ${this.getTotalTokens(newHistory)}.`);
+      return newHistory;
+    } catch (error) {
+      const message = getErrorMessage(error);
+      console.error("Context summarization failed:", message);
+      vscode6.window.showErrorMessage(`Failed to summarize conversation: ${message}. Continuing with full history.`);
+      return messages;
+    }
+  }
+};
+
+// src/infrastructure/tools/ToolRegistry.ts
+var ToolRegistry = class {
+  tools = /* @__PURE__ */ new Map();
+  register(tool) {
+    this.tools.set(tool.name, tool);
+  }
+  getTool(name) {
+    return this.tools.get(name);
+  }
+  getTools() {
+    return Array.from(this.tools.values()).map((t) => ({
+      name: t.name,
+      description: t.description,
+      input_schema: t.input_schema
+    }));
+  }
+  async execute(name, args) {
+    const tool = this.tools.get(name);
+    if (!tool) {
+      throw new Error(`Tool ${name} not found`);
+    }
+    return await tool.execute(args);
+  }
+};
+
+// src/plumbing/git/GitService.ts
+var vscode7 = __toESM(require("vscode"));
+var fs4 = __toESM(require("fs/promises"));
+var path3 = __toESM(require("path"));
+var import_child_process2 = require("child_process");
+var import_util = require("util");
+var execAsync = (0, import_util.promisify)(import_child_process2.exec);
+async function getStagedDiff(cwd) {
+  try {
+    const { stdout } = await execAsync("git diff --cached", { cwd });
+    if (!stdout.trim()) {
+      return "No staged changes found. Please stage your changes using 'git add' first.";
+    }
+    return stdout;
+  } catch (error) {
+    return `Error getting git diff: ${getErrorMessage(error)}. Are you in a git repository?`;
+  }
+}
+async function logReflection(message) {
+  const workspaceFolders = vscode7.workspace.workspaceFolders;
+  if (!workspaceFolders)
+    return;
+  const journalPath = path3.join(workspaceFolders[0].uri.fsPath, "JOURNAL.md");
+  const date = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+  const time = (/* @__PURE__ */ new Date()).toLocaleTimeString();
+  const entry = `
+### ${date} ${time}
+${message}
+`;
+  try {
+    await fs4.appendFile(journalPath, entry, "utf-8");
+  } catch (e) {
+    const header = "# Code Journal \u{1F4D3}\n\nA space for reflection, ideas, and mindfulness.\n";
+    await fs4.writeFile(journalPath, header + entry, "utf-8");
+  }
+}
+
+// src/services/JoyAutomationService.ts
+var vscode8 = __toESM(require("vscode"));
+var JoyAutomationService = class {
+  constructor(context, joyService) {
+    this.context = context;
+    this.joyService = joyService;
+  }
+  async triggerGenesis() {
+    const root = vscode8.workspace.workspaceFolders?.[0].uri.fsPath;
+    if (!root)
+      return "No workspace detected.";
+    const result = await executeGenesisRitual(root);
+    await this.joyService.addAchievement(`Performed the Genesis Ritual. Project reborn in JOY. \u2728`, 100);
+    return result;
+  }
+  async sowJoyFeature(name, intent) {
+    const root = vscode8.workspace.workspaceFolders?.[0].uri.fsPath;
+    if (!root)
+      return "No workspace detected.";
+    const result = await sowFeature(root, name, intent);
+    await this.joyService.addAchievement(`Sowed the seeds of '${name}' across the garden. \u{1F331}`, 25);
+    return result;
+  }
+  async performGardenPulse() {
+    const root = vscode8.workspace.workspaceFolders?.[0].uri.fsPath;
+    if (!root)
+      return "No workspace detected.";
+    let finalReport = "";
+    try {
+      const isJoyful = await isProjectJoyful(root);
+      const scaffoldResult = await scaffoldZoneAbstractions(root);
+      finalReport += scaffoldResult;
+      const proposals = await proposeReorganization(root);
+      const clustering = await proposeClustering(root);
+      await synthesizeZoneManuals(root);
+      if (!isJoyful) {
+        finalReport += `
+- \u26A0\uFE0F **Architectural Void**: This project has not yet embraced the JOY structure. Use the Genesis Ritual to begin your journey.`;
+      }
+      if (proposals.length > 0)
+        finalReport += `
+- ${proposals.length} structural drifts detected.`;
+      if (clustering.length > 0)
+        finalReport += `
+- ${clustering.length} zones ripe for clustering.`;
+    } catch (e) {
+      finalReport += `
+- \u274C **Pulse Interrupted**: A structural error occurred during synthesis: ${e.message}`;
+    }
+    return `${finalReport}
+
+The garden continues to evolve in harmony. \u2728`;
+  }
+  async autoScaffold() {
+    const root = vscode8.workspace.workspaceFolders?.[0].uri.fsPath;
+    if (root) {
+      await scaffoldZoneAbstractions(root);
+    }
+  }
+};
+
+// src/infrastructure/tools/ToolUtils.ts
+function getStringArg(args, key) {
+  const value = args[key];
+  if (value === void 0 || value === null) {
+    throw new Error(`Missing required argument: ${key}`);
+  }
+  if (typeof value !== "string") {
+    throw new Error(`Argument ${key} must be a string, but got ${typeof value}`);
+  }
+  return value;
+}
+function getArrayArg(args, key) {
+  const value = args[key];
+  if (value === void 0 || value === null) {
+    throw new Error(`Missing required argument: ${key}`);
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`Argument ${key} must be an array, but got ${typeof value}`);
+  }
+  return value;
+}
+
+// node_modules/@anthropic-ai/sdk/internal/tslib.mjs
+function __classPrivateFieldSet(receiver, state, value, kind, f) {
+  if (kind === "m")
+    throw new TypeError("Private method is not writable");
+  if (kind === "a" && !f)
+    throw new TypeError("Private accessor was defined without a setter");
+  if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver))
+    throw new TypeError("Cannot write private member to an object whose class did not declare it");
+  return kind === "a" ? f.call(receiver, value) : f ? f.value = value : state.set(receiver, value), value;
+}
+function __classPrivateFieldGet(receiver, state, kind, f) {
+  if (kind === "a" && !f)
+    throw new TypeError("Private accessor was defined without a getter");
+  if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver))
+    throw new TypeError("Cannot read private member from an object whose class did not declare it");
+  return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+}
+
+// node_modules/@anthropic-ai/sdk/internal/utils/uuid.mjs
+var uuid4 = function() {
+  const { crypto } = globalThis;
+  if (crypto?.randomUUID) {
+    uuid4 = crypto.randomUUID.bind(crypto);
+    return crypto.randomUUID();
+  }
+  const u8 = new Uint8Array(1);
+  const randomByte = crypto ? () => crypto.getRandomValues(u8)[0] : () => Math.random() * 255 & 255;
+  return "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ randomByte() & 15 >> +c / 4).toString(16));
+};
+
+// node_modules/@anthropic-ai/sdk/internal/errors.mjs
+function isAbortError(err) {
+  return typeof err === "object" && err !== null && // Spec-compliant fetch implementations
+  ("name" in err && err.name === "AbortError" || // Expo fetch
+  "message" in err && String(err.message).includes("FetchRequestCanceledException"));
+}
+var castToError = (err) => {
+  if (err instanceof Error)
+    return err;
+  if (typeof err === "object" && err !== null) {
+    try {
+      if (Object.prototype.toString.call(err) === "[object Error]") {
+        const error = new Error(err.message, err.cause ? { cause: err.cause } : {});
+        if (err.stack)
+          error.stack = err.stack;
+        if (err.cause && !error.cause)
+          error.cause = err.cause;
+        if (err.name)
+          error.name = err.name;
+        return error;
+      }
+    } catch {
+    }
+    try {
+      return new Error(JSON.stringify(err));
+    } catch {
+    }
+  }
+  return new Error(err);
+};
+
+// node_modules/@anthropic-ai/sdk/core/error.mjs
+var AnthropicError = class extends Error {
+};
+var APIError = class _APIError extends AnthropicError {
+  constructor(status, error, message, headers) {
+    super(`${_APIError.makeMessage(status, error, message)}`);
+    this.status = status;
+    this.headers = headers;
+    this.requestID = headers?.get("request-id");
+    this.error = error;
+  }
+  static makeMessage(status, error, message) {
+    const msg = error?.message ? typeof error.message === "string" ? error.message : JSON.stringify(error.message) : error ? JSON.stringify(error) : message;
+    if (status && msg) {
+      return `${status} ${msg}`;
+    }
+    if (status) {
+      return `${status} status code (no body)`;
+    }
+    if (msg) {
+      return msg;
+    }
+    return "(no status code or body)";
+  }
+  static generate(status, errorResponse, message, headers) {
+    if (!status || !headers) {
+      return new APIConnectionError({ message, cause: castToError(errorResponse) });
+    }
+    const error = errorResponse;
+    if (status === 400) {
+      return new BadRequestError(status, error, message, headers);
+    }
+    if (status === 401) {
+      return new AuthenticationError(status, error, message, headers);
+    }
+    if (status === 403) {
+      return new PermissionDeniedError(status, error, message, headers);
+    }
+    if (status === 404) {
+      return new NotFoundError(status, error, message, headers);
+    }
+    if (status === 409) {
+      return new ConflictError(status, error, message, headers);
+    }
+    if (status === 422) {
+      return new UnprocessableEntityError(status, error, message, headers);
+    }
+    if (status === 429) {
+      return new RateLimitError(status, error, message, headers);
+    }
+    if (status >= 500) {
+      return new InternalServerError(status, error, message, headers);
+    }
+    return new _APIError(status, error, message, headers);
+  }
+};
+var APIUserAbortError = class extends APIError {
+  constructor({ message } = {}) {
+    super(void 0, void 0, message || "Request was aborted.", void 0);
+  }
+};
+var APIConnectionError = class extends APIError {
+  constructor({ message, cause }) {
+    super(void 0, void 0, message || "Connection error.", void 0);
+    if (cause)
+      this.cause = cause;
+  }
+};
+var APIConnectionTimeoutError = class extends APIConnectionError {
+  constructor({ message } = {}) {
+    super({ message: message ?? "Request timed out." });
+  }
+};
+var BadRequestError = class extends APIError {
+};
+var AuthenticationError = class extends APIError {
+};
+var PermissionDeniedError = class extends APIError {
+};
+var NotFoundError = class extends APIError {
+};
+var ConflictError = class extends APIError {
+};
+var UnprocessableEntityError = class extends APIError {
+};
+var RateLimitError = class extends APIError {
+};
+var InternalServerError = class extends APIError {
+};
+
+// node_modules/@anthropic-ai/sdk/internal/utils/values.mjs
+var startsWithSchemeRegexp = /^[a-z][a-z0-9+.-]*:/i;
+var isAbsoluteURL = (url) => {
+  return startsWithSchemeRegexp.test(url);
+};
+var isArray = (val) => (isArray = Array.isArray, isArray(val));
+var isReadonlyArray = isArray;
+function maybeObj(x) {
+  if (typeof x !== "object") {
+    return {};
+  }
+  return x ?? {};
+}
+function isEmptyObj(obj) {
+  if (!obj)
+    return true;
+  for (const _k in obj)
+    return false;
+  return true;
+}
+function hasOwn(obj, key) {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+var validatePositiveInteger = (name, n) => {
+  if (typeof n !== "number" || !Number.isInteger(n)) {
+    throw new AnthropicError(`${name} must be an integer`);
+  }
+  if (n < 0) {
+    throw new AnthropicError(`${name} must be a positive integer`);
+  }
+  return n;
+};
+var safeJSON = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    return void 0;
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/internal/utils/sleep.mjs
+var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// node_modules/@anthropic-ai/sdk/version.mjs
+var VERSION = "0.73.0";
+
+// node_modules/@anthropic-ai/sdk/internal/detect-platform.mjs
+var isRunningInBrowser = () => {
+  return (
+    // @ts-ignore
+    typeof window !== "undefined" && // @ts-ignore
+    typeof window.document !== "undefined" && // @ts-ignore
+    typeof navigator !== "undefined"
+  );
+};
+function getDetectedPlatform() {
+  if (typeof Deno !== "undefined" && Deno.build != null) {
+    return "deno";
+  }
+  if (typeof EdgeRuntime !== "undefined") {
+    return "edge";
+  }
+  if (Object.prototype.toString.call(typeof globalThis.process !== "undefined" ? globalThis.process : 0) === "[object process]") {
+    return "node";
+  }
+  return "unknown";
+}
+var getPlatformProperties = () => {
+  const detectedPlatform = getDetectedPlatform();
+  if (detectedPlatform === "deno") {
+    return {
+      "X-Stainless-Lang": "js",
+      "X-Stainless-Package-Version": VERSION,
+      "X-Stainless-OS": normalizePlatform(Deno.build.os),
+      "X-Stainless-Arch": normalizeArch(Deno.build.arch),
+      "X-Stainless-Runtime": "deno",
+      "X-Stainless-Runtime-Version": typeof Deno.version === "string" ? Deno.version : Deno.version?.deno ?? "unknown"
+    };
+  }
+  if (typeof EdgeRuntime !== "undefined") {
+    return {
+      "X-Stainless-Lang": "js",
+      "X-Stainless-Package-Version": VERSION,
+      "X-Stainless-OS": "Unknown",
+      "X-Stainless-Arch": `other:${EdgeRuntime}`,
+      "X-Stainless-Runtime": "edge",
+      "X-Stainless-Runtime-Version": globalThis.process.version
+    };
+  }
+  if (detectedPlatform === "node") {
+    return {
+      "X-Stainless-Lang": "js",
+      "X-Stainless-Package-Version": VERSION,
+      "X-Stainless-OS": normalizePlatform(globalThis.process.platform ?? "unknown"),
+      "X-Stainless-Arch": normalizeArch(globalThis.process.arch ?? "unknown"),
+      "X-Stainless-Runtime": "node",
+      "X-Stainless-Runtime-Version": globalThis.process.version ?? "unknown"
+    };
+  }
+  const browserInfo = getBrowserInfo();
+  if (browserInfo) {
+    return {
+      "X-Stainless-Lang": "js",
+      "X-Stainless-Package-Version": VERSION,
+      "X-Stainless-OS": "Unknown",
+      "X-Stainless-Arch": "unknown",
+      "X-Stainless-Runtime": `browser:${browserInfo.browser}`,
+      "X-Stainless-Runtime-Version": browserInfo.version
+    };
+  }
+  return {
+    "X-Stainless-Lang": "js",
+    "X-Stainless-Package-Version": VERSION,
+    "X-Stainless-OS": "Unknown",
+    "X-Stainless-Arch": "unknown",
+    "X-Stainless-Runtime": "unknown",
+    "X-Stainless-Runtime-Version": "unknown"
+  };
+};
+function getBrowserInfo() {
+  if (typeof navigator === "undefined" || !navigator) {
+    return null;
+  }
+  const browserPatterns = [
+    { key: "edge", pattern: /Edge(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/ },
+    { key: "ie", pattern: /MSIE(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/ },
+    { key: "ie", pattern: /Trident(?:.*rv\:(\d+)\.(\d+)(?:\.(\d+))?)?/ },
+    { key: "chrome", pattern: /Chrome(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/ },
+    { key: "firefox", pattern: /Firefox(?:\W+(\d+)\.(\d+)(?:\.(\d+))?)?/ },
+    { key: "safari", pattern: /(?:Version\W+(\d+)\.(\d+)(?:\.(\d+))?)?(?:\W+Mobile\S*)?\W+Safari/ }
+  ];
+  for (const { key, pattern } of browserPatterns) {
+    const match = pattern.exec(navigator.userAgent);
+    if (match) {
+      const major = match[1] || 0;
+      const minor = match[2] || 0;
+      const patch = match[3] || 0;
+      return { browser: key, version: `${major}.${minor}.${patch}` };
+    }
+  }
+  return null;
+}
+var normalizeArch = (arch) => {
+  if (arch === "x32")
+    return "x32";
+  if (arch === "x86_64" || arch === "x64")
+    return "x64";
+  if (arch === "arm")
+    return "arm";
+  if (arch === "aarch64" || arch === "arm64")
+    return "arm64";
+  if (arch)
+    return `other:${arch}`;
+  return "unknown";
+};
+var normalizePlatform = (platform) => {
+  platform = platform.toLowerCase();
+  if (platform.includes("ios"))
+    return "iOS";
+  if (platform === "android")
+    return "Android";
+  if (platform === "darwin")
+    return "MacOS";
+  if (platform === "win32")
+    return "Windows";
+  if (platform === "freebsd")
+    return "FreeBSD";
+  if (platform === "openbsd")
+    return "OpenBSD";
+  if (platform === "linux")
+    return "Linux";
+  if (platform)
+    return `Other:${platform}`;
+  return "Unknown";
+};
+var _platformHeaders;
+var getPlatformHeaders = () => {
+  return _platformHeaders ?? (_platformHeaders = getPlatformProperties());
+};
+
+// node_modules/@anthropic-ai/sdk/internal/shims.mjs
+function getDefaultFetch() {
+  if (typeof fetch !== "undefined") {
+    return fetch;
+  }
+  throw new Error("`fetch` is not defined as a global; Either pass `fetch` to the client, `new Anthropic({ fetch })` or polyfill the global, `globalThis.fetch = fetch`");
+}
+function makeReadableStream(...args) {
+  const ReadableStream = globalThis.ReadableStream;
+  if (typeof ReadableStream === "undefined") {
+    throw new Error("`ReadableStream` is not defined as a global; You will need to polyfill it, `globalThis.ReadableStream = ReadableStream`");
+  }
+  return new ReadableStream(...args);
+}
+function ReadableStreamFrom(iterable) {
+  let iter = Symbol.asyncIterator in iterable ? iterable[Symbol.asyncIterator]() : iterable[Symbol.iterator]();
+  return makeReadableStream({
+    start() {
+    },
+    async pull(controller) {
+      const { done, value } = await iter.next();
+      if (done) {
+        controller.close();
+      } else {
+        controller.enqueue(value);
+      }
+    },
+    async cancel() {
+      await iter.return?.();
+    }
+  });
+}
+function ReadableStreamToAsyncIterable(stream) {
+  if (stream[Symbol.asyncIterator])
+    return stream;
+  const reader = stream.getReader();
+  return {
+    async next() {
+      try {
+        const result = await reader.read();
+        if (result?.done)
+          reader.releaseLock();
+        return result;
+      } catch (e) {
+        reader.releaseLock();
+        throw e;
+      }
+    },
+    async return() {
+      const cancelPromise = reader.cancel();
+      reader.releaseLock();
+      await cancelPromise;
+      return { done: true, value: void 0 };
+    },
+    [Symbol.asyncIterator]() {
+      return this;
+    }
+  };
+}
+async function CancelReadableStream(stream) {
+  if (stream === null || typeof stream !== "object")
+    return;
+  if (stream[Symbol.asyncIterator]) {
+    await stream[Symbol.asyncIterator]().return?.();
+    return;
+  }
+  const reader = stream.getReader();
+  const cancelPromise = reader.cancel();
+  reader.releaseLock();
+  await cancelPromise;
+}
+
+// node_modules/@anthropic-ai/sdk/internal/request-options.mjs
+var FallbackEncoder = ({ headers, body }) => {
+  return {
+    bodyHeaders: {
+      "content-type": "application/json"
+    },
+    body: JSON.stringify(body)
+  };
+};
+
+// node_modules/@anthropic-ai/sdk/internal/utils/bytes.mjs
+function concatBytes(buffers) {
+  let length = 0;
+  for (const buffer of buffers) {
+    length += buffer.length;
+  }
+  const output = new Uint8Array(length);
+  let index = 0;
+  for (const buffer of buffers) {
+    output.set(buffer, index);
+    index += buffer.length;
+  }
+  return output;
+}
+var encodeUTF8_;
+function encodeUTF8(str) {
+  let encoder;
+  return (encodeUTF8_ ?? (encoder = new globalThis.TextEncoder(), encodeUTF8_ = encoder.encode.bind(encoder)))(str);
+}
+var decodeUTF8_;
+function decodeUTF8(bytes) {
+  let decoder;
+  return (decodeUTF8_ ?? (decoder = new globalThis.TextDecoder(), decodeUTF8_ = decoder.decode.bind(decoder)))(bytes);
+}
+
+// node_modules/@anthropic-ai/sdk/internal/decoders/line.mjs
+var _LineDecoder_buffer;
+var _LineDecoder_carriageReturnIndex;
+var LineDecoder = class {
+  constructor() {
+    _LineDecoder_buffer.set(this, void 0);
+    _LineDecoder_carriageReturnIndex.set(this, void 0);
+    __classPrivateFieldSet(this, _LineDecoder_buffer, new Uint8Array(), "f");
+    __classPrivateFieldSet(this, _LineDecoder_carriageReturnIndex, null, "f");
+  }
+  decode(chunk) {
+    if (chunk == null) {
+      return [];
+    }
+    const binaryChunk = chunk instanceof ArrayBuffer ? new Uint8Array(chunk) : typeof chunk === "string" ? encodeUTF8(chunk) : chunk;
+    __classPrivateFieldSet(this, _LineDecoder_buffer, concatBytes([__classPrivateFieldGet(this, _LineDecoder_buffer, "f"), binaryChunk]), "f");
+    const lines = [];
+    let patternIndex;
+    while ((patternIndex = findNewlineIndex(__classPrivateFieldGet(this, _LineDecoder_buffer, "f"), __classPrivateFieldGet(this, _LineDecoder_carriageReturnIndex, "f"))) != null) {
+      if (patternIndex.carriage && __classPrivateFieldGet(this, _LineDecoder_carriageReturnIndex, "f") == null) {
+        __classPrivateFieldSet(this, _LineDecoder_carriageReturnIndex, patternIndex.index, "f");
+        continue;
+      }
+      if (__classPrivateFieldGet(this, _LineDecoder_carriageReturnIndex, "f") != null && (patternIndex.index !== __classPrivateFieldGet(this, _LineDecoder_carriageReturnIndex, "f") + 1 || patternIndex.carriage)) {
+        lines.push(decodeUTF8(__classPrivateFieldGet(this, _LineDecoder_buffer, "f").subarray(0, __classPrivateFieldGet(this, _LineDecoder_carriageReturnIndex, "f") - 1)));
+        __classPrivateFieldSet(this, _LineDecoder_buffer, __classPrivateFieldGet(this, _LineDecoder_buffer, "f").subarray(__classPrivateFieldGet(this, _LineDecoder_carriageReturnIndex, "f")), "f");
+        __classPrivateFieldSet(this, _LineDecoder_carriageReturnIndex, null, "f");
+        continue;
+      }
+      const endIndex = __classPrivateFieldGet(this, _LineDecoder_carriageReturnIndex, "f") !== null ? patternIndex.preceding - 1 : patternIndex.preceding;
+      const line = decodeUTF8(__classPrivateFieldGet(this, _LineDecoder_buffer, "f").subarray(0, endIndex));
+      lines.push(line);
+      __classPrivateFieldSet(this, _LineDecoder_buffer, __classPrivateFieldGet(this, _LineDecoder_buffer, "f").subarray(patternIndex.index), "f");
+      __classPrivateFieldSet(this, _LineDecoder_carriageReturnIndex, null, "f");
+    }
+    return lines;
+  }
+  flush() {
+    if (!__classPrivateFieldGet(this, _LineDecoder_buffer, "f").length) {
+      return [];
+    }
+    return this.decode("\n");
+  }
+};
+_LineDecoder_buffer = /* @__PURE__ */ new WeakMap(), _LineDecoder_carriageReturnIndex = /* @__PURE__ */ new WeakMap();
+LineDecoder.NEWLINE_CHARS = /* @__PURE__ */ new Set(["\n", "\r"]);
+LineDecoder.NEWLINE_REGEXP = /\r\n|[\n\r]/g;
+function findNewlineIndex(buffer, startIndex) {
+  const newline = 10;
+  const carriage = 13;
+  for (let i = startIndex ?? 0; i < buffer.length; i++) {
+    if (buffer[i] === newline) {
+      return { preceding: i, index: i + 1, carriage: false };
+    }
+    if (buffer[i] === carriage) {
+      return { preceding: i, index: i + 1, carriage: true };
+    }
+  }
+  return null;
+}
+function findDoubleNewlineIndex(buffer) {
+  const newline = 10;
+  const carriage = 13;
+  for (let i = 0; i < buffer.length - 1; i++) {
+    if (buffer[i] === newline && buffer[i + 1] === newline) {
+      return i + 2;
+    }
+    if (buffer[i] === carriage && buffer[i + 1] === carriage) {
+      return i + 2;
+    }
+    if (buffer[i] === carriage && buffer[i + 1] === newline && i + 3 < buffer.length && buffer[i + 2] === carriage && buffer[i + 3] === newline) {
+      return i + 4;
+    }
+  }
+  return -1;
+}
+
+// node_modules/@anthropic-ai/sdk/internal/utils/log.mjs
+var levelNumbers = {
+  off: 0,
+  error: 200,
+  warn: 300,
+  info: 400,
+  debug: 500
+};
+var parseLogLevel = (maybeLevel, sourceName, client) => {
+  if (!maybeLevel) {
+    return void 0;
+  }
+  if (hasOwn(levelNumbers, maybeLevel)) {
+    return maybeLevel;
+  }
+  loggerFor(client).warn(`${sourceName} was set to ${JSON.stringify(maybeLevel)}, expected one of ${JSON.stringify(Object.keys(levelNumbers))}`);
+  return void 0;
+};
+function noop() {
+}
+function makeLogFn(fnLevel, logger, logLevel) {
+  if (!logger || levelNumbers[fnLevel] > levelNumbers[logLevel]) {
+    return noop;
+  } else {
+    return logger[fnLevel].bind(logger);
+  }
+}
+var noopLogger = {
+  error: noop,
+  warn: noop,
+  info: noop,
+  debug: noop
+};
+var cachedLoggers = /* @__PURE__ */ new WeakMap();
+function loggerFor(client) {
+  const logger = client.logger;
+  const logLevel = client.logLevel ?? "off";
+  if (!logger) {
+    return noopLogger;
+  }
+  const cachedLogger = cachedLoggers.get(logger);
+  if (cachedLogger && cachedLogger[0] === logLevel) {
+    return cachedLogger[1];
+  }
+  const levelLogger = {
+    error: makeLogFn("error", logger, logLevel),
+    warn: makeLogFn("warn", logger, logLevel),
+    info: makeLogFn("info", logger, logLevel),
+    debug: makeLogFn("debug", logger, logLevel)
+  };
+  cachedLoggers.set(logger, [logLevel, levelLogger]);
+  return levelLogger;
+}
+var formatRequestDetails = (details) => {
+  if (details.options) {
+    details.options = { ...details.options };
+    delete details.options["headers"];
+  }
+  if (details.headers) {
+    details.headers = Object.fromEntries((details.headers instanceof Headers ? [...details.headers] : Object.entries(details.headers)).map(([name, value]) => [
+      name,
+      name.toLowerCase() === "x-api-key" || name.toLowerCase() === "authorization" || name.toLowerCase() === "cookie" || name.toLowerCase() === "set-cookie" ? "***" : value
+    ]));
+  }
+  if ("retryOfRequestLogID" in details) {
+    if (details.retryOfRequestLogID) {
+      details.retryOf = details.retryOfRequestLogID;
+    }
+    delete details.retryOfRequestLogID;
+  }
+  return details;
+};
+
+// node_modules/@anthropic-ai/sdk/core/streaming.mjs
+var _Stream_client;
+var Stream = class _Stream {
+  constructor(iterator, controller, client) {
+    this.iterator = iterator;
+    _Stream_client.set(this, void 0);
+    this.controller = controller;
+    __classPrivateFieldSet(this, _Stream_client, client, "f");
+  }
+  static fromSSEResponse(response, controller, client) {
+    let consumed = false;
+    const logger = client ? loggerFor(client) : console;
+    async function* iterator() {
+      if (consumed) {
+        throw new AnthropicError("Cannot iterate over a consumed stream, use `.tee()` to split the stream.");
+      }
+      consumed = true;
+      let done = false;
+      try {
+        for await (const sse of _iterSSEMessages(response, controller)) {
+          if (sse.event === "completion") {
+            try {
+              yield JSON.parse(sse.data);
+            } catch (e) {
+              logger.error(`Could not parse message into JSON:`, sse.data);
+              logger.error(`From chunk:`, sse.raw);
+              throw e;
+            }
+          }
+          if (sse.event === "message_start" || sse.event === "message_delta" || sse.event === "message_stop" || sse.event === "content_block_start" || sse.event === "content_block_delta" || sse.event === "content_block_stop") {
+            try {
+              yield JSON.parse(sse.data);
+            } catch (e) {
+              logger.error(`Could not parse message into JSON:`, sse.data);
+              logger.error(`From chunk:`, sse.raw);
+              throw e;
+            }
+          }
+          if (sse.event === "ping") {
+            continue;
+          }
+          if (sse.event === "error") {
+            throw new APIError(void 0, safeJSON(sse.data) ?? sse.data, void 0, response.headers);
+          }
+        }
+        done = true;
+      } catch (e) {
+        if (isAbortError(e))
+          return;
+        throw e;
+      } finally {
+        if (!done)
+          controller.abort();
+      }
+    }
+    return new _Stream(iterator, controller, client);
+  }
+  /**
+   * Generates a Stream from a newline-separated ReadableStream
+   * where each item is a JSON value.
+   */
+  static fromReadableStream(readableStream, controller, client) {
+    let consumed = false;
+    async function* iterLines() {
+      const lineDecoder = new LineDecoder();
+      const iter = ReadableStreamToAsyncIterable(readableStream);
+      for await (const chunk of iter) {
+        for (const line of lineDecoder.decode(chunk)) {
+          yield line;
+        }
+      }
+      for (const line of lineDecoder.flush()) {
+        yield line;
+      }
+    }
+    async function* iterator() {
+      if (consumed) {
+        throw new AnthropicError("Cannot iterate over a consumed stream, use `.tee()` to split the stream.");
+      }
+      consumed = true;
+      let done = false;
+      try {
+        for await (const line of iterLines()) {
+          if (done)
+            continue;
+          if (line)
+            yield JSON.parse(line);
+        }
+        done = true;
+      } catch (e) {
+        if (isAbortError(e))
+          return;
+        throw e;
+      } finally {
+        if (!done)
+          controller.abort();
+      }
+    }
+    return new _Stream(iterator, controller, client);
+  }
+  [(_Stream_client = /* @__PURE__ */ new WeakMap(), Symbol.asyncIterator)]() {
+    return this.iterator();
+  }
+  /**
+   * Splits the stream into two streams which can be
+   * independently read from at different speeds.
+   */
+  tee() {
+    const left = [];
+    const right = [];
+    const iterator = this.iterator();
+    const teeIterator = (queue) => {
+      return {
+        next: () => {
+          if (queue.length === 0) {
+            const result = iterator.next();
+            left.push(result);
+            right.push(result);
+          }
+          return queue.shift();
+        }
+      };
+    };
+    return [
+      new _Stream(() => teeIterator(left), this.controller, __classPrivateFieldGet(this, _Stream_client, "f")),
+      new _Stream(() => teeIterator(right), this.controller, __classPrivateFieldGet(this, _Stream_client, "f"))
+    ];
+  }
+  /**
+   * Converts this stream to a newline-separated ReadableStream of
+   * JSON stringified values in the stream
+   * which can be turned back into a Stream with `Stream.fromReadableStream()`.
+   */
+  toReadableStream() {
+    const self = this;
+    let iter;
+    return makeReadableStream({
+      async start() {
+        iter = self[Symbol.asyncIterator]();
+      },
+      async pull(ctrl) {
+        try {
+          const { value, done } = await iter.next();
+          if (done)
+            return ctrl.close();
+          const bytes = encodeUTF8(JSON.stringify(value) + "\n");
+          ctrl.enqueue(bytes);
+        } catch (err) {
+          ctrl.error(err);
+        }
+      },
+      async cancel() {
+        await iter.return?.();
+      }
+    });
+  }
+};
+async function* _iterSSEMessages(response, controller) {
+  if (!response.body) {
+    controller.abort();
+    if (typeof globalThis.navigator !== "undefined" && globalThis.navigator.product === "ReactNative") {
+      throw new AnthropicError(`The default react-native fetch implementation does not support streaming. Please use expo/fetch: https://docs.expo.dev/versions/latest/sdk/expo/#expofetch-api`);
+    }
+    throw new AnthropicError(`Attempted to iterate over a response with no body`);
+  }
+  const sseDecoder = new SSEDecoder();
+  const lineDecoder = new LineDecoder();
+  const iter = ReadableStreamToAsyncIterable(response.body);
+  for await (const sseChunk of iterSSEChunks(iter)) {
+    for (const line of lineDecoder.decode(sseChunk)) {
+      const sse = sseDecoder.decode(line);
+      if (sse)
+        yield sse;
+    }
+  }
+  for (const line of lineDecoder.flush()) {
+    const sse = sseDecoder.decode(line);
+    if (sse)
+      yield sse;
+  }
+}
+async function* iterSSEChunks(iterator) {
+  let data = new Uint8Array();
+  for await (const chunk of iterator) {
+    if (chunk == null) {
+      continue;
+    }
+    const binaryChunk = chunk instanceof ArrayBuffer ? new Uint8Array(chunk) : typeof chunk === "string" ? encodeUTF8(chunk) : chunk;
+    let newData = new Uint8Array(data.length + binaryChunk.length);
+    newData.set(data);
+    newData.set(binaryChunk, data.length);
+    data = newData;
+    let patternIndex;
+    while ((patternIndex = findDoubleNewlineIndex(data)) !== -1) {
+      yield data.slice(0, patternIndex);
+      data = data.slice(patternIndex);
+    }
+  }
+  if (data.length > 0) {
+    yield data;
+  }
+}
+var SSEDecoder = class {
+  constructor() {
+    this.event = null;
+    this.data = [];
+    this.chunks = [];
+  }
+  decode(line) {
+    if (line.endsWith("\r")) {
+      line = line.substring(0, line.length - 1);
+    }
+    if (!line) {
+      if (!this.event && !this.data.length)
+        return null;
+      const sse = {
+        event: this.event,
+        data: this.data.join("\n"),
+        raw: this.chunks
+      };
+      this.event = null;
+      this.data = [];
+      this.chunks = [];
+      return sse;
+    }
+    this.chunks.push(line);
+    if (line.startsWith(":")) {
+      return null;
+    }
+    let [fieldname, _, value] = partition(line, ":");
+    if (value.startsWith(" ")) {
+      value = value.substring(1);
+    }
+    if (fieldname === "event") {
+      this.event = value;
+    } else if (fieldname === "data") {
+      this.data.push(value);
+    }
+    return null;
+  }
+};
+function partition(str, delimiter) {
+  const index = str.indexOf(delimiter);
+  if (index !== -1) {
+    return [str.substring(0, index), delimiter, str.substring(index + delimiter.length)];
+  }
+  return [str, "", ""];
+}
+
+// node_modules/@anthropic-ai/sdk/internal/parse.mjs
+async function defaultParseResponse(client, props) {
+  const { response, requestLogID, retryOfRequestLogID, startTime } = props;
+  const body = await (async () => {
+    if (props.options.stream) {
+      loggerFor(client).debug("response", response.status, response.url, response.headers, response.body);
+      if (props.options.__streamClass) {
+        return props.options.__streamClass.fromSSEResponse(response, props.controller);
+      }
+      return Stream.fromSSEResponse(response, props.controller);
+    }
+    if (response.status === 204) {
+      return null;
+    }
+    if (props.options.__binaryResponse) {
+      return response;
+    }
+    const contentType = response.headers.get("content-type");
+    const mediaType = contentType?.split(";")[0]?.trim();
+    const isJSON = mediaType?.includes("application/json") || mediaType?.endsWith("+json");
+    if (isJSON) {
+      const contentLength = response.headers.get("content-length");
+      if (contentLength === "0") {
+        return void 0;
+      }
+      const json = await response.json();
+      return addRequestID(json, response);
+    }
+    const text = await response.text();
+    return text;
+  })();
+  loggerFor(client).debug(`[${requestLogID}] response parsed`, formatRequestDetails({
+    retryOfRequestLogID,
+    url: response.url,
+    status: response.status,
+    body,
+    durationMs: Date.now() - startTime
+  }));
+  return body;
+}
+function addRequestID(value, response) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return value;
+  }
+  return Object.defineProperty(value, "_request_id", {
+    value: response.headers.get("request-id"),
+    enumerable: false
+  });
+}
+
+// node_modules/@anthropic-ai/sdk/core/api-promise.mjs
+var _APIPromise_client;
+var APIPromise = class _APIPromise extends Promise {
+  constructor(client, responsePromise, parseResponse = defaultParseResponse) {
+    super((resolve) => {
+      resolve(null);
+    });
+    this.responsePromise = responsePromise;
+    this.parseResponse = parseResponse;
+    _APIPromise_client.set(this, void 0);
+    __classPrivateFieldSet(this, _APIPromise_client, client, "f");
+  }
+  _thenUnwrap(transform) {
+    return new _APIPromise(__classPrivateFieldGet(this, _APIPromise_client, "f"), this.responsePromise, async (client, props) => addRequestID(transform(await this.parseResponse(client, props), props), props.response));
+  }
+  /**
+   * Gets the raw `Response` instance instead of parsing the response
+   * data.
+   *
+   * If you want to parse the response body but still get the `Response`
+   * instance, you can use {@link withResponse()}.
+   *
+   * 👋 Getting the wrong TypeScript type for `Response`?
+   * Try setting `"moduleResolution": "NodeNext"` or add `"lib": ["DOM"]`
+   * to your `tsconfig.json`.
+   */
+  asResponse() {
+    return this.responsePromise.then((p) => p.response);
+  }
+  /**
+   * Gets the parsed response data, the raw `Response` instance and the ID of the request,
+   * returned via the `request-id` header which is useful for debugging requests and resporting
+   * issues to Anthropic.
+   *
+   * If you just want to get the raw `Response` instance without parsing it,
+   * you can use {@link asResponse()}.
+   *
+   * 👋 Getting the wrong TypeScript type for `Response`?
+   * Try setting `"moduleResolution": "NodeNext"` or add `"lib": ["DOM"]`
+   * to your `tsconfig.json`.
+   */
+  async withResponse() {
+    const [data, response] = await Promise.all([this.parse(), this.asResponse()]);
+    return { data, response, request_id: response.headers.get("request-id") };
+  }
+  parse() {
+    if (!this.parsedPromise) {
+      this.parsedPromise = this.responsePromise.then((data) => this.parseResponse(__classPrivateFieldGet(this, _APIPromise_client, "f"), data));
+    }
+    return this.parsedPromise;
+  }
+  then(onfulfilled, onrejected) {
+    return this.parse().then(onfulfilled, onrejected);
+  }
+  catch(onrejected) {
+    return this.parse().catch(onrejected);
+  }
+  finally(onfinally) {
+    return this.parse().finally(onfinally);
+  }
+};
+_APIPromise_client = /* @__PURE__ */ new WeakMap();
+
+// node_modules/@anthropic-ai/sdk/core/pagination.mjs
+var _AbstractPage_client;
+var AbstractPage = class {
+  constructor(client, response, body, options) {
+    _AbstractPage_client.set(this, void 0);
+    __classPrivateFieldSet(this, _AbstractPage_client, client, "f");
+    this.options = options;
+    this.response = response;
+    this.body = body;
+  }
+  hasNextPage() {
+    const items = this.getPaginatedItems();
+    if (!items.length)
+      return false;
+    return this.nextPageRequestOptions() != null;
+  }
+  async getNextPage() {
+    const nextOptions = this.nextPageRequestOptions();
+    if (!nextOptions) {
+      throw new AnthropicError("No next page expected; please check `.hasNextPage()` before calling `.getNextPage()`.");
+    }
+    return await __classPrivateFieldGet(this, _AbstractPage_client, "f").requestAPIList(this.constructor, nextOptions);
+  }
+  async *iterPages() {
+    let page = this;
+    yield page;
+    while (page.hasNextPage()) {
+      page = await page.getNextPage();
+      yield page;
+    }
+  }
+  async *[(_AbstractPage_client = /* @__PURE__ */ new WeakMap(), Symbol.asyncIterator)]() {
+    for await (const page of this.iterPages()) {
+      for (const item of page.getPaginatedItems()) {
+        yield item;
+      }
+    }
+  }
+};
+var PagePromise = class extends APIPromise {
+  constructor(client, request, Page2) {
+    super(client, request, async (client2, props) => new Page2(client2, props.response, await defaultParseResponse(client2, props), props.options));
+  }
+  /**
+   * Allow auto-paginating iteration on an unawaited list call, eg:
+   *
+   *    for await (const item of client.items.list()) {
+   *      console.log(item)
+   *    }
+   */
+  async *[Symbol.asyncIterator]() {
+    const page = await this;
+    for await (const item of page) {
+      yield item;
+    }
+  }
+};
+var Page = class extends AbstractPage {
+  constructor(client, response, body, options) {
+    super(client, response, body, options);
+    this.data = body.data || [];
+    this.has_more = body.has_more || false;
+    this.first_id = body.first_id || null;
+    this.last_id = body.last_id || null;
+  }
+  getPaginatedItems() {
+    return this.data ?? [];
+  }
+  hasNextPage() {
+    if (this.has_more === false) {
+      return false;
+    }
+    return super.hasNextPage();
+  }
+  nextPageRequestOptions() {
+    if (this.options.query?.["before_id"]) {
+      const first_id = this.first_id;
+      if (!first_id) {
+        return null;
+      }
+      return {
+        ...this.options,
+        query: {
+          ...maybeObj(this.options.query),
+          before_id: first_id
+        }
+      };
+    }
+    const cursor = this.last_id;
+    if (!cursor) {
+      return null;
+    }
+    return {
+      ...this.options,
+      query: {
+        ...maybeObj(this.options.query),
+        after_id: cursor
+      }
+    };
+  }
+};
+var PageCursor = class extends AbstractPage {
+  constructor(client, response, body, options) {
+    super(client, response, body, options);
+    this.data = body.data || [];
+    this.has_more = body.has_more || false;
+    this.next_page = body.next_page || null;
+  }
+  getPaginatedItems() {
+    return this.data ?? [];
+  }
+  hasNextPage() {
+    if (this.has_more === false) {
+      return false;
+    }
+    return super.hasNextPage();
+  }
+  nextPageRequestOptions() {
+    const cursor = this.next_page;
+    if (!cursor) {
+      return null;
+    }
+    return {
+      ...this.options,
+      query: {
+        ...maybeObj(this.options.query),
+        page: cursor
+      }
+    };
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/internal/uploads.mjs
+var checkFileSupport = () => {
+  if (typeof File === "undefined") {
+    const { process } = globalThis;
+    const isOldNode = typeof process?.versions?.node === "string" && parseInt(process.versions.node.split(".")) < 20;
+    throw new Error("`File` is not defined as a global, which is required for file uploads." + (isOldNode ? " Update to Node 20 LTS or newer, or set `globalThis.File` to `import('node:buffer').File`." : ""));
+  }
+};
+function makeFile(fileBits, fileName, options) {
+  checkFileSupport();
+  return new File(fileBits, fileName ?? "unknown_file", options);
+}
+function getName(value, stripPath) {
+  const val = typeof value === "object" && value !== null && ("name" in value && value.name && String(value.name) || "url" in value && value.url && String(value.url) || "filename" in value && value.filename && String(value.filename) || "path" in value && value.path && String(value.path)) || "";
+  return stripPath ? val.split(/[\\/]/).pop() || void 0 : val;
+}
+var isAsyncIterable = (value) => value != null && typeof value === "object" && typeof value[Symbol.asyncIterator] === "function";
+var multipartFormRequestOptions = async (opts, fetch2, stripFilenames = true) => {
+  return { ...opts, body: await createForm(opts.body, fetch2, stripFilenames) };
+};
+var supportsFormDataMap = /* @__PURE__ */ new WeakMap();
+function supportsFormData(fetchObject) {
+  const fetch2 = typeof fetchObject === "function" ? fetchObject : fetchObject.fetch;
+  const cached = supportsFormDataMap.get(fetch2);
+  if (cached)
+    return cached;
+  const promise = (async () => {
+    try {
+      const FetchResponse = "Response" in fetch2 ? fetch2.Response : (await fetch2("data:,")).constructor;
+      const data = new FormData();
+      if (data.toString() === await new FetchResponse(data).text()) {
+        return false;
+      }
+      return true;
+    } catch {
+      return true;
+    }
+  })();
+  supportsFormDataMap.set(fetch2, promise);
+  return promise;
+}
+var createForm = async (body, fetch2, stripFilenames = true) => {
+  if (!await supportsFormData(fetch2)) {
+    throw new TypeError("The provided fetch function does not support file uploads with the current global FormData class.");
+  }
+  const form = new FormData();
+  await Promise.all(Object.entries(body || {}).map(([key, value]) => addFormValue(form, key, value, stripFilenames)));
+  return form;
+};
+var isNamedBlob = (value) => value instanceof Blob && "name" in value;
+var addFormValue = async (form, key, value, stripFilenames) => {
+  if (value === void 0)
+    return;
+  if (value == null) {
+    throw new TypeError(`Received null for "${key}"; to pass null in FormData, you must use the string 'null'`);
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    form.append(key, String(value));
+  } else if (value instanceof Response) {
+    let options = {};
+    const contentType = value.headers.get("Content-Type");
+    if (contentType) {
+      options = { type: contentType };
+    }
+    form.append(key, makeFile([await value.blob()], getName(value, stripFilenames), options));
+  } else if (isAsyncIterable(value)) {
+    form.append(key, makeFile([await new Response(ReadableStreamFrom(value)).blob()], getName(value, stripFilenames)));
+  } else if (isNamedBlob(value)) {
+    form.append(key, makeFile([value], getName(value, stripFilenames), { type: value.type }));
+  } else if (Array.isArray(value)) {
+    await Promise.all(value.map((entry) => addFormValue(form, key + "[]", entry, stripFilenames)));
+  } else if (typeof value === "object") {
+    await Promise.all(Object.entries(value).map(([name, prop]) => addFormValue(form, `${key}[${name}]`, prop, stripFilenames)));
+  } else {
+    throw new TypeError(`Invalid value given to form, expected a string, number, boolean, object, Array, File or Blob but got ${value} instead`);
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/internal/to-file.mjs
+var isBlobLike = (value) => value != null && typeof value === "object" && typeof value.size === "number" && typeof value.type === "string" && typeof value.text === "function" && typeof value.slice === "function" && typeof value.arrayBuffer === "function";
+var isFileLike = (value) => value != null && typeof value === "object" && typeof value.name === "string" && typeof value.lastModified === "number" && isBlobLike(value);
+var isResponseLike = (value) => value != null && typeof value === "object" && typeof value.url === "string" && typeof value.blob === "function";
+async function toFile(value, name, options) {
+  checkFileSupport();
+  value = await value;
+  name || (name = getName(value, true));
+  if (isFileLike(value)) {
+    if (value instanceof File && name == null && options == null) {
+      return value;
+    }
+    return makeFile([await value.arrayBuffer()], name ?? value.name, {
+      type: value.type,
+      lastModified: value.lastModified,
+      ...options
+    });
+  }
+  if (isResponseLike(value)) {
+    const blob = await value.blob();
+    name || (name = new URL(value.url).pathname.split(/[\\/]/).pop());
+    return makeFile(await getBytes(blob), name, options);
+  }
+  const parts = await getBytes(value);
+  if (!options?.type) {
+    const type = parts.find((part) => typeof part === "object" && "type" in part && part.type);
+    if (typeof type === "string") {
+      options = { ...options, type };
+    }
+  }
+  return makeFile(parts, name, options);
+}
+async function getBytes(value) {
+  let parts = [];
+  if (typeof value === "string" || ArrayBuffer.isView(value) || // includes Uint8Array, Buffer, etc.
+  value instanceof ArrayBuffer) {
+    parts.push(value);
+  } else if (isBlobLike(value)) {
+    parts.push(value instanceof Blob ? value : await value.arrayBuffer());
+  } else if (isAsyncIterable(value)) {
+    for await (const chunk of value) {
+      parts.push(...await getBytes(chunk));
+    }
+  } else {
+    const constructor = value?.constructor?.name;
+    throw new Error(`Unexpected data type: ${typeof value}${constructor ? `; constructor: ${constructor}` : ""}${propsForError(value)}`);
+  }
+  return parts;
+}
+function propsForError(value) {
+  if (typeof value !== "object" || value === null)
+    return "";
+  const props = Object.getOwnPropertyNames(value);
+  return `; props: [${props.map((p) => `"${p}"`).join(", ")}]`;
+}
+
+// node_modules/@anthropic-ai/sdk/core/resource.mjs
+var APIResource = class {
+  constructor(client) {
+    this._client = client;
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/internal/headers.mjs
+var brand_privateNullableHeaders = Symbol.for("brand.privateNullableHeaders");
+function* iterateHeaders(headers) {
+  if (!headers)
+    return;
+  if (brand_privateNullableHeaders in headers) {
+    const { values, nulls } = headers;
+    yield* values.entries();
+    for (const name of nulls) {
+      yield [name, null];
+    }
+    return;
+  }
+  let shouldClear = false;
+  let iter;
+  if (headers instanceof Headers) {
+    iter = headers.entries();
+  } else if (isReadonlyArray(headers)) {
+    iter = headers;
+  } else {
+    shouldClear = true;
+    iter = Object.entries(headers ?? {});
+  }
+  for (let row of iter) {
+    const name = row[0];
+    if (typeof name !== "string")
+      throw new TypeError("expected header name to be a string");
+    const values = isReadonlyArray(row[1]) ? row[1] : [row[1]];
+    let didClear = false;
+    for (const value of values) {
+      if (value === void 0)
+        continue;
+      if (shouldClear && !didClear) {
+        didClear = true;
+        yield [name, null];
+      }
+      yield [name, value];
+    }
+  }
+}
+var buildHeaders = (newHeaders) => {
+  const targetHeaders = new Headers();
+  const nullHeaders = /* @__PURE__ */ new Set();
+  for (const headers of newHeaders) {
+    const seenHeaders = /* @__PURE__ */ new Set();
+    for (const [name, value] of iterateHeaders(headers)) {
+      const lowerName = name.toLowerCase();
+      if (!seenHeaders.has(lowerName)) {
+        targetHeaders.delete(name);
+        seenHeaders.add(lowerName);
+      }
+      if (value === null) {
+        targetHeaders.delete(name);
+        nullHeaders.add(lowerName);
+      } else {
+        targetHeaders.append(name, value);
+        nullHeaders.delete(lowerName);
+      }
+    }
+  }
+  return { [brand_privateNullableHeaders]: true, values: targetHeaders, nulls: nullHeaders };
+};
+
+// node_modules/@anthropic-ai/sdk/lib/stainless-helper-header.mjs
+var SDK_HELPER_SYMBOL = Symbol("anthropic.sdk.stainlessHelper");
+function wasCreatedByStainlessHelper(value) {
+  return typeof value === "object" && value !== null && SDK_HELPER_SYMBOL in value;
+}
+function collectStainlessHelpers(tools, messages) {
+  const helpers = /* @__PURE__ */ new Set();
+  if (tools) {
+    for (const tool of tools) {
+      if (wasCreatedByStainlessHelper(tool)) {
+        helpers.add(tool[SDK_HELPER_SYMBOL]);
+      }
+    }
+  }
+  if (messages) {
+    for (const message of messages) {
+      if (wasCreatedByStainlessHelper(message)) {
+        helpers.add(message[SDK_HELPER_SYMBOL]);
+      }
+      if (Array.isArray(message.content)) {
+        for (const block of message.content) {
+          if (wasCreatedByStainlessHelper(block)) {
+            helpers.add(block[SDK_HELPER_SYMBOL]);
+          }
+        }
+      }
+    }
+  }
+  return Array.from(helpers);
+}
+function stainlessHelperHeader(tools, messages) {
+  const helpers = collectStainlessHelpers(tools, messages);
+  if (helpers.length === 0)
+    return {};
+  return { "x-stainless-helper": helpers.join(", ") };
+}
+function stainlessHelperHeaderFromFile(file) {
+  if (wasCreatedByStainlessHelper(file)) {
+    return { "x-stainless-helper": file[SDK_HELPER_SYMBOL] };
+  }
+  return {};
+}
+
+// node_modules/@anthropic-ai/sdk/internal/utils/path.mjs
+function encodeURIPath(str) {
+  return str.replace(/[^A-Za-z0-9\-._~!$&'()*+,;=:@]+/g, encodeURIComponent);
+}
+var EMPTY = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.create(null));
+var createPathTagFunction = (pathEncoder = encodeURIPath) => function path7(statics, ...params) {
+  if (statics.length === 1)
+    return statics[0];
+  let postPath = false;
+  const invalidSegments = [];
+  const path8 = statics.reduce((previousValue, currentValue, index) => {
+    if (/[?#]/.test(currentValue)) {
+      postPath = true;
+    }
+    const value = params[index];
+    let encoded = (postPath ? encodeURIComponent : pathEncoder)("" + value);
+    if (index !== params.length && (value == null || typeof value === "object" && // handle values from other realms
+    value.toString === Object.getPrototypeOf(Object.getPrototypeOf(value.hasOwnProperty ?? EMPTY) ?? EMPTY)?.toString)) {
+      encoded = value + "";
+      invalidSegments.push({
+        start: previousValue.length + currentValue.length,
+        length: encoded.length,
+        error: `Value of type ${Object.prototype.toString.call(value).slice(8, -1)} is not a valid path parameter`
+      });
+    }
+    return previousValue + currentValue + (index === params.length ? "" : encoded);
+  }, "");
+  const pathOnly = path8.split(/[?#]/, 1)[0];
+  const invalidSegmentPattern = /(?<=^|\/)(?:\.|%2e){1,2}(?=\/|$)/gi;
+  let match;
+  while ((match = invalidSegmentPattern.exec(pathOnly)) !== null) {
+    invalidSegments.push({
+      start: match.index,
+      length: match[0].length,
+      error: `Value "${match[0]}" can't be safely passed as a path parameter`
+    });
+  }
+  invalidSegments.sort((a, b) => a.start - b.start);
+  if (invalidSegments.length > 0) {
+    let lastEnd = 0;
+    const underline = invalidSegments.reduce((acc, segment) => {
+      const spaces = " ".repeat(segment.start - lastEnd);
+      const arrows = "^".repeat(segment.length);
+      lastEnd = segment.start + segment.length;
+      return acc + spaces + arrows;
+    }, "");
+    throw new AnthropicError(`Path parameters result in path with invalid segments:
+${invalidSegments.map((e) => e.error).join("\n")}
+${path8}
+${underline}`);
+  }
+  return path8;
+};
+var path4 = /* @__PURE__ */ createPathTagFunction(encodeURIPath);
+
+// node_modules/@anthropic-ai/sdk/resources/beta/files.mjs
+var Files = class extends APIResource {
+  /**
+   * List Files
+   *
+   * @example
+   * ```ts
+   * // Automatically fetches more pages as needed.
+   * for await (const fileMetadata of client.beta.files.list()) {
+   *   // ...
+   * }
+   * ```
+   */
+  list(params = {}, options) {
+    const { betas, ...query } = params ?? {};
+    return this._client.getAPIList("/v1/files", Page, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "files-api-2025-04-14"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Delete File
+   *
+   * @example
+   * ```ts
+   * const deletedFile = await client.beta.files.delete(
+   *   'file_id',
+   * );
+   * ```
+   */
+  delete(fileID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.delete(path4`/v1/files/${fileID}`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "files-api-2025-04-14"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Download File
+   *
+   * @example
+   * ```ts
+   * const response = await client.beta.files.download(
+   *   'file_id',
+   * );
+   *
+   * const content = await response.blob();
+   * console.log(content);
+   * ```
+   */
+  download(fileID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.get(path4`/v1/files/${fileID}/content`, {
+      ...options,
+      headers: buildHeaders([
+        {
+          "anthropic-beta": [...betas ?? [], "files-api-2025-04-14"].toString(),
+          Accept: "application/binary"
+        },
+        options?.headers
+      ]),
+      __binaryResponse: true
+    });
+  }
+  /**
+   * Get File Metadata
+   *
+   * @example
+   * ```ts
+   * const fileMetadata =
+   *   await client.beta.files.retrieveMetadata('file_id');
+   * ```
+   */
+  retrieveMetadata(fileID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.get(path4`/v1/files/${fileID}`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "files-api-2025-04-14"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Upload File
+   *
+   * @example
+   * ```ts
+   * const fileMetadata = await client.beta.files.upload({
+   *   file: fs.createReadStream('path/to/file'),
+   * });
+   * ```
+   */
+  upload(params, options) {
+    const { betas, ...body } = params;
+    return this._client.post("/v1/files", multipartFormRequestOptions({
+      body,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "files-api-2025-04-14"].toString() },
+        stainlessHelperHeaderFromFile(body.file),
+        options?.headers
+      ])
+    }, this._client));
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/resources/beta/models.mjs
+var Models = class extends APIResource {
+  /**
+   * Get a specific model.
+   *
+   * The Models API response can be used to determine information about a specific
+   * model or resolve a model alias to a model ID.
+   *
+   * @example
+   * ```ts
+   * const betaModelInfo = await client.beta.models.retrieve(
+   *   'model_id',
+   * );
+   * ```
+   */
+  retrieve(modelID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.get(path4`/v1/models/${modelID}?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * List available models.
+   *
+   * The Models API response can be used to determine which models are available for
+   * use in the API. More recently released models are listed first.
+   *
+   * @example
+   * ```ts
+   * // Automatically fetches more pages as needed.
+   * for await (const betaModelInfo of client.beta.models.list()) {
+   *   // ...
+   * }
+   * ```
+   */
+  list(params = {}, options) {
+    const { betas, ...query } = params ?? {};
+    return this._client.getAPIList("/v1/models?beta=true", Page, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
+        options?.headers
+      ])
+    });
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/internal/constants.mjs
+var MODEL_NONSTREAMING_TOKENS = {
+  "claude-opus-4-20250514": 8192,
+  "claude-opus-4-0": 8192,
+  "claude-4-opus-20250514": 8192,
+  "anthropic.claude-opus-4-20250514-v1:0": 8192,
+  "claude-opus-4@20250514": 8192,
+  "claude-opus-4-1-20250805": 8192,
+  "anthropic.claude-opus-4-1-20250805-v1:0": 8192,
+  "claude-opus-4-1@20250805": 8192
+};
+
+// node_modules/@anthropic-ai/sdk/lib/beta-parser.mjs
+function getOutputFormat(params) {
+  return params?.output_format ?? params?.output_config?.format;
+}
+function maybeParseBetaMessage(message, params, opts) {
+  const outputFormat = getOutputFormat(params);
+  if (!params || !("parse" in (outputFormat ?? {}))) {
+    return {
+      ...message,
+      content: message.content.map((block) => {
+        if (block.type === "text") {
+          const parsedBlock = Object.defineProperty({ ...block }, "parsed_output", {
+            value: null,
+            enumerable: false
+          });
+          return Object.defineProperty(parsedBlock, "parsed", {
+            get() {
+              opts.logger.warn("The `parsed` property on `text` blocks is deprecated, please use `parsed_output` instead.");
+              return null;
+            },
+            enumerable: false
+          });
+        }
+        return block;
+      }),
+      parsed_output: null
+    };
+  }
+  return parseBetaMessage(message, params, opts);
+}
+function parseBetaMessage(message, params, opts) {
+  let firstParsedOutput = null;
+  const content = message.content.map((block) => {
+    if (block.type === "text") {
+      const parsedOutput = parseBetaOutputFormat(params, block.text);
+      if (firstParsedOutput === null) {
+        firstParsedOutput = parsedOutput;
+      }
+      const parsedBlock = Object.defineProperty({ ...block }, "parsed_output", {
+        value: parsedOutput,
+        enumerable: false
+      });
+      return Object.defineProperty(parsedBlock, "parsed", {
+        get() {
+          opts.logger.warn("The `parsed` property on `text` blocks is deprecated, please use `parsed_output` instead.");
+          return parsedOutput;
+        },
+        enumerable: false
+      });
+    }
+    return block;
+  });
+  return {
+    ...message,
+    content,
+    parsed_output: firstParsedOutput
+  };
+}
+function parseBetaOutputFormat(params, content) {
+  const outputFormat = getOutputFormat(params);
+  if (outputFormat?.type !== "json_schema") {
+    return null;
+  }
+  try {
+    if ("parse" in outputFormat) {
+      return outputFormat.parse(content);
+    }
+    return JSON.parse(content);
+  } catch (error) {
+    throw new AnthropicError(`Failed to parse structured output: ${error}`);
+  }
+}
+
+// node_modules/@anthropic-ai/sdk/_vendor/partial-json-parser/parser.mjs
+var tokenize = (input) => {
+  let current = 0;
+  let tokens = [];
+  while (current < input.length) {
+    let char = input[current];
+    if (char === "\\") {
+      current++;
+      continue;
+    }
+    if (char === "{") {
+      tokens.push({
+        type: "brace",
+        value: "{"
+      });
+      current++;
+      continue;
+    }
+    if (char === "}") {
+      tokens.push({
+        type: "brace",
+        value: "}"
+      });
+      current++;
+      continue;
+    }
+    if (char === "[") {
+      tokens.push({
+        type: "paren",
+        value: "["
+      });
+      current++;
+      continue;
+    }
+    if (char === "]") {
+      tokens.push({
+        type: "paren",
+        value: "]"
+      });
+      current++;
+      continue;
+    }
+    if (char === ":") {
+      tokens.push({
+        type: "separator",
+        value: ":"
+      });
+      current++;
+      continue;
+    }
+    if (char === ",") {
+      tokens.push({
+        type: "delimiter",
+        value: ","
+      });
+      current++;
+      continue;
+    }
+    if (char === '"') {
+      let value = "";
+      let danglingQuote = false;
+      char = input[++current];
+      while (char !== '"') {
+        if (current === input.length) {
+          danglingQuote = true;
+          break;
+        }
+        if (char === "\\") {
+          current++;
+          if (current === input.length) {
+            danglingQuote = true;
+            break;
+          }
+          value += char + input[current];
+          char = input[++current];
+        } else {
+          value += char;
+          char = input[++current];
+        }
+      }
+      char = input[++current];
+      if (!danglingQuote) {
+        tokens.push({
+          type: "string",
+          value
+        });
+      }
+      continue;
+    }
+    let WHITESPACE = /\s/;
+    if (char && WHITESPACE.test(char)) {
+      current++;
+      continue;
+    }
+    let NUMBERS = /[0-9]/;
+    if (char && NUMBERS.test(char) || char === "-" || char === ".") {
+      let value = "";
+      if (char === "-") {
+        value += char;
+        char = input[++current];
+      }
+      while (char && NUMBERS.test(char) || char === ".") {
+        value += char;
+        char = input[++current];
+      }
+      tokens.push({
+        type: "number",
+        value
+      });
+      continue;
+    }
+    let LETTERS = /[a-z]/i;
+    if (char && LETTERS.test(char)) {
+      let value = "";
+      while (char && LETTERS.test(char)) {
+        if (current === input.length) {
+          break;
+        }
+        value += char;
+        char = input[++current];
+      }
+      if (value == "true" || value == "false" || value === "null") {
+        tokens.push({
+          type: "name",
+          value
+        });
+      } else {
+        current++;
+        continue;
+      }
+      continue;
+    }
+    current++;
+  }
+  return tokens;
+};
+var strip = (tokens) => {
+  if (tokens.length === 0) {
+    return tokens;
+  }
+  let lastToken = tokens[tokens.length - 1];
+  switch (lastToken.type) {
+    case "separator":
+      tokens = tokens.slice(0, tokens.length - 1);
+      return strip(tokens);
+      break;
+    case "number":
+      let lastCharacterOfLastToken = lastToken.value[lastToken.value.length - 1];
+      if (lastCharacterOfLastToken === "." || lastCharacterOfLastToken === "-") {
+        tokens = tokens.slice(0, tokens.length - 1);
+        return strip(tokens);
+      }
+    case "string":
+      let tokenBeforeTheLastToken = tokens[tokens.length - 2];
+      if (tokenBeforeTheLastToken?.type === "delimiter") {
+        tokens = tokens.slice(0, tokens.length - 1);
+        return strip(tokens);
+      } else if (tokenBeforeTheLastToken?.type === "brace" && tokenBeforeTheLastToken.value === "{") {
+        tokens = tokens.slice(0, tokens.length - 1);
+        return strip(tokens);
+      }
+      break;
+    case "delimiter":
+      tokens = tokens.slice(0, tokens.length - 1);
+      return strip(tokens);
+      break;
+  }
+  return tokens;
+};
+var unstrip = (tokens) => {
+  let tail = [];
+  tokens.map((token) => {
+    if (token.type === "brace") {
+      if (token.value === "{") {
+        tail.push("}");
+      } else {
+        tail.splice(tail.lastIndexOf("}"), 1);
+      }
+    }
+    if (token.type === "paren") {
+      if (token.value === "[") {
+        tail.push("]");
+      } else {
+        tail.splice(tail.lastIndexOf("]"), 1);
+      }
+    }
+  });
+  if (tail.length > 0) {
+    tail.reverse().map((item) => {
+      if (item === "}") {
+        tokens.push({
+          type: "brace",
+          value: "}"
+        });
+      } else if (item === "]") {
+        tokens.push({
+          type: "paren",
+          value: "]"
+        });
+      }
+    });
+  }
+  return tokens;
+};
+var generate = (tokens) => {
+  let output = "";
+  tokens.map((token) => {
+    switch (token.type) {
+      case "string":
+        output += '"' + token.value + '"';
+        break;
+      default:
+        output += token.value;
+        break;
+    }
+  });
+  return output;
+};
+var partialParse = (input) => JSON.parse(generate(unstrip(strip(tokenize(input)))));
+
+// node_modules/@anthropic-ai/sdk/lib/BetaMessageStream.mjs
+var _BetaMessageStream_instances;
+var _BetaMessageStream_currentMessageSnapshot;
+var _BetaMessageStream_params;
+var _BetaMessageStream_connectedPromise;
+var _BetaMessageStream_resolveConnectedPromise;
+var _BetaMessageStream_rejectConnectedPromise;
+var _BetaMessageStream_endPromise;
+var _BetaMessageStream_resolveEndPromise;
+var _BetaMessageStream_rejectEndPromise;
+var _BetaMessageStream_listeners;
+var _BetaMessageStream_ended;
+var _BetaMessageStream_errored;
+var _BetaMessageStream_aborted;
+var _BetaMessageStream_catchingPromiseCreated;
+var _BetaMessageStream_response;
+var _BetaMessageStream_request_id;
+var _BetaMessageStream_logger;
+var _BetaMessageStream_getFinalMessage;
+var _BetaMessageStream_getFinalText;
+var _BetaMessageStream_handleError;
+var _BetaMessageStream_beginRequest;
+var _BetaMessageStream_addStreamEvent;
+var _BetaMessageStream_endRequest;
+var _BetaMessageStream_accumulateMessage;
+var JSON_BUF_PROPERTY = "__json_buf";
+function tracksToolInput(content) {
+  return content.type === "tool_use" || content.type === "server_tool_use" || content.type === "mcp_tool_use";
+}
+var BetaMessageStream = class _BetaMessageStream {
+  constructor(params, opts) {
+    _BetaMessageStream_instances.add(this);
+    this.messages = [];
+    this.receivedMessages = [];
+    _BetaMessageStream_currentMessageSnapshot.set(this, void 0);
+    _BetaMessageStream_params.set(this, null);
+    this.controller = new AbortController();
+    _BetaMessageStream_connectedPromise.set(this, void 0);
+    _BetaMessageStream_resolveConnectedPromise.set(this, () => {
+    });
+    _BetaMessageStream_rejectConnectedPromise.set(this, () => {
+    });
+    _BetaMessageStream_endPromise.set(this, void 0);
+    _BetaMessageStream_resolveEndPromise.set(this, () => {
+    });
+    _BetaMessageStream_rejectEndPromise.set(this, () => {
+    });
+    _BetaMessageStream_listeners.set(this, {});
+    _BetaMessageStream_ended.set(this, false);
+    _BetaMessageStream_errored.set(this, false);
+    _BetaMessageStream_aborted.set(this, false);
+    _BetaMessageStream_catchingPromiseCreated.set(this, false);
+    _BetaMessageStream_response.set(this, void 0);
+    _BetaMessageStream_request_id.set(this, void 0);
+    _BetaMessageStream_logger.set(this, void 0);
+    _BetaMessageStream_handleError.set(this, (error) => {
+      __classPrivateFieldSet(this, _BetaMessageStream_errored, true, "f");
+      if (isAbortError(error)) {
+        error = new APIUserAbortError();
+      }
+      if (error instanceof APIUserAbortError) {
+        __classPrivateFieldSet(this, _BetaMessageStream_aborted, true, "f");
+        return this._emit("abort", error);
+      }
+      if (error instanceof AnthropicError) {
+        return this._emit("error", error);
+      }
+      if (error instanceof Error) {
+        const anthropicError = new AnthropicError(error.message);
+        anthropicError.cause = error;
+        return this._emit("error", anthropicError);
+      }
+      return this._emit("error", new AnthropicError(String(error)));
+    });
+    __classPrivateFieldSet(this, _BetaMessageStream_connectedPromise, new Promise((resolve, reject) => {
+      __classPrivateFieldSet(this, _BetaMessageStream_resolveConnectedPromise, resolve, "f");
+      __classPrivateFieldSet(this, _BetaMessageStream_rejectConnectedPromise, reject, "f");
+    }), "f");
+    __classPrivateFieldSet(this, _BetaMessageStream_endPromise, new Promise((resolve, reject) => {
+      __classPrivateFieldSet(this, _BetaMessageStream_resolveEndPromise, resolve, "f");
+      __classPrivateFieldSet(this, _BetaMessageStream_rejectEndPromise, reject, "f");
+    }), "f");
+    __classPrivateFieldGet(this, _BetaMessageStream_connectedPromise, "f").catch(() => {
+    });
+    __classPrivateFieldGet(this, _BetaMessageStream_endPromise, "f").catch(() => {
+    });
+    __classPrivateFieldSet(this, _BetaMessageStream_params, params, "f");
+    __classPrivateFieldSet(this, _BetaMessageStream_logger, opts?.logger ?? console, "f");
+  }
+  get response() {
+    return __classPrivateFieldGet(this, _BetaMessageStream_response, "f");
+  }
+  get request_id() {
+    return __classPrivateFieldGet(this, _BetaMessageStream_request_id, "f");
+  }
+  /**
+   * Returns the `MessageStream` data, the raw `Response` instance and the ID of the request,
+   * returned vie the `request-id` header which is useful for debugging requests and resporting
+   * issues to Anthropic.
+   *
+   * This is the same as the `APIPromise.withResponse()` method.
+   *
+   * This method will raise an error if you created the stream using `MessageStream.fromReadableStream`
+   * as no `Response` is available.
+   */
+  async withResponse() {
+    __classPrivateFieldSet(this, _BetaMessageStream_catchingPromiseCreated, true, "f");
+    const response = await __classPrivateFieldGet(this, _BetaMessageStream_connectedPromise, "f");
+    if (!response) {
+      throw new Error("Could not resolve a `Response` object");
+    }
+    return {
+      data: this,
+      response,
+      request_id: response.headers.get("request-id")
+    };
+  }
+  /**
+   * Intended for use on the frontend, consuming a stream produced with
+   * `.toReadableStream()` on the backend.
+   *
+   * Note that messages sent to the model do not appear in `.on('message')`
+   * in this context.
+   */
+  static fromReadableStream(stream) {
+    const runner = new _BetaMessageStream(null);
+    runner._run(() => runner._fromReadableStream(stream));
+    return runner;
+  }
+  static createMessage(messages, params, options, { logger } = {}) {
+    const runner = new _BetaMessageStream(params, { logger });
+    for (const message of params.messages) {
+      runner._addMessageParam(message);
+    }
+    __classPrivateFieldSet(runner, _BetaMessageStream_params, { ...params, stream: true }, "f");
+    runner._run(() => runner._createMessage(messages, { ...params, stream: true }, { ...options, headers: { ...options?.headers, "X-Stainless-Helper-Method": "stream" } }));
+    return runner;
+  }
+  _run(executor) {
+    executor().then(() => {
+      this._emitFinal();
+      this._emit("end");
+    }, __classPrivateFieldGet(this, _BetaMessageStream_handleError, "f"));
+  }
+  _addMessageParam(message) {
+    this.messages.push(message);
+  }
+  _addMessage(message, emit = true) {
+    this.receivedMessages.push(message);
+    if (emit) {
+      this._emit("message", message);
+    }
+  }
+  async _createMessage(messages, params, options) {
+    const signal = options?.signal;
+    let abortHandler;
+    if (signal) {
+      if (signal.aborted)
+        this.controller.abort();
+      abortHandler = this.controller.abort.bind(this.controller);
+      signal.addEventListener("abort", abortHandler);
+    }
+    try {
+      __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_beginRequest).call(this);
+      const { response, data: stream } = await messages.create({ ...params, stream: true }, { ...options, signal: this.controller.signal }).withResponse();
+      this._connected(response);
+      for await (const event of stream) {
+        __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_addStreamEvent).call(this, event);
+      }
+      if (stream.controller.signal?.aborted) {
+        throw new APIUserAbortError();
+      }
+      __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_endRequest).call(this);
+    } finally {
+      if (signal && abortHandler) {
+        signal.removeEventListener("abort", abortHandler);
+      }
+    }
+  }
+  _connected(response) {
+    if (this.ended)
+      return;
+    __classPrivateFieldSet(this, _BetaMessageStream_response, response, "f");
+    __classPrivateFieldSet(this, _BetaMessageStream_request_id, response?.headers.get("request-id"), "f");
+    __classPrivateFieldGet(this, _BetaMessageStream_resolveConnectedPromise, "f").call(this, response);
+    this._emit("connect");
+  }
+  get ended() {
+    return __classPrivateFieldGet(this, _BetaMessageStream_ended, "f");
+  }
+  get errored() {
+    return __classPrivateFieldGet(this, _BetaMessageStream_errored, "f");
+  }
+  get aborted() {
+    return __classPrivateFieldGet(this, _BetaMessageStream_aborted, "f");
+  }
+  abort() {
+    this.controller.abort();
+  }
+  /**
+   * Adds the listener function to the end of the listeners array for the event.
+   * No checks are made to see if the listener has already been added. Multiple calls passing
+   * the same combination of event and listener will result in the listener being added, and
+   * called, multiple times.
+   * @returns this MessageStream, so that calls can be chained
+   */
+  on(event, listener) {
+    const listeners = __classPrivateFieldGet(this, _BetaMessageStream_listeners, "f")[event] || (__classPrivateFieldGet(this, _BetaMessageStream_listeners, "f")[event] = []);
+    listeners.push({ listener });
+    return this;
+  }
+  /**
+   * Removes the specified listener from the listener array for the event.
+   * off() will remove, at most, one instance of a listener from the listener array. If any single
+   * listener has been added multiple times to the listener array for the specified event, then
+   * off() must be called multiple times to remove each instance.
+   * @returns this MessageStream, so that calls can be chained
+   */
+  off(event, listener) {
+    const listeners = __classPrivateFieldGet(this, _BetaMessageStream_listeners, "f")[event];
+    if (!listeners)
+      return this;
+    const index = listeners.findIndex((l) => l.listener === listener);
+    if (index >= 0)
+      listeners.splice(index, 1);
+    return this;
+  }
+  /**
+   * Adds a one-time listener function for the event. The next time the event is triggered,
+   * this listener is removed and then invoked.
+   * @returns this MessageStream, so that calls can be chained
+   */
+  once(event, listener) {
+    const listeners = __classPrivateFieldGet(this, _BetaMessageStream_listeners, "f")[event] || (__classPrivateFieldGet(this, _BetaMessageStream_listeners, "f")[event] = []);
+    listeners.push({ listener, once: true });
+    return this;
+  }
+  /**
+   * This is similar to `.once()`, but returns a Promise that resolves the next time
+   * the event is triggered, instead of calling a listener callback.
+   * @returns a Promise that resolves the next time given event is triggered,
+   * or rejects if an error is emitted.  (If you request the 'error' event,
+   * returns a promise that resolves with the error).
+   *
+   * Example:
+   *
+   *   const message = await stream.emitted('message') // rejects if the stream errors
+   */
+  emitted(event) {
+    return new Promise((resolve, reject) => {
+      __classPrivateFieldSet(this, _BetaMessageStream_catchingPromiseCreated, true, "f");
+      if (event !== "error")
+        this.once("error", reject);
+      this.once(event, resolve);
+    });
+  }
+  async done() {
+    __classPrivateFieldSet(this, _BetaMessageStream_catchingPromiseCreated, true, "f");
+    await __classPrivateFieldGet(this, _BetaMessageStream_endPromise, "f");
+  }
+  get currentMessage() {
+    return __classPrivateFieldGet(this, _BetaMessageStream_currentMessageSnapshot, "f");
+  }
+  /**
+   * @returns a promise that resolves with the the final assistant Message response,
+   * or rejects if an error occurred or the stream ended prematurely without producing a Message.
+   * If structured outputs were used, this will be a ParsedMessage with a `parsed` field.
+   */
+  async finalMessage() {
+    await this.done();
+    return __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_getFinalMessage).call(this);
+  }
+  /**
+   * @returns a promise that resolves with the the final assistant Message's text response, concatenated
+   * together if there are more than one text blocks.
+   * Rejects if an error occurred or the stream ended prematurely without producing a Message.
+   */
+  async finalText() {
+    await this.done();
+    return __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_getFinalText).call(this);
+  }
+  _emit(event, ...args) {
+    if (__classPrivateFieldGet(this, _BetaMessageStream_ended, "f"))
+      return;
+    if (event === "end") {
+      __classPrivateFieldSet(this, _BetaMessageStream_ended, true, "f");
+      __classPrivateFieldGet(this, _BetaMessageStream_resolveEndPromise, "f").call(this);
+    }
+    const listeners = __classPrivateFieldGet(this, _BetaMessageStream_listeners, "f")[event];
+    if (listeners) {
+      __classPrivateFieldGet(this, _BetaMessageStream_listeners, "f")[event] = listeners.filter((l) => !l.once);
+      listeners.forEach(({ listener }) => listener(...args));
+    }
+    if (event === "abort") {
+      const error = args[0];
+      if (!__classPrivateFieldGet(this, _BetaMessageStream_catchingPromiseCreated, "f") && !listeners?.length) {
+        Promise.reject(error);
+      }
+      __classPrivateFieldGet(this, _BetaMessageStream_rejectConnectedPromise, "f").call(this, error);
+      __classPrivateFieldGet(this, _BetaMessageStream_rejectEndPromise, "f").call(this, error);
+      this._emit("end");
+      return;
+    }
+    if (event === "error") {
+      const error = args[0];
+      if (!__classPrivateFieldGet(this, _BetaMessageStream_catchingPromiseCreated, "f") && !listeners?.length) {
+        Promise.reject(error);
+      }
+      __classPrivateFieldGet(this, _BetaMessageStream_rejectConnectedPromise, "f").call(this, error);
+      __classPrivateFieldGet(this, _BetaMessageStream_rejectEndPromise, "f").call(this, error);
+      this._emit("end");
+    }
+  }
+  _emitFinal() {
+    const finalMessage = this.receivedMessages.at(-1);
+    if (finalMessage) {
+      this._emit("finalMessage", __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_getFinalMessage).call(this));
+    }
+  }
+  async _fromReadableStream(readableStream, options) {
+    const signal = options?.signal;
+    let abortHandler;
+    if (signal) {
+      if (signal.aborted)
+        this.controller.abort();
+      abortHandler = this.controller.abort.bind(this.controller);
+      signal.addEventListener("abort", abortHandler);
+    }
+    try {
+      __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_beginRequest).call(this);
+      this._connected(null);
+      const stream = Stream.fromReadableStream(readableStream, this.controller);
+      for await (const event of stream) {
+        __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_addStreamEvent).call(this, event);
+      }
+      if (stream.controller.signal?.aborted) {
+        throw new APIUserAbortError();
+      }
+      __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_endRequest).call(this);
+    } finally {
+      if (signal && abortHandler) {
+        signal.removeEventListener("abort", abortHandler);
+      }
+    }
+  }
+  [(_BetaMessageStream_currentMessageSnapshot = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_params = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_connectedPromise = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_resolveConnectedPromise = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_rejectConnectedPromise = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_endPromise = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_resolveEndPromise = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_rejectEndPromise = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_listeners = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_ended = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_errored = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_aborted = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_catchingPromiseCreated = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_response = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_request_id = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_logger = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_handleError = /* @__PURE__ */ new WeakMap(), _BetaMessageStream_instances = /* @__PURE__ */ new WeakSet(), _BetaMessageStream_getFinalMessage = function _BetaMessageStream_getFinalMessage2() {
+    if (this.receivedMessages.length === 0) {
+      throw new AnthropicError("stream ended without producing a Message with role=assistant");
+    }
+    return this.receivedMessages.at(-1);
+  }, _BetaMessageStream_getFinalText = function _BetaMessageStream_getFinalText2() {
+    if (this.receivedMessages.length === 0) {
+      throw new AnthropicError("stream ended without producing a Message with role=assistant");
+    }
+    const textBlocks = this.receivedMessages.at(-1).content.filter((block) => block.type === "text").map((block) => block.text);
+    if (textBlocks.length === 0) {
+      throw new AnthropicError("stream ended without producing a content block with type=text");
+    }
+    return textBlocks.join(" ");
+  }, _BetaMessageStream_beginRequest = function _BetaMessageStream_beginRequest2() {
+    if (this.ended)
+      return;
+    __classPrivateFieldSet(this, _BetaMessageStream_currentMessageSnapshot, void 0, "f");
+  }, _BetaMessageStream_addStreamEvent = function _BetaMessageStream_addStreamEvent2(event) {
+    if (this.ended)
+      return;
+    const messageSnapshot = __classPrivateFieldGet(this, _BetaMessageStream_instances, "m", _BetaMessageStream_accumulateMessage).call(this, event);
+    this._emit("streamEvent", event, messageSnapshot);
+    switch (event.type) {
+      case "content_block_delta": {
+        const content = messageSnapshot.content.at(-1);
+        switch (event.delta.type) {
+          case "text_delta": {
+            if (content.type === "text") {
+              this._emit("text", event.delta.text, content.text || "");
+            }
+            break;
+          }
+          case "citations_delta": {
+            if (content.type === "text") {
+              this._emit("citation", event.delta.citation, content.citations ?? []);
+            }
+            break;
+          }
+          case "input_json_delta": {
+            if (tracksToolInput(content) && content.input) {
+              this._emit("inputJson", event.delta.partial_json, content.input);
+            }
+            break;
+          }
+          case "thinking_delta": {
+            if (content.type === "thinking") {
+              this._emit("thinking", event.delta.thinking, content.thinking);
+            }
+            break;
+          }
+          case "signature_delta": {
+            if (content.type === "thinking") {
+              this._emit("signature", content.signature);
+            }
+            break;
+          }
+          case "compaction_delta": {
+            if (content.type === "compaction" && content.content) {
+              this._emit("compaction", content.content);
+            }
+            break;
+          }
+          default:
+            checkNever(event.delta);
+        }
+        break;
+      }
+      case "message_stop": {
+        this._addMessageParam(messageSnapshot);
+        this._addMessage(maybeParseBetaMessage(messageSnapshot, __classPrivateFieldGet(this, _BetaMessageStream_params, "f"), { logger: __classPrivateFieldGet(this, _BetaMessageStream_logger, "f") }), true);
+        break;
+      }
+      case "content_block_stop": {
+        this._emit("contentBlock", messageSnapshot.content.at(-1));
+        break;
+      }
+      case "message_start": {
+        __classPrivateFieldSet(this, _BetaMessageStream_currentMessageSnapshot, messageSnapshot, "f");
+        break;
+      }
+      case "content_block_start":
+      case "message_delta":
+        break;
+    }
+  }, _BetaMessageStream_endRequest = function _BetaMessageStream_endRequest2() {
+    if (this.ended) {
+      throw new AnthropicError(`stream has ended, this shouldn't happen`);
+    }
+    const snapshot = __classPrivateFieldGet(this, _BetaMessageStream_currentMessageSnapshot, "f");
+    if (!snapshot) {
+      throw new AnthropicError(`request ended without sending any chunks`);
+    }
+    __classPrivateFieldSet(this, _BetaMessageStream_currentMessageSnapshot, void 0, "f");
+    return maybeParseBetaMessage(snapshot, __classPrivateFieldGet(this, _BetaMessageStream_params, "f"), { logger: __classPrivateFieldGet(this, _BetaMessageStream_logger, "f") });
+  }, _BetaMessageStream_accumulateMessage = function _BetaMessageStream_accumulateMessage2(event) {
+    let snapshot = __classPrivateFieldGet(this, _BetaMessageStream_currentMessageSnapshot, "f");
+    if (event.type === "message_start") {
+      if (snapshot) {
+        throw new AnthropicError(`Unexpected event order, got ${event.type} before receiving "message_stop"`);
+      }
+      return event.message;
+    }
+    if (!snapshot) {
+      throw new AnthropicError(`Unexpected event order, got ${event.type} before "message_start"`);
+    }
+    switch (event.type) {
+      case "message_stop":
+        return snapshot;
+      case "message_delta":
+        snapshot.container = event.delta.container;
+        snapshot.stop_reason = event.delta.stop_reason;
+        snapshot.stop_sequence = event.delta.stop_sequence;
+        snapshot.usage.output_tokens = event.usage.output_tokens;
+        snapshot.context_management = event.context_management;
+        if (event.usage.input_tokens != null) {
+          snapshot.usage.input_tokens = event.usage.input_tokens;
+        }
+        if (event.usage.cache_creation_input_tokens != null) {
+          snapshot.usage.cache_creation_input_tokens = event.usage.cache_creation_input_tokens;
+        }
+        if (event.usage.cache_read_input_tokens != null) {
+          snapshot.usage.cache_read_input_tokens = event.usage.cache_read_input_tokens;
+        }
+        if (event.usage.server_tool_use != null) {
+          snapshot.usage.server_tool_use = event.usage.server_tool_use;
+        }
+        if (event.usage.iterations != null) {
+          snapshot.usage.iterations = event.usage.iterations;
+        }
+        return snapshot;
+      case "content_block_start":
+        snapshot.content.push(event.content_block);
+        return snapshot;
+      case "content_block_delta": {
+        const snapshotContent = snapshot.content.at(event.index);
+        switch (event.delta.type) {
+          case "text_delta": {
+            if (snapshotContent?.type === "text") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                text: (snapshotContent.text || "") + event.delta.text
+              };
+            }
+            break;
+          }
+          case "citations_delta": {
+            if (snapshotContent?.type === "text") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                citations: [...snapshotContent.citations ?? [], event.delta.citation]
+              };
+            }
+            break;
+          }
+          case "input_json_delta": {
+            if (snapshotContent && tracksToolInput(snapshotContent)) {
+              let jsonBuf = snapshotContent[JSON_BUF_PROPERTY] || "";
+              jsonBuf += event.delta.partial_json;
+              const newContent = { ...snapshotContent };
+              Object.defineProperty(newContent, JSON_BUF_PROPERTY, {
+                value: jsonBuf,
+                enumerable: false,
+                writable: true
+              });
+              if (jsonBuf) {
+                try {
+                  newContent.input = partialParse(jsonBuf);
+                } catch (err) {
+                  const error = new AnthropicError(`Unable to parse tool parameter JSON from model. Please retry your request or adjust your prompt. Error: ${err}. JSON: ${jsonBuf}`);
+                  __classPrivateFieldGet(this, _BetaMessageStream_handleError, "f").call(this, error);
+                }
+              }
+              snapshot.content[event.index] = newContent;
+            }
+            break;
+          }
+          case "thinking_delta": {
+            if (snapshotContent?.type === "thinking") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                thinking: snapshotContent.thinking + event.delta.thinking
+              };
+            }
+            break;
+          }
+          case "signature_delta": {
+            if (snapshotContent?.type === "thinking") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                signature: event.delta.signature
+              };
+            }
+            break;
+          }
+          case "compaction_delta": {
+            if (snapshotContent?.type === "compaction") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                content: (snapshotContent.content || "") + event.delta.content
+              };
+            }
+            break;
+          }
+          default:
+            checkNever(event.delta);
+        }
+        return snapshot;
+      }
+      case "content_block_stop":
+        return snapshot;
+    }
+  }, Symbol.asyncIterator)]() {
+    const pushQueue = [];
+    const readQueue = [];
+    let done = false;
+    this.on("streamEvent", (event) => {
+      const reader = readQueue.shift();
+      if (reader) {
+        reader.resolve(event);
+      } else {
+        pushQueue.push(event);
+      }
+    });
+    this.on("end", () => {
+      done = true;
+      for (const reader of readQueue) {
+        reader.resolve(void 0);
+      }
+      readQueue.length = 0;
+    });
+    this.on("abort", (err) => {
+      done = true;
+      for (const reader of readQueue) {
+        reader.reject(err);
+      }
+      readQueue.length = 0;
+    });
+    this.on("error", (err) => {
+      done = true;
+      for (const reader of readQueue) {
+        reader.reject(err);
+      }
+      readQueue.length = 0;
+    });
+    return {
+      next: async () => {
+        if (!pushQueue.length) {
+          if (done) {
+            return { value: void 0, done: true };
+          }
+          return new Promise((resolve, reject) => readQueue.push({ resolve, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+        }
+        const chunk = pushQueue.shift();
+        return { value: chunk, done: false };
+      },
+      return: async () => {
+        this.abort();
+        return { value: void 0, done: true };
+      }
+    };
+  }
+  toReadableStream() {
+    const stream = new Stream(this[Symbol.asyncIterator].bind(this), this.controller);
+    return stream.toReadableStream();
+  }
+};
+function checkNever(x) {
+}
+
+// node_modules/@anthropic-ai/sdk/lib/tools/ToolError.mjs
+var ToolError = class extends Error {
+  constructor(content) {
+    const message = typeof content === "string" ? content : content.map((block) => {
+      if (block.type === "text")
+        return block.text;
+      return `[${block.type}]`;
+    }).join(" ");
+    super(message);
+    this.name = "ToolError";
+    this.content = content;
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/lib/tools/CompactionControl.mjs
+var DEFAULT_TOKEN_THRESHOLD = 1e5;
+var DEFAULT_SUMMARY_PROMPT = `You have been working on the task described above but have not yet completed it. Write a continuation summary that will allow you (or another instance of yourself) to resume work efficiently in a future context window where the conversation history will be replaced with this summary. Your summary should be structured, concise, and actionable. Include:
 1. Task Overview
 The user's core request and success criteria
 Any clarifications or constraints they specified
@@ -147,33 +3642,3522 @@ User preferences or style requirements
 Domain-specific details that aren't obvious
 Any promises made to the user
 Be concise but complete\u2014err on the side of including information that would prevent duplicate work or repeated mistakes. Write in a way that enables immediate resumption of the task.
-Wrap your summary in <summary></summary> tags.`;var tt,Oe,ue,k,rt,C,X,ee,st,Hs,Sr;function Js(){let s,e;return{promise:new Promise((r,n)=>{s=r,e=n}),resolve:s,reject:e}}var Ce=class{constructor(e,t,r){tt.add(this),this.client=e,Oe.set(this,!1),ue.set(this,!1),k.set(this,void 0),rt.set(this,void 0),C.set(this,void 0),X.set(this,void 0),ee.set(this,void 0),st.set(this,0),u(this,k,{params:{...t,messages:structuredClone(t.messages)}},"f");let o=["BetaToolRunner",...mr(t.tools,t.messages)].join(", ");u(this,rt,{...r,headers:g([{"x-stainless-helper":o},r?.headers])},"f"),u(this,ee,Js(),"f")}async*[(Oe=new WeakMap,ue=new WeakMap,k=new WeakMap,rt=new WeakMap,C=new WeakMap,X=new WeakMap,ee=new WeakMap,st=new WeakMap,tt=new WeakSet,Hs=async function(){let t=i(this,k,"f").params.compactionControl;if(!t||!t.enabled)return!1;let r=0;if(i(this,C,"f")!==void 0)try{let p=await i(this,C,"f");r=p.usage.input_tokens+(p.usage.cache_creation_input_tokens??0)+(p.usage.cache_read_input_tokens??0)+p.usage.output_tokens}catch{return!1}let n=t.contextTokenThreshold??1e5;if(r<n)return!1;let o=t.model??i(this,k,"f").params.model,a=t.summaryPrompt??Ws,c=i(this,k,"f").params.messages;if(c[c.length-1].role==="assistant"){let p=c[c.length-1];if(Array.isArray(p.content)){let h=p.content.filter(m=>m.type!=="tool_use");h.length===0?c.pop():p.content=h}}let l=await this.client.beta.messages.create({model:o,messages:[...c,{role:"user",content:[{type:"text",text:a}]}],max_tokens:i(this,k,"f").params.max_tokens},{headers:{"x-stainless-helper":"compaction"}});if(l.content[0]?.type!=="text")throw new d("Expected text response for compaction");return i(this,k,"f").params.messages=[{role:"user",content:l.content}],!0},Symbol.asyncIterator)](){var e;if(i(this,Oe,"f"))throw new d("Cannot iterate over a consumed stream");u(this,Oe,!0,"f"),u(this,ue,!0,"f"),u(this,X,void 0,"f");try{for(;;){let t;try{if(i(this,k,"f").params.max_iterations&&i(this,st,"f")>=i(this,k,"f").params.max_iterations)break;u(this,ue,!1,"f"),u(this,X,void 0,"f"),u(this,st,(e=i(this,st,"f"),e++,e),"f"),u(this,C,void 0,"f");let{max_iterations:r,compactionControl:n,...o}=i(this,k,"f").params;if(o.stream?(t=this.client.beta.messages.stream({...o},i(this,rt,"f")),u(this,C,t.finalMessage(),"f"),i(this,C,"f").catch(()=>{}),yield t):(u(this,C,this.client.beta.messages.create({...o,stream:!1},i(this,rt,"f")),"f"),yield i(this,C,"f")),!await i(this,tt,"m",Hs).call(this)){if(!i(this,ue,"f")){let{role:l,content:p}=await i(this,C,"f");i(this,k,"f").params.messages.push({role:l,content:p})}let c=await i(this,tt,"m",Sr).call(this,i(this,k,"f").params.messages.at(-1));if(c)i(this,k,"f").params.messages.push(c);else if(!i(this,ue,"f"))break}}finally{t&&t.abort()}}if(!i(this,C,"f"))throw new d("ToolRunner concluded without a message from the server");i(this,ee,"f").resolve(await i(this,C,"f"))}catch(t){throw u(this,Oe,!1,"f"),i(this,ee,"f").promise.catch(()=>{}),i(this,ee,"f").reject(t),u(this,ee,Js(),"f"),t}}setMessagesParams(e){typeof e=="function"?i(this,k,"f").params=e(i(this,k,"f").params):i(this,k,"f").params=e,u(this,ue,!0,"f"),u(this,X,void 0,"f")}async generateToolResponse(){let e=await i(this,C,"f")??this.params.messages.at(-1);return e?i(this,tt,"m",Sr).call(this,e):null}done(){return i(this,ee,"f").promise}async runUntilDone(){if(!i(this,Oe,"f"))for await(let e of this);return this.done()}get params(){return i(this,k,"f").params}pushMessages(...e){this.setMessagesParams(t=>({...t,messages:[...t.messages,...e]}))}then(e,t){return this.runUntilDone().then(e,t)}};Sr=async function(e){return i(this,X,"f")!==void 0?i(this,X,"f"):(u(this,X,Un(i(this,k,"f").params,e),"f"),i(this,X,"f"))};async function Un(s,e=s.messages.at(-1)){if(!e||e.role!=="assistant"||!e.content||typeof e.content=="string")return null;let t=e.content.filter(n=>n.type==="tool_use");return t.length===0?null:{role:"user",content:await Promise.all(t.map(async n=>{let o=s.tools.find(a=>("name"in a?a.name:a.mcp_server_name)===n.name);if(!o||!("run"in o))return{type:"tool_result",tool_use_id:n.id,content:`Error: Tool '${n.name}' not found`,is_error:!0};try{let a=n.input;"parse"in o&&o.parse&&(a=o.parse(a));let c=await o.run(a);return{type:"tool_result",tool_use_id:n.id,content:c}}catch(a){return{type:"tool_result",tool_use_id:n.id,content:a instanceof le?a.content:`Error: ${a instanceof Error?a.message:String(a)}`,is_error:!0}}}))}}var $e=class s{constructor(e,t){this.iterator=e,this.controller=t}async*decoder(){let e=new J;for await(let t of this.iterator)for(let r of e.decode(t))yield JSON.parse(r);for(let t of e.flush())yield JSON.parse(t)}[Symbol.asyncIterator](){return this.decoder()}static fromResponse(e,t){if(!e.body)throw t.abort(),typeof globalThis.navigator<"u"&&globalThis.navigator.product==="ReactNative"?new d("The default react-native fetch implementation does not support streaming. Please use expo/fetch: https://docs.expo.dev/versions/latest/sdk/expo/#expofetch-api"):new d("Attempted to iterate over a response with no body");return new s(qe(e.body),t)}};var Fe=class extends w{create(e,t){let{betas:r,...n}=e;return this._client.post("/v1/messages/batches?beta=true",{body:n,...t,headers:g([{"anthropic-beta":[...r??[],"message-batches-2024-09-24"].toString()},t?.headers])})}retrieve(e,t={},r){let{betas:n}=t??{};return this._client.get(_`/v1/messages/batches/${e}?beta=true`,{...r,headers:g([{"anthropic-beta":[...n??[],"message-batches-2024-09-24"].toString()},r?.headers])})}list(e={},t){let{betas:r,...n}=e??{};return this._client.getAPIList("/v1/messages/batches?beta=true",$,{query:n,...t,headers:g([{"anthropic-beta":[...r??[],"message-batches-2024-09-24"].toString()},t?.headers])})}delete(e,t={},r){let{betas:n}=t??{};return this._client.delete(_`/v1/messages/batches/${e}?beta=true`,{...r,headers:g([{"anthropic-beta":[...n??[],"message-batches-2024-09-24"].toString()},r?.headers])})}cancel(e,t={},r){let{betas:n}=t??{};return this._client.post(_`/v1/messages/batches/${e}/cancel?beta=true`,{...r,headers:g([{"anthropic-beta":[...n??[],"message-batches-2024-09-24"].toString()},r?.headers])})}async results(e,t={},r){let n=await this.retrieve(e);if(!n.results_url)throw new d(`No batch \`results_url\`; Has it finished processing? ${n.processing_status} - ${n.id}`);let{betas:o}=t??{};return this._client.get(n.results_url,{...r,headers:g([{"anthropic-beta":[...o??[],"message-batches-2024-09-24"].toString(),Accept:"application/binary"},r?.headers]),stream:!0,__binaryResponse:!0})._thenUnwrap((a,c)=>$e.fromResponse(c.response,c.controller))}};var Ks={"claude-1.3":"November 6th, 2024","claude-1.3-100k":"November 6th, 2024","claude-instant-1.1":"November 6th, 2024","claude-instant-1.1-100k":"November 6th, 2024","claude-instant-1.2":"November 6th, 2024","claude-3-sonnet-20240229":"July 21st, 2025","claude-3-opus-20240229":"January 5th, 2026","claude-2.1":"July 21st, 2025","claude-2.0":"July 21st, 2025","claude-3-7-sonnet-latest":"February 19th, 2026","claude-3-7-sonnet-20250219":"February 19th, 2026"},Hn=["claude-opus-4-6"],Y=class extends w{constructor(){super(...arguments),this.batches=new Fe(this._client)}create(e,t){let r=Gs(e),{betas:n,...o}=r;o.model in Ks&&console.warn(`The model '${o.model}' is deprecated and will reach end-of-life on ${Ks[o.model]}
-Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resources/model-deprecations for more information.`),o.model in Hn&&o.thinking&&o.thinking.type==="enabled"&&console.warn(`Using Claude with ${o.model} and 'thinking.type=enabled' is deprecated. Use 'thinking.type=adaptive' instead which results in better model performance in our testing: https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking`);let a=this._client._options.timeout;if(!o.stream&&a==null){let l=It[o.model]??void 0;a=this._client.calculateNonstreamingTimeout(o.max_tokens,l)}let c=Et(o.tools,o.messages);return this._client.post("/v1/messages?beta=true",{body:o,timeout:a??6e5,...t,headers:g([{...n?.toString()!=null?{"anthropic-beta":n?.toString()}:void 0},c,t?.headers]),stream:r.stream??!1})}parse(e,t){return t={...t,headers:g([{"anthropic-beta":[...e.betas??[],"structured-outputs-2025-12-15"].toString()},t?.headers])},this.create(e,t).then(r=>yr(r,e,{logger:this._client.logger??console}))}stream(e,t){return Lt.createMessage(this,e,t)}countTokens(e,t){let r=Gs(e),{betas:n,...o}=r;return this._client.post("/v1/messages/count_tokens?beta=true",{body:o,...t,headers:g([{"anthropic-beta":[...n??[],"token-counting-2024-11-01"].toString()},t?.headers])})}toolRunner(e,t){return new Ce(this._client,e,t)}};function Gs(s){if(!s.output_format)return s;if(s.output_config?.format)throw new d("Both output_format and output_config.format were provided. Please use only output_config.format (output_format is deprecated).");let{output_format:e,...t}=s;return{...t,output_config:{...s.output_config,format:e}}}Y.Batches=Fe;Y.BetaToolRunner=Ce;Y.ToolError=le;var je=class extends w{create(e,t={},r){let{betas:n,...o}=t??{};return this._client.post(_`/v1/skills/${e}/versions?beta=true`,Re({body:o,...r,headers:g([{"anthropic-beta":[...n??[],"skills-2025-10-02"].toString()},r?.headers])},this._client))}retrieve(e,t,r){let{skill_id:n,betas:o}=t;return this._client.get(_`/v1/skills/${n}/versions/${e}?beta=true`,{...r,headers:g([{"anthropic-beta":[...o??[],"skills-2025-10-02"].toString()},r?.headers])})}list(e,t={},r){let{betas:n,...o}=t??{};return this._client.getAPIList(_`/v1/skills/${e}/versions?beta=true`,ve,{query:o,...r,headers:g([{"anthropic-beta":[...n??[],"skills-2025-10-02"].toString()},r?.headers])})}delete(e,t,r){let{skill_id:n,betas:o}=t;return this._client.delete(_`/v1/skills/${n}/versions/${e}?beta=true`,{...r,headers:g([{"anthropic-beta":[...o??[],"skills-2025-10-02"].toString()},r?.headers])})}};var he=class extends w{constructor(){super(...arguments),this.versions=new je(this._client)}create(e={},t){let{betas:r,...n}=e??{};return this._client.post("/v1/skills?beta=true",Re({body:n,...t,headers:g([{"anthropic-beta":[...r??[],"skills-2025-10-02"].toString()},t?.headers])},this._client,!1))}retrieve(e,t={},r){let{betas:n}=t??{};return this._client.get(_`/v1/skills/${e}?beta=true`,{...r,headers:g([{"anthropic-beta":[...n??[],"skills-2025-10-02"].toString()},r?.headers])})}list(e={},t){let{betas:r,...n}=e??{};return this._client.getAPIList("/v1/skills?beta=true",ve,{query:n,...t,headers:g([{"anthropic-beta":[...r??[],"skills-2025-10-02"].toString()},t?.headers])})}delete(e,t={},r){let{betas:n}=t??{};return this._client.delete(_`/v1/skills/${e}?beta=true`,{...r,headers:g([{"anthropic-beta":[...n??[],"skills-2025-10-02"].toString()},r?.headers])})}};he.Versions=je;var B=class extends w{constructor(){super(...arguments),this.models=new Ae(this._client),this.messages=new Y(this._client),this.files=new Te(this._client),this.skills=new he(this._client)}};B.Models=Ae;B.Messages=Y;B.Files=Te;B.Skills=he;var de=class extends w{create(e,t){let{betas:r,...n}=e;return this._client.post("/v1/complete",{body:n,timeout:this._client._options.timeout??6e5,...t,headers:g([{...r?.toString()!=null?{"anthropic-beta":r?.toString()}:void 0},t?.headers]),stream:e.stream??!1})}};function Xs(s){return s?.output_config?.format}function kr(s,e,t){let r=Xs(e);return!e||!("parse"in(r??{}))?{...s,content:s.content.map(n=>n.type==="text"?Object.defineProperty({...n},"parsed_output",{value:null,enumerable:!1}):n),parsed_output:null}:Pr(s,e,t)}function Pr(s,e,t){let r=null,n=s.content.map(o=>{if(o.type==="text"){let a=Xn(e,o.text);return r===null&&(r=a),Object.defineProperty({...o},"parsed_output",{value:a,enumerable:!1})}return o});return{...s,content:n,parsed_output:r}}function Xn(s,e){let t=Xs(s);if(t?.type!=="json_schema")return null;try{return"parse"in t?t.parse(e):JSON.parse(e)}catch(r){throw new d(`Failed to parse structured output: ${r}`)}}var j,te,Ne,nt,qt,ot,it,Ut,at,z,ct,Wt,Ht,pe,Jt,Kt,lt,Mr,Ys,vr,Rr,Tr,Ar,zs,Vs="__json_buf";function Qs(s){return s.type==="tool_use"||s.type==="server_tool_use"}var Gt=class s{constructor(e,t){j.add(this),this.messages=[],this.receivedMessages=[],te.set(this,void 0),Ne.set(this,null),this.controller=new AbortController,nt.set(this,void 0),qt.set(this,()=>{}),ot.set(this,()=>{}),it.set(this,void 0),Ut.set(this,()=>{}),at.set(this,()=>{}),z.set(this,{}),ct.set(this,!1),Wt.set(this,!1),Ht.set(this,!1),pe.set(this,!1),Jt.set(this,void 0),Kt.set(this,void 0),lt.set(this,void 0),vr.set(this,r=>{if(u(this,Wt,!0,"f"),H(r)&&(r=new R),r instanceof R)return u(this,Ht,!0,"f"),this._emit("abort",r);if(r instanceof d)return this._emit("error",r);if(r instanceof Error){let n=new d(r.message);return n.cause=r,this._emit("error",n)}return this._emit("error",new d(String(r)))}),u(this,nt,new Promise((r,n)=>{u(this,qt,r,"f"),u(this,ot,n,"f")}),"f"),u(this,it,new Promise((r,n)=>{u(this,Ut,r,"f"),u(this,at,n,"f")}),"f"),i(this,nt,"f").catch(()=>{}),i(this,it,"f").catch(()=>{}),u(this,Ne,e,"f"),u(this,lt,t?.logger??console,"f")}get response(){return i(this,Jt,"f")}get request_id(){return i(this,Kt,"f")}async withResponse(){u(this,pe,!0,"f");let e=await i(this,nt,"f");if(!e)throw new Error("Could not resolve a `Response` object");return{data:this,response:e,request_id:e.headers.get("request-id")}}static fromReadableStream(e){let t=new s(null);return t._run(()=>t._fromReadableStream(e)),t}static createMessage(e,t,r,{logger:n}={}){let o=new s(t,{logger:n});for(let a of t.messages)o._addMessageParam(a);return u(o,Ne,{...t,stream:!0},"f"),o._run(()=>o._createMessage(e,{...t,stream:!0},{...r,headers:{...r?.headers,"X-Stainless-Helper-Method":"stream"}})),o}_run(e){e().then(()=>{this._emitFinal(),this._emit("end")},i(this,vr,"f"))}_addMessageParam(e){this.messages.push(e)}_addMessage(e,t=!0){this.receivedMessages.push(e),t&&this._emit("message",e)}async _createMessage(e,t,r){let n=r?.signal,o;n&&(n.aborted&&this.controller.abort(),o=this.controller.abort.bind(this.controller),n.addEventListener("abort",o));try{i(this,j,"m",Rr).call(this);let{response:a,data:c}=await e.create({...t,stream:!0},{...r,signal:this.controller.signal}).withResponse();this._connected(a);for await(let l of c)i(this,j,"m",Tr).call(this,l);if(c.controller.signal?.aborted)throw new R;i(this,j,"m",Ar).call(this)}finally{n&&o&&n.removeEventListener("abort",o)}}_connected(e){this.ended||(u(this,Jt,e,"f"),u(this,Kt,e?.headers.get("request-id"),"f"),i(this,qt,"f").call(this,e),this._emit("connect"))}get ended(){return i(this,ct,"f")}get errored(){return i(this,Wt,"f")}get aborted(){return i(this,Ht,"f")}abort(){this.controller.abort()}on(e,t){return(i(this,z,"f")[e]||(i(this,z,"f")[e]=[])).push({listener:t}),this}off(e,t){let r=i(this,z,"f")[e];if(!r)return this;let n=r.findIndex(o=>o.listener===t);return n>=0&&r.splice(n,1),this}once(e,t){return(i(this,z,"f")[e]||(i(this,z,"f")[e]=[])).push({listener:t,once:!0}),this}emitted(e){return new Promise((t,r)=>{u(this,pe,!0,"f"),e!=="error"&&this.once("error",r),this.once(e,t)})}async done(){u(this,pe,!0,"f"),await i(this,it,"f")}get currentMessage(){return i(this,te,"f")}async finalMessage(){return await this.done(),i(this,j,"m",Mr).call(this)}async finalText(){return await this.done(),i(this,j,"m",Ys).call(this)}_emit(e,...t){if(i(this,ct,"f"))return;e==="end"&&(u(this,ct,!0,"f"),i(this,Ut,"f").call(this));let r=i(this,z,"f")[e];if(r&&(i(this,z,"f")[e]=r.filter(n=>!n.once),r.forEach(({listener:n})=>n(...t))),e==="abort"){let n=t[0];!i(this,pe,"f")&&!r?.length&&Promise.reject(n),i(this,ot,"f").call(this,n),i(this,at,"f").call(this,n),this._emit("end");return}if(e==="error"){let n=t[0];!i(this,pe,"f")&&!r?.length&&Promise.reject(n),i(this,ot,"f").call(this,n),i(this,at,"f").call(this,n),this._emit("end")}}_emitFinal(){this.receivedMessages.at(-1)&&this._emit("finalMessage",i(this,j,"m",Mr).call(this))}async _fromReadableStream(e,t){let r=t?.signal,n;r&&(r.aborted&&this.controller.abort(),n=this.controller.abort.bind(this.controller),r.addEventListener("abort",n));try{i(this,j,"m",Rr).call(this),this._connected(null);let o=q.fromReadableStream(e,this.controller);for await(let a of o)i(this,j,"m",Tr).call(this,a);if(o.controller.signal?.aborted)throw new R;i(this,j,"m",Ar).call(this)}finally{r&&n&&r.removeEventListener("abort",n)}}[(te=new WeakMap,Ne=new WeakMap,nt=new WeakMap,qt=new WeakMap,ot=new WeakMap,it=new WeakMap,Ut=new WeakMap,at=new WeakMap,z=new WeakMap,ct=new WeakMap,Wt=new WeakMap,Ht=new WeakMap,pe=new WeakMap,Jt=new WeakMap,Kt=new WeakMap,lt=new WeakMap,vr=new WeakMap,j=new WeakSet,Mr=function(){if(this.receivedMessages.length===0)throw new d("stream ended without producing a Message with role=assistant");return this.receivedMessages.at(-1)},Ys=function(){if(this.receivedMessages.length===0)throw new d("stream ended without producing a Message with role=assistant");let t=this.receivedMessages.at(-1).content.filter(r=>r.type==="text").map(r=>r.text);if(t.length===0)throw new d("stream ended without producing a content block with type=text");return t.join(" ")},Rr=function(){this.ended||u(this,te,void 0,"f")},Tr=function(t){if(this.ended)return;let r=i(this,j,"m",zs).call(this,t);switch(this._emit("streamEvent",t,r),t.type){case"content_block_delta":{let n=r.content.at(-1);switch(t.delta.type){case"text_delta":{n.type==="text"&&this._emit("text",t.delta.text,n.text||"");break}case"citations_delta":{n.type==="text"&&this._emit("citation",t.delta.citation,n.citations??[]);break}case"input_json_delta":{Qs(n)&&n.input&&this._emit("inputJson",t.delta.partial_json,n.input);break}case"thinking_delta":{n.type==="thinking"&&this._emit("thinking",t.delta.thinking,n.thinking);break}case"signature_delta":{n.type==="thinking"&&this._emit("signature",n.signature);break}default:t.delta}break}case"message_stop":{this._addMessageParam(r),this._addMessage(kr(r,i(this,Ne,"f"),{logger:i(this,lt,"f")}),!0);break}case"content_block_stop":{this._emit("contentBlock",r.content.at(-1));break}case"message_start":{u(this,te,r,"f");break}case"content_block_start":case"message_delta":break}},Ar=function(){if(this.ended)throw new d("stream has ended, this shouldn't happen");let t=i(this,te,"f");if(!t)throw new d("request ended without sending any chunks");return u(this,te,void 0,"f"),kr(t,i(this,Ne,"f"),{logger:i(this,lt,"f")})},zs=function(t){let r=i(this,te,"f");if(t.type==="message_start"){if(r)throw new d(`Unexpected event order, got ${t.type} before receiving "message_stop"`);return t.message}if(!r)throw new d(`Unexpected event order, got ${t.type} before "message_start"`);switch(t.type){case"message_stop":return r;case"message_delta":return r.stop_reason=t.delta.stop_reason,r.stop_sequence=t.delta.stop_sequence,r.usage.output_tokens=t.usage.output_tokens,t.usage.input_tokens!=null&&(r.usage.input_tokens=t.usage.input_tokens),t.usage.cache_creation_input_tokens!=null&&(r.usage.cache_creation_input_tokens=t.usage.cache_creation_input_tokens),t.usage.cache_read_input_tokens!=null&&(r.usage.cache_read_input_tokens=t.usage.cache_read_input_tokens),t.usage.server_tool_use!=null&&(r.usage.server_tool_use=t.usage.server_tool_use),r;case"content_block_start":return r.content.push({...t.content_block}),r;case"content_block_delta":{let n=r.content.at(t.index);switch(t.delta.type){case"text_delta":{n?.type==="text"&&(r.content[t.index]={...n,text:(n.text||"")+t.delta.text});break}case"citations_delta":{n?.type==="text"&&(r.content[t.index]={...n,citations:[...n.citations??[],t.delta.citation]});break}case"input_json_delta":{if(n&&Qs(n)){let o=n[Vs]||"";o+=t.delta.partial_json;let a={...n};Object.defineProperty(a,Vs,{value:o,enumerable:!1,writable:!0}),o&&(a.input=Ot(o)),r.content[t.index]=a}break}case"thinking_delta":{n?.type==="thinking"&&(r.content[t.index]={...n,thinking:n.thinking+t.delta.thinking});break}case"signature_delta":{n?.type==="thinking"&&(r.content[t.index]={...n,signature:t.delta.signature});break}default:t.delta}return r}case"content_block_stop":return r}},Symbol.asyncIterator)](){let e=[],t=[],r=!1;return this.on("streamEvent",n=>{let o=t.shift();o?o.resolve(n):e.push(n)}),this.on("end",()=>{r=!0;for(let n of t)n.resolve(void 0);t.length=0}),this.on("abort",n=>{r=!0;for(let o of t)o.reject(n);t.length=0}),this.on("error",n=>{r=!0;for(let o of t)o.reject(n);t.length=0}),{next:async()=>e.length?{value:e.shift(),done:!1}:r?{value:void 0,done:!0}:new Promise((o,a)=>t.push({resolve:o,reject:a})).then(o=>o?{value:o,done:!1}:{value:void 0,done:!0}),return:async()=>(this.abort(),{value:void 0,done:!0})}}toReadableStream(){return new q(this[Symbol.asyncIterator].bind(this),this.controller).toReadableStream()}};var Be=class extends w{create(e,t){return this._client.post("/v1/messages/batches",{body:e,...t})}retrieve(e,t){return this._client.get(_`/v1/messages/batches/${e}`,t)}list(e={},t){return this._client.getAPIList("/v1/messages/batches",$,{query:e,...t})}delete(e,t){return this._client.delete(_`/v1/messages/batches/${e}`,t)}cancel(e,t){return this._client.post(_`/v1/messages/batches/${e}/cancel`,t)}async results(e,t){let r=await this.retrieve(e);if(!r.results_url)throw new d(`No batch \`results_url\`; Has it finished processing? ${r.processing_status} - ${r.id}`);return this._client.get(r.results_url,{...t,headers:g([{Accept:"application/binary"},t?.headers]),stream:!0,__binaryResponse:!0})._thenUnwrap((n,o)=>$e.fromResponse(o.response,o.controller))}};var re=class extends w{constructor(){super(...arguments),this.batches=new Be(this._client)}create(e,t){e.model in Zs&&console.warn(`The model '${e.model}' is deprecated and will reach end-of-life on ${Zs[e.model]}
-Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resources/model-deprecations for more information.`),e.model in zn&&e.thinking&&e.thinking.type==="enabled"&&console.warn(`Using Claude with ${e.model} and 'thinking.type=enabled' is deprecated. Use 'thinking.type=adaptive' instead which results in better model performance in our testing: https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking`);let r=this._client._options.timeout;if(!e.stream&&r==null){let o=It[e.model]??void 0;r=this._client.calculateNonstreamingTimeout(e.max_tokens,o)}let n=Et(e.tools,e.messages);return this._client.post("/v1/messages",{body:e,timeout:r??6e5,...t,headers:g([n,t?.headers]),stream:e.stream??!1})}parse(e,t){return this.create(e,t).then(r=>Pr(r,e,{logger:this._client.logger??console}))}stream(e,t){return Gt.createMessage(this,e,t,{logger:this._client.logger??console})}countTokens(e,t){return this._client.post("/v1/messages/count_tokens",{body:e,...t})}},Zs={"claude-1.3":"November 6th, 2024","claude-1.3-100k":"November 6th, 2024","claude-instant-1.1":"November 6th, 2024","claude-instant-1.1-100k":"November 6th, 2024","claude-instant-1.2":"November 6th, 2024","claude-3-sonnet-20240229":"July 21st, 2025","claude-3-opus-20240229":"January 5th, 2026","claude-2.1":"July 21st, 2025","claude-2.0":"July 21st, 2025","claude-3-7-sonnet-latest":"February 19th, 2026","claude-3-7-sonnet-20250219":"February 19th, 2026","claude-3-5-haiku-latest":"February 19th, 2026","claude-3-5-haiku-20241022":"February 19th, 2026"},zn=["claude-opus-4-6"];re.Batches=Be;var fe=class extends w{retrieve(e,t={},r){let{betas:n}=t??{};return this._client.get(_`/v1/models/${e}`,{...r,headers:g([{...n?.toString()!=null?{"anthropic-beta":n?.toString()}:void 0},r?.headers])})}list(e={},t){let{betas:r,...n}=e??{};return this._client.getAPIList("/v1/models",$,{query:n,...t,headers:g([{...r?.toString()!=null?{"anthropic-beta":r?.toString()}:void 0},t?.headers])})}};var ut=s=>{if(typeof globalThis.process<"u")return globalThis.process.env?.[s]?.trim()??void 0;if(typeof globalThis.Deno<"u")return globalThis.Deno.env?.get?.(s)?.trim()};var Er,Ir,Xt,en,tn="\\n\\nHuman:",rn="\\n\\nAssistant:",x=class{constructor({baseURL:e=ut("ANTHROPIC_BASE_URL"),apiKey:t=ut("ANTHROPIC_API_KEY")??null,authToken:r=ut("ANTHROPIC_AUTH_TOKEN")??null,...n}={}){Er.add(this),Xt.set(this,void 0);let o={apiKey:t,authToken:r,...n,baseURL:e||"https://api.anthropic.com"};if(!o.dangerouslyAllowBrowser&&Ss())throw new d(`It looks like you're running in a browser-like environment.
+Wrap your summary in <summary></summary> tags.`;
 
-This is disabled by default, as it risks exposing your secret API credentials to attackers.
-If you understand the risks and have appropriate mitigations in place,
-you can set the \`dangerouslyAllowBrowser\` option to \`true\`, e.g.,
+// node_modules/@anthropic-ai/sdk/lib/tools/BetaToolRunner.mjs
+var _BetaToolRunner_instances;
+var _BetaToolRunner_consumed;
+var _BetaToolRunner_mutated;
+var _BetaToolRunner_state;
+var _BetaToolRunner_options;
+var _BetaToolRunner_message;
+var _BetaToolRunner_toolResponse;
+var _BetaToolRunner_completion;
+var _BetaToolRunner_iterationCount;
+var _BetaToolRunner_checkAndCompact;
+var _BetaToolRunner_generateToolResponse;
+function promiseWithResolvers() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+var BetaToolRunner = class {
+  constructor(client, params, options) {
+    _BetaToolRunner_instances.add(this);
+    this.client = client;
+    _BetaToolRunner_consumed.set(this, false);
+    _BetaToolRunner_mutated.set(this, false);
+    _BetaToolRunner_state.set(this, void 0);
+    _BetaToolRunner_options.set(this, void 0);
+    _BetaToolRunner_message.set(this, void 0);
+    _BetaToolRunner_toolResponse.set(this, void 0);
+    _BetaToolRunner_completion.set(this, void 0);
+    _BetaToolRunner_iterationCount.set(this, 0);
+    __classPrivateFieldSet(this, _BetaToolRunner_state, {
+      params: {
+        // You can't clone the entire params since there are functions as handlers.
+        // You also don't really need to clone params.messages, but it probably will prevent a foot gun
+        // somewhere.
+        ...params,
+        messages: structuredClone(params.messages)
+      }
+    }, "f");
+    const helpers = collectStainlessHelpers(params.tools, params.messages);
+    const helperValue = ["BetaToolRunner", ...helpers].join(", ");
+    __classPrivateFieldSet(this, _BetaToolRunner_options, {
+      ...options,
+      headers: buildHeaders([{ "x-stainless-helper": helperValue }, options?.headers])
+    }, "f");
+    __classPrivateFieldSet(this, _BetaToolRunner_completion, promiseWithResolvers(), "f");
+  }
+  async *[(_BetaToolRunner_consumed = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_mutated = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_state = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_options = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_message = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_toolResponse = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_completion = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_iterationCount = /* @__PURE__ */ new WeakMap(), _BetaToolRunner_instances = /* @__PURE__ */ new WeakSet(), _BetaToolRunner_checkAndCompact = async function _BetaToolRunner_checkAndCompact2() {
+    const compactionControl = __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.compactionControl;
+    if (!compactionControl || !compactionControl.enabled) {
+      return false;
+    }
+    let tokensUsed = 0;
+    if (__classPrivateFieldGet(this, _BetaToolRunner_message, "f") !== void 0) {
+      try {
+        const message = await __classPrivateFieldGet(this, _BetaToolRunner_message, "f");
+        const totalInputTokens = message.usage.input_tokens + (message.usage.cache_creation_input_tokens ?? 0) + (message.usage.cache_read_input_tokens ?? 0);
+        tokensUsed = totalInputTokens + message.usage.output_tokens;
+      } catch {
+        return false;
+      }
+    }
+    const threshold = compactionControl.contextTokenThreshold ?? DEFAULT_TOKEN_THRESHOLD;
+    if (tokensUsed < threshold) {
+      return false;
+    }
+    const model = compactionControl.model ?? __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.model;
+    const summaryPrompt = compactionControl.summaryPrompt ?? DEFAULT_SUMMARY_PROMPT;
+    const messages = __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.messages;
+    if (messages[messages.length - 1].role === "assistant") {
+      const lastMessage = messages[messages.length - 1];
+      if (Array.isArray(lastMessage.content)) {
+        const nonToolBlocks = lastMessage.content.filter((block) => block.type !== "tool_use");
+        if (nonToolBlocks.length === 0) {
+          messages.pop();
+        } else {
+          lastMessage.content = nonToolBlocks;
+        }
+      }
+    }
+    const response = await this.client.beta.messages.create({
+      model,
+      messages: [
+        ...messages,
+        {
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: summaryPrompt
+            }
+          ]
+        }
+      ],
+      max_tokens: __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.max_tokens
+    }, {
+      headers: { "x-stainless-helper": "compaction" }
+    });
+    if (response.content[0]?.type !== "text") {
+      throw new AnthropicError("Expected text response for compaction");
+    }
+    __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.messages = [
+      {
+        role: "user",
+        content: response.content
+      }
+    ];
+    return true;
+  }, Symbol.asyncIterator)]() {
+    var _a2;
+    if (__classPrivateFieldGet(this, _BetaToolRunner_consumed, "f")) {
+      throw new AnthropicError("Cannot iterate over a consumed stream");
+    }
+    __classPrivateFieldSet(this, _BetaToolRunner_consumed, true, "f");
+    __classPrivateFieldSet(this, _BetaToolRunner_mutated, true, "f");
+    __classPrivateFieldSet(this, _BetaToolRunner_toolResponse, void 0, "f");
+    try {
+      while (true) {
+        let stream;
+        try {
+          if (__classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.max_iterations && __classPrivateFieldGet(this, _BetaToolRunner_iterationCount, "f") >= __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.max_iterations) {
+            break;
+          }
+          __classPrivateFieldSet(this, _BetaToolRunner_mutated, false, "f");
+          __classPrivateFieldSet(this, _BetaToolRunner_toolResponse, void 0, "f");
+          __classPrivateFieldSet(this, _BetaToolRunner_iterationCount, (_a2 = __classPrivateFieldGet(this, _BetaToolRunner_iterationCount, "f"), _a2++, _a2), "f");
+          __classPrivateFieldSet(this, _BetaToolRunner_message, void 0, "f");
+          const { max_iterations, compactionControl, ...params } = __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params;
+          if (params.stream) {
+            stream = this.client.beta.messages.stream({ ...params }, __classPrivateFieldGet(this, _BetaToolRunner_options, "f"));
+            __classPrivateFieldSet(this, _BetaToolRunner_message, stream.finalMessage(), "f");
+            __classPrivateFieldGet(this, _BetaToolRunner_message, "f").catch(() => {
+            });
+            yield stream;
+          } else {
+            __classPrivateFieldSet(this, _BetaToolRunner_message, this.client.beta.messages.create({ ...params, stream: false }, __classPrivateFieldGet(this, _BetaToolRunner_options, "f")), "f");
+            yield __classPrivateFieldGet(this, _BetaToolRunner_message, "f");
+          }
+          const isCompacted = await __classPrivateFieldGet(this, _BetaToolRunner_instances, "m", _BetaToolRunner_checkAndCompact).call(this);
+          if (!isCompacted) {
+            if (!__classPrivateFieldGet(this, _BetaToolRunner_mutated, "f")) {
+              const { role, content } = await __classPrivateFieldGet(this, _BetaToolRunner_message, "f");
+              __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.messages.push({ role, content });
+            }
+            const toolMessage = await __classPrivateFieldGet(this, _BetaToolRunner_instances, "m", _BetaToolRunner_generateToolResponse).call(this, __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.messages.at(-1));
+            if (toolMessage) {
+              __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params.messages.push(toolMessage);
+            } else if (!__classPrivateFieldGet(this, _BetaToolRunner_mutated, "f")) {
+              break;
+            }
+          }
+        } finally {
+          if (stream) {
+            stream.abort();
+          }
+        }
+      }
+      if (!__classPrivateFieldGet(this, _BetaToolRunner_message, "f")) {
+        throw new AnthropicError("ToolRunner concluded without a message from the server");
+      }
+      __classPrivateFieldGet(this, _BetaToolRunner_completion, "f").resolve(await __classPrivateFieldGet(this, _BetaToolRunner_message, "f"));
+    } catch (error) {
+      __classPrivateFieldSet(this, _BetaToolRunner_consumed, false, "f");
+      __classPrivateFieldGet(this, _BetaToolRunner_completion, "f").promise.catch(() => {
+      });
+      __classPrivateFieldGet(this, _BetaToolRunner_completion, "f").reject(error);
+      __classPrivateFieldSet(this, _BetaToolRunner_completion, promiseWithResolvers(), "f");
+      throw error;
+    }
+  }
+  setMessagesParams(paramsOrMutator) {
+    if (typeof paramsOrMutator === "function") {
+      __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params = paramsOrMutator(__classPrivateFieldGet(this, _BetaToolRunner_state, "f").params);
+    } else {
+      __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params = paramsOrMutator;
+    }
+    __classPrivateFieldSet(this, _BetaToolRunner_mutated, true, "f");
+    __classPrivateFieldSet(this, _BetaToolRunner_toolResponse, void 0, "f");
+  }
+  /**
+   * Get the tool response for the last message from the assistant.
+   * Avoids redundant tool executions by caching results.
+   *
+   * @returns A promise that resolves to a BetaMessageParam containing tool results, or null if no tools need to be executed
+   *
+   * @example
+   * const toolResponse = await runner.generateToolResponse();
+   * if (toolResponse) {
+   *   console.log('Tool results:', toolResponse.content);
+   * }
+   */
+  async generateToolResponse() {
+    const message = await __classPrivateFieldGet(this, _BetaToolRunner_message, "f") ?? this.params.messages.at(-1);
+    if (!message) {
+      return null;
+    }
+    return __classPrivateFieldGet(this, _BetaToolRunner_instances, "m", _BetaToolRunner_generateToolResponse).call(this, message);
+  }
+  /**
+   * Wait for the async iterator to complete. This works even if the async iterator hasn't yet started, and
+   * will wait for an instance to start and go to completion.
+   *
+   * @returns A promise that resolves to the final BetaMessage when the iterator completes
+   *
+   * @example
+   * // Start consuming the iterator
+   * for await (const message of runner) {
+   *   console.log('Message:', message.content);
+   * }
+   *
+   * // Meanwhile, wait for completion from another part of the code
+   * const finalMessage = await runner.done();
+   * console.log('Final response:', finalMessage.content);
+   */
+  done() {
+    return __classPrivateFieldGet(this, _BetaToolRunner_completion, "f").promise;
+  }
+  /**
+   * Returns a promise indicating that the stream is done. Unlike .done(), this will eagerly read the stream:
+   * * If the iterator has not been consumed, consume the entire iterator and return the final message from the
+   * assistant.
+   * * If the iterator has been consumed, waits for it to complete and returns the final message.
+   *
+   * @returns A promise that resolves to the final BetaMessage from the conversation
+   * @throws {AnthropicError} If no messages were processed during the conversation
+   *
+   * @example
+   * const finalMessage = await runner.runUntilDone();
+   * console.log('Final response:', finalMessage.content);
+   */
+  async runUntilDone() {
+    if (!__classPrivateFieldGet(this, _BetaToolRunner_consumed, "f")) {
+      for await (const _ of this) {
+      }
+    }
+    return this.done();
+  }
+  /**
+   * Get the current parameters being used by the ToolRunner.
+   *
+   * @returns A readonly view of the current ToolRunnerParams
+   *
+   * @example
+   * const currentParams = runner.params;
+   * console.log('Current model:', currentParams.model);
+   * console.log('Message count:', currentParams.messages.length);
+   */
+  get params() {
+    return __classPrivateFieldGet(this, _BetaToolRunner_state, "f").params;
+  }
+  /**
+   * Add one or more messages to the conversation history.
+   *
+   * @param messages - One or more BetaMessageParam objects to add to the conversation
+   *
+   * @example
+   * runner.pushMessages(
+   *   { role: 'user', content: 'Also, what about the weather in NYC?' }
+   * );
+   *
+   * @example
+   * // Adding multiple messages
+   * runner.pushMessages(
+   *   { role: 'user', content: 'What about NYC?' },
+   *   { role: 'user', content: 'And Boston?' }
+   * );
+   */
+  pushMessages(...messages) {
+    this.setMessagesParams((params) => ({
+      ...params,
+      messages: [...params.messages, ...messages]
+    }));
+  }
+  /**
+   * Makes the ToolRunner directly awaitable, equivalent to calling .runUntilDone()
+   * This allows using `await runner` instead of `await runner.runUntilDone()`
+   */
+  then(onfulfilled, onrejected) {
+    return this.runUntilDone().then(onfulfilled, onrejected);
+  }
+};
+_BetaToolRunner_generateToolResponse = async function _BetaToolRunner_generateToolResponse2(lastMessage) {
+  if (__classPrivateFieldGet(this, _BetaToolRunner_toolResponse, "f") !== void 0) {
+    return __classPrivateFieldGet(this, _BetaToolRunner_toolResponse, "f");
+  }
+  __classPrivateFieldSet(this, _BetaToolRunner_toolResponse, generateToolResponse(__classPrivateFieldGet(this, _BetaToolRunner_state, "f").params, lastMessage), "f");
+  return __classPrivateFieldGet(this, _BetaToolRunner_toolResponse, "f");
+};
+async function generateToolResponse(params, lastMessage = params.messages.at(-1)) {
+  if (!lastMessage || lastMessage.role !== "assistant" || !lastMessage.content || typeof lastMessage.content === "string") {
+    return null;
+  }
+  const toolUseBlocks = lastMessage.content.filter((content) => content.type === "tool_use");
+  if (toolUseBlocks.length === 0) {
+    return null;
+  }
+  const toolResults = await Promise.all(toolUseBlocks.map(async (toolUse) => {
+    const tool = params.tools.find((t) => ("name" in t ? t.name : t.mcp_server_name) === toolUse.name);
+    if (!tool || !("run" in tool)) {
+      return {
+        type: "tool_result",
+        tool_use_id: toolUse.id,
+        content: `Error: Tool '${toolUse.name}' not found`,
+        is_error: true
+      };
+    }
+    try {
+      let input = toolUse.input;
+      if ("parse" in tool && tool.parse) {
+        input = tool.parse(input);
+      }
+      const result = await tool.run(input);
+      return {
+        type: "tool_result",
+        tool_use_id: toolUse.id,
+        content: result
+      };
+    } catch (error) {
+      return {
+        type: "tool_result",
+        tool_use_id: toolUse.id,
+        content: error instanceof ToolError ? error.content : `Error: ${error instanceof Error ? error.message : String(error)}`,
+        is_error: true
+      };
+    }
+  }));
+  return {
+    role: "user",
+    content: toolResults
+  };
+}
 
-new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
-`);this.baseURL=o.baseURL,this.timeout=o.timeout??Ir.DEFAULT_TIMEOUT,this.logger=o.logger??console;let a="warn";this.logLevel=a,this.logLevel=cr(o.logLevel,"ClientOptions.logLevel",this)??cr(ut("ANTHROPIC_LOG"),"process.env['ANTHROPIC_LOG']",this)??a,this.fetchOptions=o.fetchOptions,this.maxRetries=o.maxRetries??2,this.fetch=o.fetch??Ps(),u(this,Xt,vs,"f"),this._options=o,this.apiKey=typeof t=="string"?t:null,this.authToken=r}withOptions(e){return new this.constructor({...this._options,baseURL:this.baseURL,maxRetries:this.maxRetries,timeout:this.timeout,logger:this.logger,logLevel:this.logLevel,fetch:this.fetch,fetchOptions:this.fetchOptions,apiKey:this.apiKey,authToken:this.authToken,...e})}defaultQuery(){return this._options.defaultQuery}validateHeaders({values:e,nulls:t}){if(!(e.get("x-api-key")||e.get("authorization"))&&!(this.apiKey&&e.get("x-api-key"))&&!t.has("x-api-key")&&!(this.authToken&&e.get("authorization"))&&!t.has("authorization"))throw new Error('Could not resolve authentication method. Expected either apiKey or authToken to be set. Or for one of the "X-Api-Key" or "Authorization" headers to be explicitly omitted')}async authHeaders(e){return g([await this.apiKeyAuth(e),await this.bearerAuth(e)])}async apiKeyAuth(e){if(this.apiKey!=null)return g([{"X-Api-Key":this.apiKey}])}async bearerAuth(e){if(this.authToken!=null)return g([{Authorization:`Bearer ${this.authToken}`}])}stringifyQuery(e){return Object.entries(e).filter(([t,r])=>typeof r<"u").map(([t,r])=>{if(typeof r=="string"||typeof r=="number"||typeof r=="boolean")return`${encodeURIComponent(t)}=${encodeURIComponent(r)}`;if(r===null)return`${encodeURIComponent(t)}=`;throw new d(`Cannot stringify type ${typeof r}; Expected string, number, boolean, or null. If you need to pass nested query parameters, you can manually encode them, e.g. { query: { 'foo[key1]': value1, 'foo[key2]': value2 } }, and please open a GitHub issue requesting better support for your use case.`)}).join("&")}getUserAgent(){return`${this.constructor.name}/JS ${Q}`}defaultIdempotencyKey(){return`stainless-node-retry-${sr()}`}makeStatusError(e,t,r,n){return M.generate(e,t,r,n)}buildURL(e,t,r){let n=!i(this,Er,"m",en).call(this)&&r||this.baseURL,o=fs(e)?new URL(e):new URL(n+(n.endsWith("/")&&e.startsWith("/")?e.slice(1):e)),a=this.defaultQuery();return ms(a)||(t={...a,...t}),typeof t=="object"&&t&&!Array.isArray(t)&&(o.search=this.stringifyQuery(t)),o.toString()}_calculateNonstreamingTimeout(e){if(3600*e/128e3>600)throw new d("Streaming is required for operations that may take longer than 10 minutes. See https://github.com/anthropics/anthropic-sdk-typescript#streaming-responses for more details");return 600*1e3}async prepareOptions(e){}async prepareRequest(e,{url:t,options:r}){}get(e,t){return this.methodRequest("get",e,t)}post(e,t){return this.methodRequest("post",e,t)}patch(e,t){return this.methodRequest("patch",e,t)}put(e,t){return this.methodRequest("put",e,t)}delete(e,t){return this.methodRequest("delete",e,t)}methodRequest(e,t,r){return this.request(Promise.resolve(r).then(n=>({method:e,path:t,...n})))}request(e,t=null){return new ie(this,this.makeRequest(e,t,void 0))}async makeRequest(e,t,r){let n=await e,o=n.maxRetries??this.maxRetries;t==null&&(t=o),await this.prepareOptions(n);let{req:a,url:c,timeout:l}=await this.buildRequest(n,{retryCount:o-t});await this.prepareRequest(a,{url:c,options:n});let p="log_"+(Math.random()*(1<<24)|0).toString(16).padStart(6,"0"),h=r===void 0?"":`, retryOf: ${r}`,m=Date.now();if(v(this).debug(`[${p}] sending request`,K({retryOfRequestLogID:r,method:n.method,url:c,options:n,headers:a.headers})),n.signal?.aborted)throw new R;let y=new AbortController,f=await this.fetchWithTimeout(c,a,l,y).catch(Le),S=Date.now();if(f instanceof globalThis.Error){let W=`retrying, ${t} attempts remaining`;if(n.signal?.aborted)throw new R;let L=H(f)||/timed? ?out/i.test(String(f)+("cause"in f?String(f.cause):""));if(t)return v(this).info(`[${p}] connection ${L?"timed out":"failed"} - ${W}`),v(this).debug(`[${p}] connection ${L?"timed out":"failed"} (${W})`,K({retryOfRequestLogID:r,url:c,durationMs:S-m,message:f.message})),this.retryRequest(n,t,r??p);throw v(this).info(`[${p}] connection ${L?"timed out":"failed"} - error; no more retries left`),v(this).debug(`[${p}] connection ${L?"timed out":"failed"} (error; no more retries left)`,K({retryOfRequestLogID:r,url:c,durationMs:S-m,message:f.message})),L?new ye:new V({cause:f})}let dt=[...f.headers.entries()].filter(([W])=>W==="request-id").map(([W,L])=>", "+W+": "+JSON.stringify(L)).join(""),me=`[${p}${h}${dt}] ${a.method} ${c} ${f.ok?"succeeded":"failed"} with status ${f.status} in ${S-m}ms`;if(!f.ok){let W=await this.shouldRetry(f);if(t&&W){let pt=`retrying, ${t} attempts remaining`;return await Ms(f.body),v(this).info(`${me} - ${pt}`),v(this).debug(`[${p}] response error (${pt})`,K({retryOfRequestLogID:r,url:f.url,status:f.status,headers:f.headers,durationMs:S-m})),this.retryRequest(n,t,r??p,f.headers)}let L=W?"error; no more retries left":"error; not retryable";v(this).info(`${me} - ${L}`);let Or=await f.text().catch(pt=>Le(pt).message),Cr=xt(Or),$r=Cr?void 0:Or;throw v(this).debug(`[${p}] response error (${L})`,K({retryOfRequestLogID:r,url:f.url,status:f.status,headers:f.headers,message:$r,durationMs:Date.now()-m})),this.makeStatusError(f.status,Cr,$r,f.headers)}return v(this).info(me),v(this).debug(`[${p}] response start`,K({retryOfRequestLogID:r,url:f.url,status:f.status,headers:f.headers,durationMs:S-m})),{response:f,options:n,controller:y,requestLogID:p,retryOfRequestLogID:r,startTime:m}}getAPIList(e,t,r){return this.requestAPIList(t,r&&"then"in r?r.then(n=>({method:"get",path:e,...n})):{method:"get",path:e,...r})}requestAPIList(e,t){let r=this.makeRequest(t,null,void 0);return new Ke(this,r,e)}async fetchWithTimeout(e,t,r,n){let{signal:o,method:a,...c}=t||{},l=this._makeAbort(n);o&&o.addEventListener("abort",l,{once:!0});let p=setTimeout(l,r),h=globalThis.ReadableStream&&c.body instanceof globalThis.ReadableStream||typeof c.body=="object"&&c.body!==null&&Symbol.asyncIterator in c.body,m={signal:n.signal,...h?{duplex:"half"}:{},method:"GET",...c};a&&(m.method=a.toUpperCase());try{return await this.fetch.call(void 0,e,m)}finally{clearTimeout(p)}}async shouldRetry(e){let t=e.headers.get("x-should-retry");return t==="true"?!0:t==="false"?!1:e.status===408||e.status===409||e.status===429||e.status>=500}async retryRequest(e,t,r,n){let o,a=n?.get("retry-after-ms");if(a){let l=parseFloat(a);Number.isNaN(l)||(o=l)}let c=n?.get("retry-after");if(c&&!o){let l=parseFloat(c);Number.isNaN(l)?o=Date.parse(c)-Date.now():o=l*1e3}if(!(o&&0<=o&&o<60*1e3)){let l=e.maxRetries??this.maxRetries;o=this.calculateDefaultRetryTimeoutMillis(t,l)}return await ws(o),this.makeRequest(e,t-1,r)}calculateDefaultRetryTimeoutMillis(e,t){let o=t-e,a=Math.min(.5*Math.pow(2,o),8),c=1-Math.random()*.25;return a*c*1e3}calculateNonstreamingTimeout(e,t){if(36e5*e/128e3>6e5||t!=null&&e>t)throw new d("Streaming is required for operations that may take longer than 10 minutes. See https://github.com/anthropics/anthropic-sdk-typescript#long-requests for more details");return 6e5}async buildRequest(e,{retryCount:t=0}={}){let r={...e},{method:n,path:o,query:a,defaultBaseURL:c}=r,l=this.buildURL(o,a,c);"timeout"in r&&ys("timeout",r.timeout),r.timeout=r.timeout??this.timeout;let{bodyHeaders:p,body:h}=this.buildBody({options:r}),m=await this.buildHeaders({options:e,method:n,bodyHeaders:p,retryCount:t});return{req:{method:n,headers:m,...r.signal&&{signal:r.signal},...globalThis.ReadableStream&&h instanceof globalThis.ReadableStream&&{duplex:"half"},...h&&{body:h},...this.fetchOptions??{},...r.fetchOptions??{}},url:l,timeout:r.timeout}}async buildHeaders({options:e,method:t,bodyHeaders:r,retryCount:n}){let o={};this.idempotencyHeader&&t!=="get"&&(e.idempotencyKey||(e.idempotencyKey=this.defaultIdempotencyKey()),o[this.idempotencyHeader]=e.idempotencyKey);let a=g([o,{Accept:"application/json","User-Agent":this.getUserAgent(),"X-Stainless-Retry-Count":String(n),...e.timeout?{"X-Stainless-Timeout":String(Math.trunc(e.timeout/1e3))}:{},...ks(),...this._options.dangerouslyAllowBrowser?{"anthropic-dangerous-direct-browser-access":"true"}:void 0,"anthropic-version":"2023-06-01"},await this.authHeaders(e),this._options.defaultHeaders,r,e.headers]);return this.validateHeaders(a),a.values}_makeAbort(e){return()=>e.abort()}buildBody({options:{body:e,headers:t}}){if(!e)return{bodyHeaders:void 0,body:void 0};let r=g([t]);return ArrayBuffer.isView(e)||e instanceof ArrayBuffer||e instanceof DataView||typeof e=="string"&&r.values.has("content-type")||globalThis.Blob&&e instanceof globalThis.Blob||e instanceof FormData||e instanceof URLSearchParams||globalThis.ReadableStream&&e instanceof globalThis.ReadableStream?{bodyHeaders:void 0,body:e}:typeof e=="object"&&(Symbol.asyncIterator in e||Symbol.iterator in e&&"next"in e&&typeof e.next=="function")?{bodyHeaders:void 0,body:St(e)}:i(this,Xt,"f").call(this,{body:e,headers:r})}};Ir=x,Xt=new WeakMap,Er=new WeakSet,en=function(){return this.baseURL!=="https://api.anthropic.com"};x.Anthropic=Ir;x.HUMAN_PROMPT=tn;x.AI_PROMPT=rn;x.DEFAULT_TIMEOUT=6e5;x.AnthropicError=d;x.APIError=M;x.APIConnectionError=V;x.APIConnectionTimeoutError=ye;x.APIUserAbortError=R;x.NotFoundError=xe;x.ConflictError=Se;x.RateLimitError=Pe;x.BadRequestError=we;x.AuthenticationError=_e;x.InternalServerError=Me;x.PermissionDeniedError=be;x.UnprocessableEntityError=ke;x.toFile=Tt;var U=class extends x{constructor(){super(...arguments),this.completions=new de(this),this.messages=new re(this),this.models=new fe(this),this.beta=new B(this)}};U.Completions=de;U.Messages=re;U.Models=fe;U.Beta=B;var Yt=class{client;constructor(e){this.client=new U({apiKey:e})}async createMessage(e){let r=(await this.client.messages.create({model:e.model,max_tokens:e.max_tokens||1024,system:e.system,messages:e.messages,tools:e.tools})).content[0];if(r.type==="tool_use")return{role:"assistant",content:"",tool_use:{id:r.id,name:r.name,input:r.input}};if(r.type==="text")return{role:"assistant",content:r.text};throw new Error("Unexpected response type from Anthropic")}estimateTokens(e){let t=b.getTokensPerChar();return Math.ceil(e.length*t)}async listModels(){return[{id:"claude-3-5-sonnet-20241022",name:"Claude 3.5 Sonnet (Latest)"},{id:"claude-3-5-haiku-20241022",name:"Claude 3.5 Haiku"},{id:"claude-3-opus-20240229",name:"Claude 3 Opus"},{id:"claude-3-sonnet-20240229",name:"Claude 3 Sonnet"},{id:"claude-3-haiku-20240307",name:"Claude 3 Haiku"}]}};var zt=class{apiKey;baseUrl="https://openrouter.ai/api/v1";constructor(e){this.apiKey=e}async createMessage(e){let t=await fetch(`${this.baseUrl}/chat/completions`,{method:"POST",headers:{Authorization:`Bearer ${this.apiKey}`,"HTTP-Referer":"https://github.com/bozoegg/Marie-New","X-Title":"Marie-New VS Code Extension","Content-Type":"application/json"},body:JSON.stringify({model:e.model,messages:this.getOpenAiMessages(e),tools:this.getOpenAiTools(e),max_tokens:e.max_tokens||1024})});if(!t.ok){let o=await t.text();throw new Error(`OpenRouter API error: ${o}`)}let n=(await t.json()).choices[0].message;if(n.tool_calls&&n.tool_calls.length>0){let o=n.tool_calls[0];return{role:"assistant",content:n.content||"",tool_use:{id:o.id,name:o.function.name,input:JSON.parse(o.function.arguments)}}}return{role:"assistant",content:n.content||""}}getOpenAiMessages(e){let t=[];e.system&&t.push({role:"system",content:e.system});for(let r of e.messages)if(typeof r.content=="string")t.push({role:r.role,content:r.content});else if(Array.isArray(r.content))for(let n of r.content)n.type==="text"?t.push({role:r.role,content:n.text}):n.type==="tool_use"?t.push({role:"assistant",tool_calls:[{id:n.id,type:"function",function:{name:n.name,arguments:JSON.stringify(n.input)}}]}):n.type==="tool_result"&&t.push({role:"tool",tool_call_id:n.tool_use_id,content:typeof n.content=="string"?n.content:JSON.stringify(n.content)});return t}getOpenAiTools(e){if(e.tools)return e.tools.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:t.input_schema}}))}estimateTokens(e){let t=b.getTokensPerChar();return Math.ceil(e.length*t)}async listModels(){try{let e=await fetch(`${this.baseUrl}/models`);if(!e.ok)throw new Error(`Failed to fetch models: ${e.statusText}`);return(await e.json()).data.map(r=>({id:r.id,name:r.name||r.id}))}catch(e){return console.error("Error fetching OpenRouter models:",e),[{id:"anthropic/claude-3.5-sonnet",name:"Claude 3.5 Sonnet"},{id:"google/gemini-2.0-flash-001",name:"Gemini 2.0 Flash"},{id:"meta-llama/llama-3.3-70b-instruct",name:"Llama 3.3 70B"}]}}};var Vt=class{provider=null;messages=[];toolRegistry;config;interactionService;joyService;constructor(e){this.joyService=e,this.config=new b,this.interactionService=new De,this.initializeProvider(),this.toolRegistry=new wt,this.registerTools(),this.showStartupRitual()}showStartupRitual(){let e=rr[Math.floor(Math.random()*rr.length)];sn.window.setStatusBarMessage(`Marie: ${e}`,1e4)}initializeProvider(){if(b.getAiProvider()==="openrouter"){let t=b.getOpenRouterApiKey();t&&(this.provider=new zt(t))}else{let t=b.getApiKey();t&&(this.provider=new Yt(t))}}registerTools(){this.toolRegistry.register({name:"write_file",description:"Write content to a file. Always use absolute paths.",isDestructive:!0,input_schema:{type:"object",properties:{path:{type:"string",description:"The absolute path to the file"},content:{type:"string",description:"The content to write"}},required:["path","content"]},execute:async e=>(await Br(e.path,e.content),`File written to ${e.path}`)}),this.toolRegistry.register({name:"discard_file",description:"Permanently delete a file. This is a ritual of letting go. You must express gratitude for the file's service.",isDestructive:!0,input_schema:{type:"object",properties:{path:{type:"string",description:"The absolute path to the file to discard"}},required:["path"]},execute:async e=>(await Dr(e.path),await rs(`Discarded '${e.path}'`),`File '${e.path}' has been discarded. ${Zr()}`)}),this.toolRegistry.register({name:"generate_tidy_checklist",description:"Scan the codebase and generate a TIDYING.md checklist based on KonMari categories (Clothes/Source, Papers/Docs, Komono/Config).",input_schema:{type:"object",properties:{rootPath:{type:"string",description:"The root directory to scan"}},required:["rootPath"]},execute:async e=>await is(e.rootPath)}),this.toolRegistry.register({name:"fold_file",description:"Fold the code (Format & Organize Imports). Do this to show respect for the code you choose to keep.",isDestructive:!0,input_schema:{type:"object",properties:{path:{type:"string",description:"The absolute path to the file to fold"}},required:["path"]},execute:async e=>await os(e.path)}),this.toolRegistry.register({name:"cherish_file",description:"Cherish a file that is 'Sentimental' (old) but still sparks joy. This updates its timestamp.",isDestructive:!1,input_schema:{type:"object",properties:{path:{type:"string",description:"The absolute path to the file to cherish"}},required:["path"]},execute:async e=>await ns(e.path)}),this.toolRegistry.register({name:"generate_joyful_commit_message",description:"Get the staged git diff to generate a joyful commit message. The message should focus on value and gratitude. Pattern: '[Type]: [Summary] [Emoji]'",input_schema:{type:"object",properties:{cwd:{type:"string",description:"The current working directory (usually workspace root)"}},required:["cwd"]},execute:async e=>await ds(e.cwd)}),this.toolRegistry.register({name:"log_reflection",description:"Log a personal reflection or idea to JOURNAL.md.",input_schema:{type:"object",properties:{message:{type:"string",description:"The reflection to log"}},required:["message"]},execute:async e=>(await ps(e.message),"Reflection logged to JOURNAL.md. \u{1F4D3}")}),this.toolRegistry.register({name:"generate_joy_dashboard",description:"Generate JOY.md, a dashboard of your workspace's joy score, 'Hall of Fame' files, and recent reflections.",input_schema:{type:"object",properties:{rootPath:{type:"string",description:"The root directory to scan"}},required:["rootPath"]},execute:async e=>await ss(e.rootPath)}),this.toolRegistry.register({name:"set_intention",description:"Set a session intention (e.g., 'Focus on Simplicity') to be displayed in the Status Bar.",input_schema:{type:"object",properties:{intention:{type:"string",description:"The intention to set"}},required:["intention"]},execute:async e=>(this.joyService.setIntention(e.intention),`Intention set: '${e.intention}'`)}),this.toolRegistry.register({name:"read_file",description:"Read content from a file. Always use absolute paths.",input_schema:{type:"object",properties:{path:{type:"string",description:"The absolute path to the file"}},required:["path"]},execute:async e=>await Nr(e.path)}),this.toolRegistry.register({name:"execute_command",description:"Execute a shell command (stdout/stderr captured). Use this to run tests, list directories, or other system operations.",isDestructive:!0,input_schema:{type:"object",properties:{command:{type:"string",description:"The command to execute"}},required:["command"]},execute:async e=>await Hr(e.command)}),this.toolRegistry.register({name:"list_files",description:"List files in a directory.",input_schema:{type:"object",properties:{path:{type:"string",description:"The directory path"}},required:["path"]},execute:async e=>{let t=await qr(e.path);return JSON.stringify(t)}}),this.toolRegistry.register({name:"search_files",description:"Search for a string in files within a directory (recursive). Returns list of matching files.",input_schema:{type:"object",properties:{query:{type:"string",description:"The string to search for"},path:{type:"string",description:"The directory to search in"}},required:["query","path"]},execute:async e=>await tr(e.query,e.path)}),this.toolRegistry.register({name:"search_files",description:"Search for a string in files within a directory (recursive). Returns list of matching files.",input_schema:{type:"object",properties:{query:{type:"string",description:"The string to search for"},path:{type:"string",description:"The directory to search in"}},required:["query","path"]},execute:async e=>await tr(e.query,e.path)}),this.toolRegistry.register({name:"replace_in_file",description:"Replace occurrences of a string in a specific file. Be careful with this.",isDestructive:!0,input_schema:{type:"object",properties:{path:{type:"string",description:"The file path"},search:{type:"string",description:"The exact string to replace"},replace:{type:"string",description:"The replacement string"}},required:["path","search","replace"]},execute:async e=>await Lr(e.path,e.search,e.replace)}),this.toolRegistry.register({name:"check_code_health",description:"Analyze a file for complexity, TODOs, and 'any' types. Returns a health report.",input_schema:{type:"object",properties:{path:{type:"string",description:"The absolute path to the file"}},required:["path"]},execute:async e=>await oe(e.path)})}async handleMessage(e){if(this.initializeProvider(),!this.provider)return"Please set your API Key in VS Code Settings (Marie > Api Key or OpenRouter Api Key).";this.messages.push({role:"user",content:e});try{return await this.chatLoop()}catch(t){return`Error communicating with AI: ${t.message}`}}async getModels(){return this.initializeProvider(),this.provider?await this.provider.listModels():[]}async chatLoop(){if(!this.provider)throw new Error("AI provider not initialized");this.messages=await yt.manage(this.messages,this.provider);let e=await this.provider.createMessage({model:b.getModel(),max_tokens:1024,messages:this.messages,system:Xr,tools:this.toolRegistry.getTools()});if(this.messages.push({role:"assistant",content:[e.tool_use?{type:"tool_use",...e.tool_use}:{type:"text",text:e.content}]}),e.tool_use){let t=e.tool_use.name,r=e.tool_use.input,n="",o=this.toolRegistry.getTool(t),a=!0;if(o?.isDestructive&&(a=await De.requestPermission(t,r)),!a)n="User denied permission for this action.";else try{n=await this.toolRegistry.execute(t,r)}catch(c){n=`Error executing tool ${t}: ${c.message}`}return this.messages.push({role:"user",content:[{type:"tool_result",tool_use_id:e.tool_use.id,content:n}]}),await this.chatLoop()}return e.content}};var D=P(require("vscode")),Qt=class{constructor(e,t){this._extensionUri=e;this._marie=t}_view;resolveWebviewView(e,t,r){this._view=e,e.webview.options={enableScripts:!0,localResourceRoots:[this._extensionUri]},e.webview.html=this._getHtmlForWebview(e.webview);let n=D.workspace.getConfiguration("marie");e.webview.postMessage({type:"onSettings",value:{apiKey:n.get("apiKey"),openrouterApiKey:n.get("openrouterApiKey"),aiProvider:n.get("aiProvider"),model:n.get("model")}}),e.webview.onDidReceiveMessage(async o=>{switch(o.type){case"onMessage":{if(!o.value)return;let a=await this._marie.handleMessage(o.value);this._view?.webview.postMessage({type:"onResponse",value:a});break}case"fetchModels":{let a=await this._marie.getModels();this._view?.webview.postMessage({type:"onModels",value:a});break}case"updateSettings":{let a=D.workspace.getConfiguration("marie"),{apiKey:c,openrouterApiKey:l,aiProvider:p,model:h}=o.value;c!==void 0&&await a.update("apiKey",c,D.ConfigurationTarget.Global),l!==void 0&&await a.update("openrouterApiKey",l,D.ConfigurationTarget.Global),p!==void 0&&await a.update("aiProvider",p,D.ConfigurationTarget.Global),h!==void 0&&await a.update("model",h,D.ConfigurationTarget.Global),this._view?.webview.postMessage({type:"onSettings",value:{apiKey:a.get("apiKey"),openrouterApiKey:a.get("openrouterApiKey"),aiProvider:a.get("aiProvider"),model:a.get("model")}});break}}})}_getHtmlForWebview(e){let t=e.asWebviewUri(D.Uri.joinPath(this._extensionUri,"webview-ui","build","assets","index.js")),r=e.asWebviewUri(D.Uri.joinPath(this._extensionUri,"webview-ui","build","assets","index.css")),n=Qn();return`<!DOCTYPE html>
-			<html lang="en">
-			<head>
-				<meta charset="UTF-8">
-				<meta name="viewport" content="width=device-width, initial-scale=1.0">
-				<link href="${r}" rel="stylesheet">
-				<title>Marie Chat</title>
-			</head>
-			<body>
-				<div id="root"></div>
-				<script nonce="${n}">
-					const vscode = acquireVsCodeApi();
-				</script>
-				<script nonce="${n}" type="module" src="${t}"></script>
-			</body>
-			</html>`}};function Qn(){let s="",e="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";for(let t=0;t<32;t++)s+=e.charAt(Math.floor(Math.random()*e.length));return s}var se=P(require("vscode"));var Zt=class{statusBarItem;intention=null;constructor(e){this.statusBarItem=se.window.createStatusBarItem(se.StatusBarAlignment.Right,100),e.subscriptions.push(this.statusBarItem),e.subscriptions.push(se.window.onDidChangeActiveTextEditor(()=>this.updateJoyStatus())),e.subscriptions.push(se.workspace.onDidSaveTextDocument(()=>this.updateJoyStatus())),this.updateJoyStatus()}setIntention(e){this.intention=e,this.updateJoyStatus()}async updateJoyStatus(){let e=se.window.activeTextEditor,t="",r="";if(this.intention&&(t=`$(heart) Intention: ${this.intention} `,r+=`Current Intention: ${this.intention}
+// node_modules/@anthropic-ai/sdk/internal/decoders/jsonl.mjs
+var JSONLDecoder = class _JSONLDecoder {
+  constructor(iterator, controller) {
+    this.iterator = iterator;
+    this.controller = controller;
+  }
+  async *decoder() {
+    const lineDecoder = new LineDecoder();
+    for await (const chunk of this.iterator) {
+      for (const line of lineDecoder.decode(chunk)) {
+        yield JSON.parse(line);
+      }
+    }
+    for (const line of lineDecoder.flush()) {
+      yield JSON.parse(line);
+    }
+  }
+  [Symbol.asyncIterator]() {
+    return this.decoder();
+  }
+  static fromResponse(response, controller) {
+    if (!response.body) {
+      controller.abort();
+      if (typeof globalThis.navigator !== "undefined" && globalThis.navigator.product === "ReactNative") {
+        throw new AnthropicError(`The default react-native fetch implementation does not support streaming. Please use expo/fetch: https://docs.expo.dev/versions/latest/sdk/expo/#expofetch-api`);
+      }
+      throw new AnthropicError(`Attempted to iterate over a response with no body`);
+    }
+    return new _JSONLDecoder(ReadableStreamToAsyncIterable(response.body), controller);
+  }
+};
 
-`),!e){this.intention?(this.statusBarItem.text=t,this.statusBarItem.tooltip=r,this.statusBarItem.show()):this.statusBarItem.hide();return}let n=e.document;if(n.uri.scheme==="file"&&this.isSupportedFile(n.fileName))try{let o=await oe(n.fileName),a=JSON.parse(o),c=a.joyScore,l="$(sparkle)";c===100?l="$(heart)":c>=80?l="$(sparkle)":c>=50?l="$(warning)":l="$(trash)",t+=`${l} Joy: ${c}`,r+=`Joy Status: ${a.joyStatus}
+// node_modules/@anthropic-ai/sdk/resources/beta/messages/batches.mjs
+var Batches = class extends APIResource {
+  /**
+   * Send a batch of Message creation requests.
+   *
+   * The Message Batches API can be used to process multiple Messages API requests at
+   * once. Once a Message Batch is created, it begins processing immediately. Batches
+   * can take up to 24 hours to complete.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const betaMessageBatch =
+   *   await client.beta.messages.batches.create({
+   *     requests: [
+   *       {
+   *         custom_id: 'my-custom-id-1',
+   *         params: {
+   *           max_tokens: 1024,
+   *           messages: [
+   *             { content: 'Hello, world', role: 'user' },
+   *           ],
+   *           model: 'claude-opus-4-6',
+   *         },
+   *       },
+   *     ],
+   *   });
+   * ```
+   */
+  create(params, options) {
+    const { betas, ...body } = params;
+    return this._client.post("/v1/messages/batches?beta=true", {
+      body,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "message-batches-2024-09-24"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * This endpoint is idempotent and can be used to poll for Message Batch
+   * completion. To access the results of a Message Batch, make a request to the
+   * `results_url` field in the response.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const betaMessageBatch =
+   *   await client.beta.messages.batches.retrieve(
+   *     'message_batch_id',
+   *   );
+   * ```
+   */
+  retrieve(messageBatchID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.get(path4`/v1/messages/batches/${messageBatchID}?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "message-batches-2024-09-24"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * List all Message Batches within a Workspace. Most recently created batches are
+   * returned first.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * // Automatically fetches more pages as needed.
+   * for await (const betaMessageBatch of client.beta.messages.batches.list()) {
+   *   // ...
+   * }
+   * ```
+   */
+  list(params = {}, options) {
+    const { betas, ...query } = params ?? {};
+    return this._client.getAPIList("/v1/messages/batches?beta=true", Page, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "message-batches-2024-09-24"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Delete a Message Batch.
+   *
+   * Message Batches can only be deleted once they've finished processing. If you'd
+   * like to delete an in-progress batch, you must first cancel it.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const betaDeletedMessageBatch =
+   *   await client.beta.messages.batches.delete(
+   *     'message_batch_id',
+   *   );
+   * ```
+   */
+  delete(messageBatchID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.delete(path4`/v1/messages/batches/${messageBatchID}?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "message-batches-2024-09-24"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Batches may be canceled any time before processing ends. Once cancellation is
+   * initiated, the batch enters a `canceling` state, at which time the system may
+   * complete any in-progress, non-interruptible requests before finalizing
+   * cancellation.
+   *
+   * The number of canceled requests is specified in `request_counts`. To determine
+   * which requests were canceled, check the individual results within the batch.
+   * Note that cancellation may not result in any canceled requests if they were
+   * non-interruptible.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const betaMessageBatch =
+   *   await client.beta.messages.batches.cancel(
+   *     'message_batch_id',
+   *   );
+   * ```
+   */
+  cancel(messageBatchID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.post(path4`/v1/messages/batches/${messageBatchID}/cancel?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "message-batches-2024-09-24"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Streams the results of a Message Batch as a `.jsonl` file.
+   *
+   * Each line in the file is a JSON object containing the result of a single request
+   * in the Message Batch. Results are not guaranteed to be in the same order as
+   * requests. Use the `custom_id` field to match results to requests.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const betaMessageBatchIndividualResponse =
+   *   await client.beta.messages.batches.results(
+   *     'message_batch_id',
+   *   );
+   * ```
+   */
+  async results(messageBatchID, params = {}, options) {
+    const batch = await this.retrieve(messageBatchID);
+    if (!batch.results_url) {
+      throw new AnthropicError(`No batch \`results_url\`; Has it finished processing? ${batch.processing_status} - ${batch.id}`);
+    }
+    const { betas } = params ?? {};
+    return this._client.get(batch.results_url, {
+      ...options,
+      headers: buildHeaders([
+        {
+          "anthropic-beta": [...betas ?? [], "message-batches-2024-09-24"].toString(),
+          Accept: "application/binary"
+        },
+        options?.headers
+      ]),
+      stream: true,
+      __binaryResponse: true
+    })._thenUnwrap((_, props) => JSONLDecoder.fromResponse(props.response, props.controller));
+  }
+};
 
-${a.tips.join(`
-`)}`}catch{}t?(this.statusBarItem.text=t,this.statusBarItem.tooltip=r,this.statusBarItem.show()):this.statusBarItem.hide()}isSupportedFile(e){return e.endsWith(".ts")||e.endsWith(".js")||e.endsWith(".tsx")||e.endsWith(".jsx")}};function Zn(s){console.log('Congratulations, your extension "marie-new" is now active!');let e=new Zt(s),t=new Vt(e),r=new Qt(s.extensionUri,t);s.subscriptions.push(ht.window.registerWebviewViewProvider("marie-new.SidebarProvider",r)),s.subscriptions.push(ht.commands.registerCommand("marie-new.helloWorld",()=>{ht.window.showInformationMessage("Hello World from Marie-New!")}))}function eo(){}0&&(module.exports={activate,deactivate});
+// node_modules/@anthropic-ai/sdk/resources/beta/messages/messages.mjs
+var DEPRECATED_MODELS = {
+  "claude-1.3": "November 6th, 2024",
+  "claude-1.3-100k": "November 6th, 2024",
+  "claude-instant-1.1": "November 6th, 2024",
+  "claude-instant-1.1-100k": "November 6th, 2024",
+  "claude-instant-1.2": "November 6th, 2024",
+  "claude-3-sonnet-20240229": "July 21st, 2025",
+  "claude-3-opus-20240229": "January 5th, 2026",
+  "claude-2.1": "July 21st, 2025",
+  "claude-2.0": "July 21st, 2025",
+  "claude-3-7-sonnet-latest": "February 19th, 2026",
+  "claude-3-7-sonnet-20250219": "February 19th, 2026"
+};
+var MODELS_TO_WARN_WITH_THINKING_ENABLED = ["claude-opus-4-6"];
+var Messages = class extends APIResource {
+  constructor() {
+    super(...arguments);
+    this.batches = new Batches(this._client);
+  }
+  create(params, options) {
+    const modifiedParams = transformOutputFormat(params);
+    const { betas, ...body } = modifiedParams;
+    if (body.model in DEPRECATED_MODELS) {
+      console.warn(`The model '${body.model}' is deprecated and will reach end-of-life on ${DEPRECATED_MODELS[body.model]}
+Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resources/model-deprecations for more information.`);
+    }
+    if (body.model in MODELS_TO_WARN_WITH_THINKING_ENABLED && body.thinking && body.thinking.type === "enabled") {
+      console.warn(`Using Claude with ${body.model} and 'thinking.type=enabled' is deprecated. Use 'thinking.type=adaptive' instead which results in better model performance in our testing: https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking`);
+    }
+    let timeout = this._client._options.timeout;
+    if (!body.stream && timeout == null) {
+      const maxNonstreamingTokens = MODEL_NONSTREAMING_TOKENS[body.model] ?? void 0;
+      timeout = this._client.calculateNonstreamingTimeout(body.max_tokens, maxNonstreamingTokens);
+    }
+    const helperHeader = stainlessHelperHeader(body.tools, body.messages);
+    return this._client.post("/v1/messages?beta=true", {
+      body,
+      timeout: timeout ?? 6e5,
+      ...options,
+      headers: buildHeaders([
+        { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
+        helperHeader,
+        options?.headers
+      ]),
+      stream: modifiedParams.stream ?? false
+    });
+  }
+  /**
+   * Send a structured list of input messages with text and/or image content, along with an expected `output_format` and
+   * the response will be automatically parsed and available in the `parsed_output` property of the message.
+   *
+   * @example
+   * ```ts
+   * const message = await client.beta.messages.parse({
+   *   model: 'claude-3-5-sonnet-20241022',
+   *   max_tokens: 1024,
+   *   messages: [{ role: 'user', content: 'What is 2+2?' }],
+   *   output_format: zodOutputFormat(z.object({ answer: z.number() }), 'math'),
+   * });
+   *
+   * console.log(message.parsed_output?.answer); // 4
+   * ```
+   */
+  parse(params, options) {
+    options = {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...params.betas ?? [], "structured-outputs-2025-12-15"].toString() },
+        options?.headers
+      ])
+    };
+    return this.create(params, options).then((message) => parseBetaMessage(message, params, { logger: this._client.logger ?? console }));
+  }
+  /**
+   * Create a Message stream
+   */
+  stream(body, options) {
+    return BetaMessageStream.createMessage(this, body, options);
+  }
+  /**
+   * Count the number of tokens in a Message.
+   *
+   * The Token Count API can be used to count the number of tokens in a Message,
+   * including tools, images, and documents, without creating it.
+   *
+   * Learn more about token counting in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/token-counting)
+   *
+   * @example
+   * ```ts
+   * const betaMessageTokensCount =
+   *   await client.beta.messages.countTokens({
+   *     messages: [{ content: 'string', role: 'user' }],
+   *     model: 'claude-opus-4-6',
+   *   });
+   * ```
+   */
+  countTokens(params, options) {
+    const modifiedParams = transformOutputFormat(params);
+    const { betas, ...body } = modifiedParams;
+    return this._client.post("/v1/messages/count_tokens?beta=true", {
+      body,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "token-counting-2024-11-01"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  toolRunner(body, options) {
+    return new BetaToolRunner(this._client, body, options);
+  }
+};
+function transformOutputFormat(params) {
+  if (!params.output_format) {
+    return params;
+  }
+  if (params.output_config?.format) {
+    throw new AnthropicError("Both output_format and output_config.format were provided. Please use only output_config.format (output_format is deprecated).");
+  }
+  const { output_format, ...rest } = params;
+  return {
+    ...rest,
+    output_config: {
+      ...params.output_config,
+      format: output_format
+    }
+  };
+}
+Messages.Batches = Batches;
+Messages.BetaToolRunner = BetaToolRunner;
+Messages.ToolError = ToolError;
+
+// node_modules/@anthropic-ai/sdk/resources/beta/skills/versions.mjs
+var Versions = class extends APIResource {
+  /**
+   * Create Skill Version
+   *
+   * @example
+   * ```ts
+   * const version = await client.beta.skills.versions.create(
+   *   'skill_id',
+   * );
+   * ```
+   */
+  create(skillID, params = {}, options) {
+    const { betas, ...body } = params ?? {};
+    return this._client.post(path4`/v1/skills/${skillID}/versions?beta=true`, multipartFormRequestOptions({
+      body,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    }, this._client));
+  }
+  /**
+   * Get Skill Version
+   *
+   * @example
+   * ```ts
+   * const version = await client.beta.skills.versions.retrieve(
+   *   'version',
+   *   { skill_id: 'skill_id' },
+   * );
+   * ```
+   */
+  retrieve(version, params, options) {
+    const { skill_id, betas } = params;
+    return this._client.get(path4`/v1/skills/${skill_id}/versions/${version}?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * List Skill Versions
+   *
+   * @example
+   * ```ts
+   * // Automatically fetches more pages as needed.
+   * for await (const versionListResponse of client.beta.skills.versions.list(
+   *   'skill_id',
+   * )) {
+   *   // ...
+   * }
+   * ```
+   */
+  list(skillID, params = {}, options) {
+    const { betas, ...query } = params ?? {};
+    return this._client.getAPIList(path4`/v1/skills/${skillID}/versions?beta=true`, PageCursor, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Delete Skill Version
+   *
+   * @example
+   * ```ts
+   * const version = await client.beta.skills.versions.delete(
+   *   'version',
+   *   { skill_id: 'skill_id' },
+   * );
+   * ```
+   */
+  delete(version, params, options) {
+    const { skill_id, betas } = params;
+    return this._client.delete(path4`/v1/skills/${skill_id}/versions/${version}?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    });
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/resources/beta/skills/skills.mjs
+var Skills = class extends APIResource {
+  constructor() {
+    super(...arguments);
+    this.versions = new Versions(this._client);
+  }
+  /**
+   * Create Skill
+   *
+   * @example
+   * ```ts
+   * const skill = await client.beta.skills.create();
+   * ```
+   */
+  create(params = {}, options) {
+    const { betas, ...body } = params ?? {};
+    return this._client.post("/v1/skills?beta=true", multipartFormRequestOptions({
+      body,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    }, this._client, false));
+  }
+  /**
+   * Get Skill
+   *
+   * @example
+   * ```ts
+   * const skill = await client.beta.skills.retrieve('skill_id');
+   * ```
+   */
+  retrieve(skillID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.get(path4`/v1/skills/${skillID}?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * List Skills
+   *
+   * @example
+   * ```ts
+   * // Automatically fetches more pages as needed.
+   * for await (const skillListResponse of client.beta.skills.list()) {
+   *   // ...
+   * }
+   * ```
+   */
+  list(params = {}, options) {
+    const { betas, ...query } = params ?? {};
+    return this._client.getAPIList("/v1/skills?beta=true", PageCursor, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * Delete Skill
+   *
+   * @example
+   * ```ts
+   * const skill = await client.beta.skills.delete('skill_id');
+   * ```
+   */
+  delete(skillID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.delete(path4`/v1/skills/${skillID}?beta=true`, {
+      ...options,
+      headers: buildHeaders([
+        { "anthropic-beta": [...betas ?? [], "skills-2025-10-02"].toString() },
+        options?.headers
+      ])
+    });
+  }
+};
+Skills.Versions = Versions;
+
+// node_modules/@anthropic-ai/sdk/resources/beta/beta.mjs
+var Beta = class extends APIResource {
+  constructor() {
+    super(...arguments);
+    this.models = new Models(this._client);
+    this.messages = new Messages(this._client);
+    this.files = new Files(this._client);
+    this.skills = new Skills(this._client);
+  }
+};
+Beta.Models = Models;
+Beta.Messages = Messages;
+Beta.Files = Files;
+Beta.Skills = Skills;
+
+// node_modules/@anthropic-ai/sdk/resources/completions.mjs
+var Completions = class extends APIResource {
+  create(params, options) {
+    const { betas, ...body } = params;
+    return this._client.post("/v1/complete", {
+      body,
+      timeout: this._client._options.timeout ?? 6e5,
+      ...options,
+      headers: buildHeaders([
+        { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
+        options?.headers
+      ]),
+      stream: params.stream ?? false
+    });
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/lib/parser.mjs
+function getOutputFormat2(params) {
+  return params?.output_config?.format;
+}
+function maybeParseMessage(message, params, opts) {
+  const outputFormat = getOutputFormat2(params);
+  if (!params || !("parse" in (outputFormat ?? {}))) {
+    return {
+      ...message,
+      content: message.content.map((block) => {
+        if (block.type === "text") {
+          const parsedBlock = Object.defineProperty({ ...block }, "parsed_output", {
+            value: null,
+            enumerable: false
+          });
+          return parsedBlock;
+        }
+        return block;
+      }),
+      parsed_output: null
+    };
+  }
+  return parseMessage(message, params, opts);
+}
+function parseMessage(message, params, opts) {
+  let firstParsedOutput = null;
+  const content = message.content.map((block) => {
+    if (block.type === "text") {
+      const parsedOutput = parseOutputFormat(params, block.text);
+      if (firstParsedOutput === null) {
+        firstParsedOutput = parsedOutput;
+      }
+      const parsedBlock = Object.defineProperty({ ...block }, "parsed_output", {
+        value: parsedOutput,
+        enumerable: false
+      });
+      return parsedBlock;
+    }
+    return block;
+  });
+  return {
+    ...message,
+    content,
+    parsed_output: firstParsedOutput
+  };
+}
+function parseOutputFormat(params, content) {
+  const outputFormat = getOutputFormat2(params);
+  if (outputFormat?.type !== "json_schema") {
+    return null;
+  }
+  try {
+    if ("parse" in outputFormat) {
+      return outputFormat.parse(content);
+    }
+    return JSON.parse(content);
+  } catch (error) {
+    throw new AnthropicError(`Failed to parse structured output: ${error}`);
+  }
+}
+
+// node_modules/@anthropic-ai/sdk/lib/MessageStream.mjs
+var _MessageStream_instances;
+var _MessageStream_currentMessageSnapshot;
+var _MessageStream_params;
+var _MessageStream_connectedPromise;
+var _MessageStream_resolveConnectedPromise;
+var _MessageStream_rejectConnectedPromise;
+var _MessageStream_endPromise;
+var _MessageStream_resolveEndPromise;
+var _MessageStream_rejectEndPromise;
+var _MessageStream_listeners;
+var _MessageStream_ended;
+var _MessageStream_errored;
+var _MessageStream_aborted;
+var _MessageStream_catchingPromiseCreated;
+var _MessageStream_response;
+var _MessageStream_request_id;
+var _MessageStream_logger;
+var _MessageStream_getFinalMessage;
+var _MessageStream_getFinalText;
+var _MessageStream_handleError;
+var _MessageStream_beginRequest;
+var _MessageStream_addStreamEvent;
+var _MessageStream_endRequest;
+var _MessageStream_accumulateMessage;
+var JSON_BUF_PROPERTY2 = "__json_buf";
+function tracksToolInput2(content) {
+  return content.type === "tool_use" || content.type === "server_tool_use";
+}
+var MessageStream = class _MessageStream {
+  constructor(params, opts) {
+    _MessageStream_instances.add(this);
+    this.messages = [];
+    this.receivedMessages = [];
+    _MessageStream_currentMessageSnapshot.set(this, void 0);
+    _MessageStream_params.set(this, null);
+    this.controller = new AbortController();
+    _MessageStream_connectedPromise.set(this, void 0);
+    _MessageStream_resolveConnectedPromise.set(this, () => {
+    });
+    _MessageStream_rejectConnectedPromise.set(this, () => {
+    });
+    _MessageStream_endPromise.set(this, void 0);
+    _MessageStream_resolveEndPromise.set(this, () => {
+    });
+    _MessageStream_rejectEndPromise.set(this, () => {
+    });
+    _MessageStream_listeners.set(this, {});
+    _MessageStream_ended.set(this, false);
+    _MessageStream_errored.set(this, false);
+    _MessageStream_aborted.set(this, false);
+    _MessageStream_catchingPromiseCreated.set(this, false);
+    _MessageStream_response.set(this, void 0);
+    _MessageStream_request_id.set(this, void 0);
+    _MessageStream_logger.set(this, void 0);
+    _MessageStream_handleError.set(this, (error) => {
+      __classPrivateFieldSet(this, _MessageStream_errored, true, "f");
+      if (isAbortError(error)) {
+        error = new APIUserAbortError();
+      }
+      if (error instanceof APIUserAbortError) {
+        __classPrivateFieldSet(this, _MessageStream_aborted, true, "f");
+        return this._emit("abort", error);
+      }
+      if (error instanceof AnthropicError) {
+        return this._emit("error", error);
+      }
+      if (error instanceof Error) {
+        const anthropicError = new AnthropicError(error.message);
+        anthropicError.cause = error;
+        return this._emit("error", anthropicError);
+      }
+      return this._emit("error", new AnthropicError(String(error)));
+    });
+    __classPrivateFieldSet(this, _MessageStream_connectedPromise, new Promise((resolve, reject) => {
+      __classPrivateFieldSet(this, _MessageStream_resolveConnectedPromise, resolve, "f");
+      __classPrivateFieldSet(this, _MessageStream_rejectConnectedPromise, reject, "f");
+    }), "f");
+    __classPrivateFieldSet(this, _MessageStream_endPromise, new Promise((resolve, reject) => {
+      __classPrivateFieldSet(this, _MessageStream_resolveEndPromise, resolve, "f");
+      __classPrivateFieldSet(this, _MessageStream_rejectEndPromise, reject, "f");
+    }), "f");
+    __classPrivateFieldGet(this, _MessageStream_connectedPromise, "f").catch(() => {
+    });
+    __classPrivateFieldGet(this, _MessageStream_endPromise, "f").catch(() => {
+    });
+    __classPrivateFieldSet(this, _MessageStream_params, params, "f");
+    __classPrivateFieldSet(this, _MessageStream_logger, opts?.logger ?? console, "f");
+  }
+  get response() {
+    return __classPrivateFieldGet(this, _MessageStream_response, "f");
+  }
+  get request_id() {
+    return __classPrivateFieldGet(this, _MessageStream_request_id, "f");
+  }
+  /**
+   * Returns the `MessageStream` data, the raw `Response` instance and the ID of the request,
+   * returned vie the `request-id` header which is useful for debugging requests and resporting
+   * issues to Anthropic.
+   *
+   * This is the same as the `APIPromise.withResponse()` method.
+   *
+   * This method will raise an error if you created the stream using `MessageStream.fromReadableStream`
+   * as no `Response` is available.
+   */
+  async withResponse() {
+    __classPrivateFieldSet(this, _MessageStream_catchingPromiseCreated, true, "f");
+    const response = await __classPrivateFieldGet(this, _MessageStream_connectedPromise, "f");
+    if (!response) {
+      throw new Error("Could not resolve a `Response` object");
+    }
+    return {
+      data: this,
+      response,
+      request_id: response.headers.get("request-id")
+    };
+  }
+  /**
+   * Intended for use on the frontend, consuming a stream produced with
+   * `.toReadableStream()` on the backend.
+   *
+   * Note that messages sent to the model do not appear in `.on('message')`
+   * in this context.
+   */
+  static fromReadableStream(stream) {
+    const runner = new _MessageStream(null);
+    runner._run(() => runner._fromReadableStream(stream));
+    return runner;
+  }
+  static createMessage(messages, params, options, { logger } = {}) {
+    const runner = new _MessageStream(params, { logger });
+    for (const message of params.messages) {
+      runner._addMessageParam(message);
+    }
+    __classPrivateFieldSet(runner, _MessageStream_params, { ...params, stream: true }, "f");
+    runner._run(() => runner._createMessage(messages, { ...params, stream: true }, { ...options, headers: { ...options?.headers, "X-Stainless-Helper-Method": "stream" } }));
+    return runner;
+  }
+  _run(executor) {
+    executor().then(() => {
+      this._emitFinal();
+      this._emit("end");
+    }, __classPrivateFieldGet(this, _MessageStream_handleError, "f"));
+  }
+  _addMessageParam(message) {
+    this.messages.push(message);
+  }
+  _addMessage(message, emit = true) {
+    this.receivedMessages.push(message);
+    if (emit) {
+      this._emit("message", message);
+    }
+  }
+  async _createMessage(messages, params, options) {
+    const signal = options?.signal;
+    let abortHandler;
+    if (signal) {
+      if (signal.aborted)
+        this.controller.abort();
+      abortHandler = this.controller.abort.bind(this.controller);
+      signal.addEventListener("abort", abortHandler);
+    }
+    try {
+      __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_beginRequest).call(this);
+      const { response, data: stream } = await messages.create({ ...params, stream: true }, { ...options, signal: this.controller.signal }).withResponse();
+      this._connected(response);
+      for await (const event of stream) {
+        __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_addStreamEvent).call(this, event);
+      }
+      if (stream.controller.signal?.aborted) {
+        throw new APIUserAbortError();
+      }
+      __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_endRequest).call(this);
+    } finally {
+      if (signal && abortHandler) {
+        signal.removeEventListener("abort", abortHandler);
+      }
+    }
+  }
+  _connected(response) {
+    if (this.ended)
+      return;
+    __classPrivateFieldSet(this, _MessageStream_response, response, "f");
+    __classPrivateFieldSet(this, _MessageStream_request_id, response?.headers.get("request-id"), "f");
+    __classPrivateFieldGet(this, _MessageStream_resolveConnectedPromise, "f").call(this, response);
+    this._emit("connect");
+  }
+  get ended() {
+    return __classPrivateFieldGet(this, _MessageStream_ended, "f");
+  }
+  get errored() {
+    return __classPrivateFieldGet(this, _MessageStream_errored, "f");
+  }
+  get aborted() {
+    return __classPrivateFieldGet(this, _MessageStream_aborted, "f");
+  }
+  abort() {
+    this.controller.abort();
+  }
+  /**
+   * Adds the listener function to the end of the listeners array for the event.
+   * No checks are made to see if the listener has already been added. Multiple calls passing
+   * the same combination of event and listener will result in the listener being added, and
+   * called, multiple times.
+   * @returns this MessageStream, so that calls can be chained
+   */
+  on(event, listener) {
+    const listeners = __classPrivateFieldGet(this, _MessageStream_listeners, "f")[event] || (__classPrivateFieldGet(this, _MessageStream_listeners, "f")[event] = []);
+    listeners.push({ listener });
+    return this;
+  }
+  /**
+   * Removes the specified listener from the listener array for the event.
+   * off() will remove, at most, one instance of a listener from the listener array. If any single
+   * listener has been added multiple times to the listener array for the specified event, then
+   * off() must be called multiple times to remove each instance.
+   * @returns this MessageStream, so that calls can be chained
+   */
+  off(event, listener) {
+    const listeners = __classPrivateFieldGet(this, _MessageStream_listeners, "f")[event];
+    if (!listeners)
+      return this;
+    const index = listeners.findIndex((l) => l.listener === listener);
+    if (index >= 0)
+      listeners.splice(index, 1);
+    return this;
+  }
+  /**
+   * Adds a one-time listener function for the event. The next time the event is triggered,
+   * this listener is removed and then invoked.
+   * @returns this MessageStream, so that calls can be chained
+   */
+  once(event, listener) {
+    const listeners = __classPrivateFieldGet(this, _MessageStream_listeners, "f")[event] || (__classPrivateFieldGet(this, _MessageStream_listeners, "f")[event] = []);
+    listeners.push({ listener, once: true });
+    return this;
+  }
+  /**
+   * This is similar to `.once()`, but returns a Promise that resolves the next time
+   * the event is triggered, instead of calling a listener callback.
+   * @returns a Promise that resolves the next time given event is triggered,
+   * or rejects if an error is emitted.  (If you request the 'error' event,
+   * returns a promise that resolves with the error).
+   *
+   * Example:
+   *
+   *   const message = await stream.emitted('message') // rejects if the stream errors
+   */
+  emitted(event) {
+    return new Promise((resolve, reject) => {
+      __classPrivateFieldSet(this, _MessageStream_catchingPromiseCreated, true, "f");
+      if (event !== "error")
+        this.once("error", reject);
+      this.once(event, resolve);
+    });
+  }
+  async done() {
+    __classPrivateFieldSet(this, _MessageStream_catchingPromiseCreated, true, "f");
+    await __classPrivateFieldGet(this, _MessageStream_endPromise, "f");
+  }
+  get currentMessage() {
+    return __classPrivateFieldGet(this, _MessageStream_currentMessageSnapshot, "f");
+  }
+  /**
+   * @returns a promise that resolves with the the final assistant Message response,
+   * or rejects if an error occurred or the stream ended prematurely without producing a Message.
+   * If structured outputs were used, this will be a ParsedMessage with a `parsed_output` field.
+   */
+  async finalMessage() {
+    await this.done();
+    return __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_getFinalMessage).call(this);
+  }
+  /**
+   * @returns a promise that resolves with the the final assistant Message's text response, concatenated
+   * together if there are more than one text blocks.
+   * Rejects if an error occurred or the stream ended prematurely without producing a Message.
+   */
+  async finalText() {
+    await this.done();
+    return __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_getFinalText).call(this);
+  }
+  _emit(event, ...args) {
+    if (__classPrivateFieldGet(this, _MessageStream_ended, "f"))
+      return;
+    if (event === "end") {
+      __classPrivateFieldSet(this, _MessageStream_ended, true, "f");
+      __classPrivateFieldGet(this, _MessageStream_resolveEndPromise, "f").call(this);
+    }
+    const listeners = __classPrivateFieldGet(this, _MessageStream_listeners, "f")[event];
+    if (listeners) {
+      __classPrivateFieldGet(this, _MessageStream_listeners, "f")[event] = listeners.filter((l) => !l.once);
+      listeners.forEach(({ listener }) => listener(...args));
+    }
+    if (event === "abort") {
+      const error = args[0];
+      if (!__classPrivateFieldGet(this, _MessageStream_catchingPromiseCreated, "f") && !listeners?.length) {
+        Promise.reject(error);
+      }
+      __classPrivateFieldGet(this, _MessageStream_rejectConnectedPromise, "f").call(this, error);
+      __classPrivateFieldGet(this, _MessageStream_rejectEndPromise, "f").call(this, error);
+      this._emit("end");
+      return;
+    }
+    if (event === "error") {
+      const error = args[0];
+      if (!__classPrivateFieldGet(this, _MessageStream_catchingPromiseCreated, "f") && !listeners?.length) {
+        Promise.reject(error);
+      }
+      __classPrivateFieldGet(this, _MessageStream_rejectConnectedPromise, "f").call(this, error);
+      __classPrivateFieldGet(this, _MessageStream_rejectEndPromise, "f").call(this, error);
+      this._emit("end");
+    }
+  }
+  _emitFinal() {
+    const finalMessage = this.receivedMessages.at(-1);
+    if (finalMessage) {
+      this._emit("finalMessage", __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_getFinalMessage).call(this));
+    }
+  }
+  async _fromReadableStream(readableStream, options) {
+    const signal = options?.signal;
+    let abortHandler;
+    if (signal) {
+      if (signal.aborted)
+        this.controller.abort();
+      abortHandler = this.controller.abort.bind(this.controller);
+      signal.addEventListener("abort", abortHandler);
+    }
+    try {
+      __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_beginRequest).call(this);
+      this._connected(null);
+      const stream = Stream.fromReadableStream(readableStream, this.controller);
+      for await (const event of stream) {
+        __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_addStreamEvent).call(this, event);
+      }
+      if (stream.controller.signal?.aborted) {
+        throw new APIUserAbortError();
+      }
+      __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_endRequest).call(this);
+    } finally {
+      if (signal && abortHandler) {
+        signal.removeEventListener("abort", abortHandler);
+      }
+    }
+  }
+  [(_MessageStream_currentMessageSnapshot = /* @__PURE__ */ new WeakMap(), _MessageStream_params = /* @__PURE__ */ new WeakMap(), _MessageStream_connectedPromise = /* @__PURE__ */ new WeakMap(), _MessageStream_resolveConnectedPromise = /* @__PURE__ */ new WeakMap(), _MessageStream_rejectConnectedPromise = /* @__PURE__ */ new WeakMap(), _MessageStream_endPromise = /* @__PURE__ */ new WeakMap(), _MessageStream_resolveEndPromise = /* @__PURE__ */ new WeakMap(), _MessageStream_rejectEndPromise = /* @__PURE__ */ new WeakMap(), _MessageStream_listeners = /* @__PURE__ */ new WeakMap(), _MessageStream_ended = /* @__PURE__ */ new WeakMap(), _MessageStream_errored = /* @__PURE__ */ new WeakMap(), _MessageStream_aborted = /* @__PURE__ */ new WeakMap(), _MessageStream_catchingPromiseCreated = /* @__PURE__ */ new WeakMap(), _MessageStream_response = /* @__PURE__ */ new WeakMap(), _MessageStream_request_id = /* @__PURE__ */ new WeakMap(), _MessageStream_logger = /* @__PURE__ */ new WeakMap(), _MessageStream_handleError = /* @__PURE__ */ new WeakMap(), _MessageStream_instances = /* @__PURE__ */ new WeakSet(), _MessageStream_getFinalMessage = function _MessageStream_getFinalMessage2() {
+    if (this.receivedMessages.length === 0) {
+      throw new AnthropicError("stream ended without producing a Message with role=assistant");
+    }
+    return this.receivedMessages.at(-1);
+  }, _MessageStream_getFinalText = function _MessageStream_getFinalText2() {
+    if (this.receivedMessages.length === 0) {
+      throw new AnthropicError("stream ended without producing a Message with role=assistant");
+    }
+    const textBlocks = this.receivedMessages.at(-1).content.filter((block) => block.type === "text").map((block) => block.text);
+    if (textBlocks.length === 0) {
+      throw new AnthropicError("stream ended without producing a content block with type=text");
+    }
+    return textBlocks.join(" ");
+  }, _MessageStream_beginRequest = function _MessageStream_beginRequest2() {
+    if (this.ended)
+      return;
+    __classPrivateFieldSet(this, _MessageStream_currentMessageSnapshot, void 0, "f");
+  }, _MessageStream_addStreamEvent = function _MessageStream_addStreamEvent2(event) {
+    if (this.ended)
+      return;
+    const messageSnapshot = __classPrivateFieldGet(this, _MessageStream_instances, "m", _MessageStream_accumulateMessage).call(this, event);
+    this._emit("streamEvent", event, messageSnapshot);
+    switch (event.type) {
+      case "content_block_delta": {
+        const content = messageSnapshot.content.at(-1);
+        switch (event.delta.type) {
+          case "text_delta": {
+            if (content.type === "text") {
+              this._emit("text", event.delta.text, content.text || "");
+            }
+            break;
+          }
+          case "citations_delta": {
+            if (content.type === "text") {
+              this._emit("citation", event.delta.citation, content.citations ?? []);
+            }
+            break;
+          }
+          case "input_json_delta": {
+            if (tracksToolInput2(content) && content.input) {
+              this._emit("inputJson", event.delta.partial_json, content.input);
+            }
+            break;
+          }
+          case "thinking_delta": {
+            if (content.type === "thinking") {
+              this._emit("thinking", event.delta.thinking, content.thinking);
+            }
+            break;
+          }
+          case "signature_delta": {
+            if (content.type === "thinking") {
+              this._emit("signature", content.signature);
+            }
+            break;
+          }
+          default:
+            checkNever2(event.delta);
+        }
+        break;
+      }
+      case "message_stop": {
+        this._addMessageParam(messageSnapshot);
+        this._addMessage(maybeParseMessage(messageSnapshot, __classPrivateFieldGet(this, _MessageStream_params, "f"), { logger: __classPrivateFieldGet(this, _MessageStream_logger, "f") }), true);
+        break;
+      }
+      case "content_block_stop": {
+        this._emit("contentBlock", messageSnapshot.content.at(-1));
+        break;
+      }
+      case "message_start": {
+        __classPrivateFieldSet(this, _MessageStream_currentMessageSnapshot, messageSnapshot, "f");
+        break;
+      }
+      case "content_block_start":
+      case "message_delta":
+        break;
+    }
+  }, _MessageStream_endRequest = function _MessageStream_endRequest2() {
+    if (this.ended) {
+      throw new AnthropicError(`stream has ended, this shouldn't happen`);
+    }
+    const snapshot = __classPrivateFieldGet(this, _MessageStream_currentMessageSnapshot, "f");
+    if (!snapshot) {
+      throw new AnthropicError(`request ended without sending any chunks`);
+    }
+    __classPrivateFieldSet(this, _MessageStream_currentMessageSnapshot, void 0, "f");
+    return maybeParseMessage(snapshot, __classPrivateFieldGet(this, _MessageStream_params, "f"), { logger: __classPrivateFieldGet(this, _MessageStream_logger, "f") });
+  }, _MessageStream_accumulateMessage = function _MessageStream_accumulateMessage2(event) {
+    let snapshot = __classPrivateFieldGet(this, _MessageStream_currentMessageSnapshot, "f");
+    if (event.type === "message_start") {
+      if (snapshot) {
+        throw new AnthropicError(`Unexpected event order, got ${event.type} before receiving "message_stop"`);
+      }
+      return event.message;
+    }
+    if (!snapshot) {
+      throw new AnthropicError(`Unexpected event order, got ${event.type} before "message_start"`);
+    }
+    switch (event.type) {
+      case "message_stop":
+        return snapshot;
+      case "message_delta":
+        snapshot.stop_reason = event.delta.stop_reason;
+        snapshot.stop_sequence = event.delta.stop_sequence;
+        snapshot.usage.output_tokens = event.usage.output_tokens;
+        if (event.usage.input_tokens != null) {
+          snapshot.usage.input_tokens = event.usage.input_tokens;
+        }
+        if (event.usage.cache_creation_input_tokens != null) {
+          snapshot.usage.cache_creation_input_tokens = event.usage.cache_creation_input_tokens;
+        }
+        if (event.usage.cache_read_input_tokens != null) {
+          snapshot.usage.cache_read_input_tokens = event.usage.cache_read_input_tokens;
+        }
+        if (event.usage.server_tool_use != null) {
+          snapshot.usage.server_tool_use = event.usage.server_tool_use;
+        }
+        return snapshot;
+      case "content_block_start":
+        snapshot.content.push({ ...event.content_block });
+        return snapshot;
+      case "content_block_delta": {
+        const snapshotContent = snapshot.content.at(event.index);
+        switch (event.delta.type) {
+          case "text_delta": {
+            if (snapshotContent?.type === "text") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                text: (snapshotContent.text || "") + event.delta.text
+              };
+            }
+            break;
+          }
+          case "citations_delta": {
+            if (snapshotContent?.type === "text") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                citations: [...snapshotContent.citations ?? [], event.delta.citation]
+              };
+            }
+            break;
+          }
+          case "input_json_delta": {
+            if (snapshotContent && tracksToolInput2(snapshotContent)) {
+              let jsonBuf = snapshotContent[JSON_BUF_PROPERTY2] || "";
+              jsonBuf += event.delta.partial_json;
+              const newContent = { ...snapshotContent };
+              Object.defineProperty(newContent, JSON_BUF_PROPERTY2, {
+                value: jsonBuf,
+                enumerable: false,
+                writable: true
+              });
+              if (jsonBuf) {
+                newContent.input = partialParse(jsonBuf);
+              }
+              snapshot.content[event.index] = newContent;
+            }
+            break;
+          }
+          case "thinking_delta": {
+            if (snapshotContent?.type === "thinking") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                thinking: snapshotContent.thinking + event.delta.thinking
+              };
+            }
+            break;
+          }
+          case "signature_delta": {
+            if (snapshotContent?.type === "thinking") {
+              snapshot.content[event.index] = {
+                ...snapshotContent,
+                signature: event.delta.signature
+              };
+            }
+            break;
+          }
+          default:
+            checkNever2(event.delta);
+        }
+        return snapshot;
+      }
+      case "content_block_stop":
+        return snapshot;
+    }
+  }, Symbol.asyncIterator)]() {
+    const pushQueue = [];
+    const readQueue = [];
+    let done = false;
+    this.on("streamEvent", (event) => {
+      const reader = readQueue.shift();
+      if (reader) {
+        reader.resolve(event);
+      } else {
+        pushQueue.push(event);
+      }
+    });
+    this.on("end", () => {
+      done = true;
+      for (const reader of readQueue) {
+        reader.resolve(void 0);
+      }
+      readQueue.length = 0;
+    });
+    this.on("abort", (err) => {
+      done = true;
+      for (const reader of readQueue) {
+        reader.reject(err);
+      }
+      readQueue.length = 0;
+    });
+    this.on("error", (err) => {
+      done = true;
+      for (const reader of readQueue) {
+        reader.reject(err);
+      }
+      readQueue.length = 0;
+    });
+    return {
+      next: async () => {
+        if (!pushQueue.length) {
+          if (done) {
+            return { value: void 0, done: true };
+          }
+          return new Promise((resolve, reject) => readQueue.push({ resolve, reject })).then((chunk2) => chunk2 ? { value: chunk2, done: false } : { value: void 0, done: true });
+        }
+        const chunk = pushQueue.shift();
+        return { value: chunk, done: false };
+      },
+      return: async () => {
+        this.abort();
+        return { value: void 0, done: true };
+      }
+    };
+  }
+  toReadableStream() {
+    const stream = new Stream(this[Symbol.asyncIterator].bind(this), this.controller);
+    return stream.toReadableStream();
+  }
+};
+function checkNever2(x) {
+}
+
+// node_modules/@anthropic-ai/sdk/resources/messages/batches.mjs
+var Batches2 = class extends APIResource {
+  /**
+   * Send a batch of Message creation requests.
+   *
+   * The Message Batches API can be used to process multiple Messages API requests at
+   * once. Once a Message Batch is created, it begins processing immediately. Batches
+   * can take up to 24 hours to complete.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const messageBatch = await client.messages.batches.create({
+   *   requests: [
+   *     {
+   *       custom_id: 'my-custom-id-1',
+   *       params: {
+   *         max_tokens: 1024,
+   *         messages: [
+   *           { content: 'Hello, world', role: 'user' },
+   *         ],
+   *         model: 'claude-opus-4-6',
+   *       },
+   *     },
+   *   ],
+   * });
+   * ```
+   */
+  create(body, options) {
+    return this._client.post("/v1/messages/batches", { body, ...options });
+  }
+  /**
+   * This endpoint is idempotent and can be used to poll for Message Batch
+   * completion. To access the results of a Message Batch, make a request to the
+   * `results_url` field in the response.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const messageBatch = await client.messages.batches.retrieve(
+   *   'message_batch_id',
+   * );
+   * ```
+   */
+  retrieve(messageBatchID, options) {
+    return this._client.get(path4`/v1/messages/batches/${messageBatchID}`, options);
+  }
+  /**
+   * List all Message Batches within a Workspace. Most recently created batches are
+   * returned first.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * // Automatically fetches more pages as needed.
+   * for await (const messageBatch of client.messages.batches.list()) {
+   *   // ...
+   * }
+   * ```
+   */
+  list(query = {}, options) {
+    return this._client.getAPIList("/v1/messages/batches", Page, { query, ...options });
+  }
+  /**
+   * Delete a Message Batch.
+   *
+   * Message Batches can only be deleted once they've finished processing. If you'd
+   * like to delete an in-progress batch, you must first cancel it.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const deletedMessageBatch =
+   *   await client.messages.batches.delete('message_batch_id');
+   * ```
+   */
+  delete(messageBatchID, options) {
+    return this._client.delete(path4`/v1/messages/batches/${messageBatchID}`, options);
+  }
+  /**
+   * Batches may be canceled any time before processing ends. Once cancellation is
+   * initiated, the batch enters a `canceling` state, at which time the system may
+   * complete any in-progress, non-interruptible requests before finalizing
+   * cancellation.
+   *
+   * The number of canceled requests is specified in `request_counts`. To determine
+   * which requests were canceled, check the individual results within the batch.
+   * Note that cancellation may not result in any canceled requests if they were
+   * non-interruptible.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const messageBatch = await client.messages.batches.cancel(
+   *   'message_batch_id',
+   * );
+   * ```
+   */
+  cancel(messageBatchID, options) {
+    return this._client.post(path4`/v1/messages/batches/${messageBatchID}/cancel`, options);
+  }
+  /**
+   * Streams the results of a Message Batch as a `.jsonl` file.
+   *
+   * Each line in the file is a JSON object containing the result of a single request
+   * in the Message Batch. Results are not guaranteed to be in the same order as
+   * requests. Use the `custom_id` field to match results to requests.
+   *
+   * Learn more about the Message Batches API in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/batch-processing)
+   *
+   * @example
+   * ```ts
+   * const messageBatchIndividualResponse =
+   *   await client.messages.batches.results('message_batch_id');
+   * ```
+   */
+  async results(messageBatchID, options) {
+    const batch = await this.retrieve(messageBatchID);
+    if (!batch.results_url) {
+      throw new AnthropicError(`No batch \`results_url\`; Has it finished processing? ${batch.processing_status} - ${batch.id}`);
+    }
+    return this._client.get(batch.results_url, {
+      ...options,
+      headers: buildHeaders([{ Accept: "application/binary" }, options?.headers]),
+      stream: true,
+      __binaryResponse: true
+    })._thenUnwrap((_, props) => JSONLDecoder.fromResponse(props.response, props.controller));
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/resources/messages/messages.mjs
+var Messages2 = class extends APIResource {
+  constructor() {
+    super(...arguments);
+    this.batches = new Batches2(this._client);
+  }
+  create(body, options) {
+    if (body.model in DEPRECATED_MODELS2) {
+      console.warn(`The model '${body.model}' is deprecated and will reach end-of-life on ${DEPRECATED_MODELS2[body.model]}
+Please migrate to a newer model. Visit https://docs.anthropic.com/en/docs/resources/model-deprecations for more information.`);
+    }
+    if (body.model in MODELS_TO_WARN_WITH_THINKING_ENABLED2 && body.thinking && body.thinking.type === "enabled") {
+      console.warn(`Using Claude with ${body.model} and 'thinking.type=enabled' is deprecated. Use 'thinking.type=adaptive' instead which results in better model performance in our testing: https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking`);
+    }
+    let timeout = this._client._options.timeout;
+    if (!body.stream && timeout == null) {
+      const maxNonstreamingTokens = MODEL_NONSTREAMING_TOKENS[body.model] ?? void 0;
+      timeout = this._client.calculateNonstreamingTimeout(body.max_tokens, maxNonstreamingTokens);
+    }
+    const helperHeader = stainlessHelperHeader(body.tools, body.messages);
+    return this._client.post("/v1/messages", {
+      body,
+      timeout: timeout ?? 6e5,
+      ...options,
+      headers: buildHeaders([helperHeader, options?.headers]),
+      stream: body.stream ?? false
+    });
+  }
+  /**
+   * Send a structured list of input messages with text and/or image content, along with an expected `output_config.format` and
+   * the response will be automatically parsed and available in the `parsed_output` property of the message.
+   *
+   * @example
+   * ```ts
+   * const message = await client.messages.parse({
+   *   model: 'claude-sonnet-4-5-20250929',
+   *   max_tokens: 1024,
+   *   messages: [{ role: 'user', content: 'What is 2+2?' }],
+   *   output_config: {
+   *     format: zodOutputFormat(z.object({ answer: z.number() })),
+   *   },
+   * });
+   *
+   * console.log(message.parsed_output?.answer); // 4
+   * ```
+   */
+  parse(params, options) {
+    return this.create(params, options).then((message) => parseMessage(message, params, { logger: this._client.logger ?? console }));
+  }
+  /**
+   * Create a Message stream.
+   *
+   * If `output_config.format` is provided with a parseable format (like `zodOutputFormat()`),
+   * the final message will include a `parsed_output` property with the parsed content.
+   *
+   * @example
+   * ```ts
+   * const stream = client.messages.stream({
+   *   model: 'claude-sonnet-4-5-20250929',
+   *   max_tokens: 1024,
+   *   messages: [{ role: 'user', content: 'What is 2+2?' }],
+   *   output_config: {
+   *     format: zodOutputFormat(z.object({ answer: z.number() })),
+   *   },
+   * });
+   *
+   * const message = await stream.finalMessage();
+   * console.log(message.parsed_output?.answer); // 4
+   * ```
+   */
+  stream(body, options) {
+    return MessageStream.createMessage(this, body, options, { logger: this._client.logger ?? console });
+  }
+  /**
+   * Count the number of tokens in a Message.
+   *
+   * The Token Count API can be used to count the number of tokens in a Message,
+   * including tools, images, and documents, without creating it.
+   *
+   * Learn more about token counting in our
+   * [user guide](https://docs.claude.com/en/docs/build-with-claude/token-counting)
+   *
+   * @example
+   * ```ts
+   * const messageTokensCount =
+   *   await client.messages.countTokens({
+   *     messages: [{ content: 'string', role: 'user' }],
+   *     model: 'claude-opus-4-6',
+   *   });
+   * ```
+   */
+  countTokens(body, options) {
+    return this._client.post("/v1/messages/count_tokens", { body, ...options });
+  }
+};
+var DEPRECATED_MODELS2 = {
+  "claude-1.3": "November 6th, 2024",
+  "claude-1.3-100k": "November 6th, 2024",
+  "claude-instant-1.1": "November 6th, 2024",
+  "claude-instant-1.1-100k": "November 6th, 2024",
+  "claude-instant-1.2": "November 6th, 2024",
+  "claude-3-sonnet-20240229": "July 21st, 2025",
+  "claude-3-opus-20240229": "January 5th, 2026",
+  "claude-2.1": "July 21st, 2025",
+  "claude-2.0": "July 21st, 2025",
+  "claude-3-7-sonnet-latest": "February 19th, 2026",
+  "claude-3-7-sonnet-20250219": "February 19th, 2026",
+  "claude-3-5-haiku-latest": "February 19th, 2026",
+  "claude-3-5-haiku-20241022": "February 19th, 2026"
+};
+var MODELS_TO_WARN_WITH_THINKING_ENABLED2 = ["claude-opus-4-6"];
+Messages2.Batches = Batches2;
+
+// node_modules/@anthropic-ai/sdk/resources/models.mjs
+var Models2 = class extends APIResource {
+  /**
+   * Get a specific model.
+   *
+   * The Models API response can be used to determine information about a specific
+   * model or resolve a model alias to a model ID.
+   */
+  retrieve(modelID, params = {}, options) {
+    const { betas } = params ?? {};
+    return this._client.get(path4`/v1/models/${modelID}`, {
+      ...options,
+      headers: buildHeaders([
+        { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
+        options?.headers
+      ])
+    });
+  }
+  /**
+   * List available models.
+   *
+   * The Models API response can be used to determine which models are available for
+   * use in the API. More recently released models are listed first.
+   */
+  list(params = {}, options) {
+    const { betas, ...query } = params ?? {};
+    return this._client.getAPIList("/v1/models", Page, {
+      query,
+      ...options,
+      headers: buildHeaders([
+        { ...betas?.toString() != null ? { "anthropic-beta": betas?.toString() } : void 0 },
+        options?.headers
+      ])
+    });
+  }
+};
+
+// node_modules/@anthropic-ai/sdk/internal/utils/env.mjs
+var readEnv = (env) => {
+  if (typeof globalThis.process !== "undefined") {
+    return globalThis.process.env?.[env]?.trim() ?? void 0;
+  }
+  if (typeof globalThis.Deno !== "undefined") {
+    return globalThis.Deno.env?.get?.(env)?.trim();
+  }
+  return void 0;
+};
+
+// node_modules/@anthropic-ai/sdk/client.mjs
+var _BaseAnthropic_instances;
+var _a;
+var _BaseAnthropic_encoder;
+var _BaseAnthropic_baseURLOverridden;
+var HUMAN_PROMPT = "\\n\\nHuman:";
+var AI_PROMPT = "\\n\\nAssistant:";
+var BaseAnthropic = class {
+  /**
+   * API Client for interfacing with the Anthropic API.
+   *
+   * @param {string | null | undefined} [opts.apiKey=process.env['ANTHROPIC_API_KEY'] ?? null]
+   * @param {string | null | undefined} [opts.authToken=process.env['ANTHROPIC_AUTH_TOKEN'] ?? null]
+   * @param {string} [opts.baseURL=process.env['ANTHROPIC_BASE_URL'] ?? https://api.anthropic.com] - Override the default base URL for the API.
+   * @param {number} [opts.timeout=10 minutes] - The maximum amount of time (in milliseconds) the client will wait for a response before timing out.
+   * @param {MergedRequestInit} [opts.fetchOptions] - Additional `RequestInit` options to be passed to `fetch` calls.
+   * @param {Fetch} [opts.fetch] - Specify a custom `fetch` function implementation.
+   * @param {number} [opts.maxRetries=2] - The maximum number of times the client will retry a request.
+   * @param {HeadersLike} opts.defaultHeaders - Default headers to include with every request to the API.
+   * @param {Record<string, string | undefined>} opts.defaultQuery - Default query parameters to include with every request to the API.
+   * @param {boolean} [opts.dangerouslyAllowBrowser=false] - By default, client-side use of this library is not allowed, as it risks exposing your secret API credentials to attackers.
+   */
+  constructor({ baseURL = readEnv("ANTHROPIC_BASE_URL"), apiKey = readEnv("ANTHROPIC_API_KEY") ?? null, authToken = readEnv("ANTHROPIC_AUTH_TOKEN") ?? null, ...opts } = {}) {
+    _BaseAnthropic_instances.add(this);
+    _BaseAnthropic_encoder.set(this, void 0);
+    const options = {
+      apiKey,
+      authToken,
+      ...opts,
+      baseURL: baseURL || `https://api.anthropic.com`
+    };
+    if (!options.dangerouslyAllowBrowser && isRunningInBrowser()) {
+      throw new AnthropicError("It looks like you're running in a browser-like environment.\n\nThis is disabled by default, as it risks exposing your secret API credentials to attackers.\nIf you understand the risks and have appropriate mitigations in place,\nyou can set the `dangerouslyAllowBrowser` option to `true`, e.g.,\n\nnew Anthropic({ apiKey, dangerouslyAllowBrowser: true });\n");
+    }
+    this.baseURL = options.baseURL;
+    this.timeout = options.timeout ?? _a.DEFAULT_TIMEOUT;
+    this.logger = options.logger ?? console;
+    const defaultLogLevel = "warn";
+    this.logLevel = defaultLogLevel;
+    this.logLevel = parseLogLevel(options.logLevel, "ClientOptions.logLevel", this) ?? parseLogLevel(readEnv("ANTHROPIC_LOG"), "process.env['ANTHROPIC_LOG']", this) ?? defaultLogLevel;
+    this.fetchOptions = options.fetchOptions;
+    this.maxRetries = options.maxRetries ?? 2;
+    this.fetch = options.fetch ?? getDefaultFetch();
+    __classPrivateFieldSet(this, _BaseAnthropic_encoder, FallbackEncoder, "f");
+    this._options = options;
+    this.apiKey = typeof apiKey === "string" ? apiKey : null;
+    this.authToken = authToken;
+  }
+  /**
+   * Create a new client instance re-using the same options given to the current client with optional overriding.
+   */
+  withOptions(options) {
+    const client = new this.constructor({
+      ...this._options,
+      baseURL: this.baseURL,
+      maxRetries: this.maxRetries,
+      timeout: this.timeout,
+      logger: this.logger,
+      logLevel: this.logLevel,
+      fetch: this.fetch,
+      fetchOptions: this.fetchOptions,
+      apiKey: this.apiKey,
+      authToken: this.authToken,
+      ...options
+    });
+    return client;
+  }
+  defaultQuery() {
+    return this._options.defaultQuery;
+  }
+  validateHeaders({ values, nulls }) {
+    if (values.get("x-api-key") || values.get("authorization")) {
+      return;
+    }
+    if (this.apiKey && values.get("x-api-key")) {
+      return;
+    }
+    if (nulls.has("x-api-key")) {
+      return;
+    }
+    if (this.authToken && values.get("authorization")) {
+      return;
+    }
+    if (nulls.has("authorization")) {
+      return;
+    }
+    throw new Error('Could not resolve authentication method. Expected either apiKey or authToken to be set. Or for one of the "X-Api-Key" or "Authorization" headers to be explicitly omitted');
+  }
+  async authHeaders(opts) {
+    return buildHeaders([await this.apiKeyAuth(opts), await this.bearerAuth(opts)]);
+  }
+  async apiKeyAuth(opts) {
+    if (this.apiKey == null) {
+      return void 0;
+    }
+    return buildHeaders([{ "X-Api-Key": this.apiKey }]);
+  }
+  async bearerAuth(opts) {
+    if (this.authToken == null) {
+      return void 0;
+    }
+    return buildHeaders([{ Authorization: `Bearer ${this.authToken}` }]);
+  }
+  /**
+   * Basic re-implementation of `qs.stringify` for primitive types.
+   */
+  stringifyQuery(query) {
+    return Object.entries(query).filter(([_, value]) => typeof value !== "undefined").map(([key, value]) => {
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+        return `${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+      }
+      if (value === null) {
+        return `${encodeURIComponent(key)}=`;
+      }
+      throw new AnthropicError(`Cannot stringify type ${typeof value}; Expected string, number, boolean, or null. If you need to pass nested query parameters, you can manually encode them, e.g. { query: { 'foo[key1]': value1, 'foo[key2]': value2 } }, and please open a GitHub issue requesting better support for your use case.`);
+    }).join("&");
+  }
+  getUserAgent() {
+    return `${this.constructor.name}/JS ${VERSION}`;
+  }
+  defaultIdempotencyKey() {
+    return `stainless-node-retry-${uuid4()}`;
+  }
+  makeStatusError(status, error, message, headers) {
+    return APIError.generate(status, error, message, headers);
+  }
+  buildURL(path7, query, defaultBaseURL) {
+    const baseURL = !__classPrivateFieldGet(this, _BaseAnthropic_instances, "m", _BaseAnthropic_baseURLOverridden).call(this) && defaultBaseURL || this.baseURL;
+    const url = isAbsoluteURL(path7) ? new URL(path7) : new URL(baseURL + (baseURL.endsWith("/") && path7.startsWith("/") ? path7.slice(1) : path7));
+    const defaultQuery = this.defaultQuery();
+    if (!isEmptyObj(defaultQuery)) {
+      query = { ...defaultQuery, ...query };
+    }
+    if (typeof query === "object" && query && !Array.isArray(query)) {
+      url.search = this.stringifyQuery(query);
+    }
+    return url.toString();
+  }
+  _calculateNonstreamingTimeout(maxTokens) {
+    const defaultTimeout = 10 * 60;
+    const expectedTimeout = 60 * 60 * maxTokens / 128e3;
+    if (expectedTimeout > defaultTimeout) {
+      throw new AnthropicError("Streaming is required for operations that may take longer than 10 minutes. See https://github.com/anthropics/anthropic-sdk-typescript#streaming-responses for more details");
+    }
+    return defaultTimeout * 1e3;
+  }
+  /**
+   * Used as a callback for mutating the given `FinalRequestOptions` object.
+   */
+  async prepareOptions(options) {
+  }
+  /**
+   * Used as a callback for mutating the given `RequestInit` object.
+   *
+   * This is useful for cases where you want to add certain headers based off of
+   * the request properties, e.g. `method` or `url`.
+   */
+  async prepareRequest(request, { url, options }) {
+  }
+  get(path7, opts) {
+    return this.methodRequest("get", path7, opts);
+  }
+  post(path7, opts) {
+    return this.methodRequest("post", path7, opts);
+  }
+  patch(path7, opts) {
+    return this.methodRequest("patch", path7, opts);
+  }
+  put(path7, opts) {
+    return this.methodRequest("put", path7, opts);
+  }
+  delete(path7, opts) {
+    return this.methodRequest("delete", path7, opts);
+  }
+  methodRequest(method, path7, opts) {
+    return this.request(Promise.resolve(opts).then((opts2) => {
+      return { method, path: path7, ...opts2 };
+    }));
+  }
+  request(options, remainingRetries = null) {
+    return new APIPromise(this, this.makeRequest(options, remainingRetries, void 0));
+  }
+  async makeRequest(optionsInput, retriesRemaining, retryOfRequestLogID) {
+    const options = await optionsInput;
+    const maxRetries = options.maxRetries ?? this.maxRetries;
+    if (retriesRemaining == null) {
+      retriesRemaining = maxRetries;
+    }
+    await this.prepareOptions(options);
+    const { req, url, timeout } = await this.buildRequest(options, {
+      retryCount: maxRetries - retriesRemaining
+    });
+    await this.prepareRequest(req, { url, options });
+    const requestLogID = "log_" + (Math.random() * (1 << 24) | 0).toString(16).padStart(6, "0");
+    const retryLogStr = retryOfRequestLogID === void 0 ? "" : `, retryOf: ${retryOfRequestLogID}`;
+    const startTime = Date.now();
+    loggerFor(this).debug(`[${requestLogID}] sending request`, formatRequestDetails({
+      retryOfRequestLogID,
+      method: options.method,
+      url,
+      options,
+      headers: req.headers
+    }));
+    if (options.signal?.aborted) {
+      throw new APIUserAbortError();
+    }
+    const controller = new AbortController();
+    const response = await this.fetchWithTimeout(url, req, timeout, controller).catch(castToError);
+    const headersTime = Date.now();
+    if (response instanceof globalThis.Error) {
+      const retryMessage = `retrying, ${retriesRemaining} attempts remaining`;
+      if (options.signal?.aborted) {
+        throw new APIUserAbortError();
+      }
+      const isTimeout = isAbortError(response) || /timed? ?out/i.test(String(response) + ("cause" in response ? String(response.cause) : ""));
+      if (retriesRemaining) {
+        loggerFor(this).info(`[${requestLogID}] connection ${isTimeout ? "timed out" : "failed"} - ${retryMessage}`);
+        loggerFor(this).debug(`[${requestLogID}] connection ${isTimeout ? "timed out" : "failed"} (${retryMessage})`, formatRequestDetails({
+          retryOfRequestLogID,
+          url,
+          durationMs: headersTime - startTime,
+          message: response.message
+        }));
+        return this.retryRequest(options, retriesRemaining, retryOfRequestLogID ?? requestLogID);
+      }
+      loggerFor(this).info(`[${requestLogID}] connection ${isTimeout ? "timed out" : "failed"} - error; no more retries left`);
+      loggerFor(this).debug(`[${requestLogID}] connection ${isTimeout ? "timed out" : "failed"} (error; no more retries left)`, formatRequestDetails({
+        retryOfRequestLogID,
+        url,
+        durationMs: headersTime - startTime,
+        message: response.message
+      }));
+      if (isTimeout) {
+        throw new APIConnectionTimeoutError();
+      }
+      throw new APIConnectionError({ cause: response });
+    }
+    const specialHeaders = [...response.headers.entries()].filter(([name]) => name === "request-id").map(([name, value]) => ", " + name + ": " + JSON.stringify(value)).join("");
+    const responseInfo = `[${requestLogID}${retryLogStr}${specialHeaders}] ${req.method} ${url} ${response.ok ? "succeeded" : "failed"} with status ${response.status} in ${headersTime - startTime}ms`;
+    if (!response.ok) {
+      const shouldRetry = await this.shouldRetry(response);
+      if (retriesRemaining && shouldRetry) {
+        const retryMessage2 = `retrying, ${retriesRemaining} attempts remaining`;
+        await CancelReadableStream(response.body);
+        loggerFor(this).info(`${responseInfo} - ${retryMessage2}`);
+        loggerFor(this).debug(`[${requestLogID}] response error (${retryMessage2})`, formatRequestDetails({
+          retryOfRequestLogID,
+          url: response.url,
+          status: response.status,
+          headers: response.headers,
+          durationMs: headersTime - startTime
+        }));
+        return this.retryRequest(options, retriesRemaining, retryOfRequestLogID ?? requestLogID, response.headers);
+      }
+      const retryMessage = shouldRetry ? `error; no more retries left` : `error; not retryable`;
+      loggerFor(this).info(`${responseInfo} - ${retryMessage}`);
+      const errText = await response.text().catch((err2) => castToError(err2).message);
+      const errJSON = safeJSON(errText);
+      const errMessage = errJSON ? void 0 : errText;
+      loggerFor(this).debug(`[${requestLogID}] response error (${retryMessage})`, formatRequestDetails({
+        retryOfRequestLogID,
+        url: response.url,
+        status: response.status,
+        headers: response.headers,
+        message: errMessage,
+        durationMs: Date.now() - startTime
+      }));
+      const err = this.makeStatusError(response.status, errJSON, errMessage, response.headers);
+      throw err;
+    }
+    loggerFor(this).info(responseInfo);
+    loggerFor(this).debug(`[${requestLogID}] response start`, formatRequestDetails({
+      retryOfRequestLogID,
+      url: response.url,
+      status: response.status,
+      headers: response.headers,
+      durationMs: headersTime - startTime
+    }));
+    return { response, options, controller, requestLogID, retryOfRequestLogID, startTime };
+  }
+  getAPIList(path7, Page2, opts) {
+    return this.requestAPIList(Page2, opts && "then" in opts ? opts.then((opts2) => ({ method: "get", path: path7, ...opts2 })) : { method: "get", path: path7, ...opts });
+  }
+  requestAPIList(Page2, options) {
+    const request = this.makeRequest(options, null, void 0);
+    return new PagePromise(this, request, Page2);
+  }
+  async fetchWithTimeout(url, init, ms, controller) {
+    const { signal, method, ...options } = init || {};
+    const abort = this._makeAbort(controller);
+    if (signal)
+      signal.addEventListener("abort", abort, { once: true });
+    const timeout = setTimeout(abort, ms);
+    const isReadableBody = globalThis.ReadableStream && options.body instanceof globalThis.ReadableStream || typeof options.body === "object" && options.body !== null && Symbol.asyncIterator in options.body;
+    const fetchOptions = {
+      signal: controller.signal,
+      ...isReadableBody ? { duplex: "half" } : {},
+      method: "GET",
+      ...options
+    };
+    if (method) {
+      fetchOptions.method = method.toUpperCase();
+    }
+    try {
+      return await this.fetch.call(void 0, url, fetchOptions);
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  async shouldRetry(response) {
+    const shouldRetryHeader = response.headers.get("x-should-retry");
+    if (shouldRetryHeader === "true")
+      return true;
+    if (shouldRetryHeader === "false")
+      return false;
+    if (response.status === 408)
+      return true;
+    if (response.status === 409)
+      return true;
+    if (response.status === 429)
+      return true;
+    if (response.status >= 500)
+      return true;
+    return false;
+  }
+  async retryRequest(options, retriesRemaining, requestLogID, responseHeaders) {
+    let timeoutMillis;
+    const retryAfterMillisHeader = responseHeaders?.get("retry-after-ms");
+    if (retryAfterMillisHeader) {
+      const timeoutMs = parseFloat(retryAfterMillisHeader);
+      if (!Number.isNaN(timeoutMs)) {
+        timeoutMillis = timeoutMs;
+      }
+    }
+    const retryAfterHeader = responseHeaders?.get("retry-after");
+    if (retryAfterHeader && !timeoutMillis) {
+      const timeoutSeconds = parseFloat(retryAfterHeader);
+      if (!Number.isNaN(timeoutSeconds)) {
+        timeoutMillis = timeoutSeconds * 1e3;
+      } else {
+        timeoutMillis = Date.parse(retryAfterHeader) - Date.now();
+      }
+    }
+    if (!(timeoutMillis && 0 <= timeoutMillis && timeoutMillis < 60 * 1e3)) {
+      const maxRetries = options.maxRetries ?? this.maxRetries;
+      timeoutMillis = this.calculateDefaultRetryTimeoutMillis(retriesRemaining, maxRetries);
+    }
+    await sleep(timeoutMillis);
+    return this.makeRequest(options, retriesRemaining - 1, requestLogID);
+  }
+  calculateDefaultRetryTimeoutMillis(retriesRemaining, maxRetries) {
+    const initialRetryDelay = 0.5;
+    const maxRetryDelay = 8;
+    const numRetries = maxRetries - retriesRemaining;
+    const sleepSeconds = Math.min(initialRetryDelay * Math.pow(2, numRetries), maxRetryDelay);
+    const jitter = 1 - Math.random() * 0.25;
+    return sleepSeconds * jitter * 1e3;
+  }
+  calculateNonstreamingTimeout(maxTokens, maxNonstreamingTokens) {
+    const maxTime = 60 * 60 * 1e3;
+    const defaultTime = 60 * 10 * 1e3;
+    const expectedTime = maxTime * maxTokens / 128e3;
+    if (expectedTime > defaultTime || maxNonstreamingTokens != null && maxTokens > maxNonstreamingTokens) {
+      throw new AnthropicError("Streaming is required for operations that may take longer than 10 minutes. See https://github.com/anthropics/anthropic-sdk-typescript#long-requests for more details");
+    }
+    return defaultTime;
+  }
+  async buildRequest(inputOptions, { retryCount = 0 } = {}) {
+    const options = { ...inputOptions };
+    const { method, path: path7, query, defaultBaseURL } = options;
+    const url = this.buildURL(path7, query, defaultBaseURL);
+    if ("timeout" in options)
+      validatePositiveInteger("timeout", options.timeout);
+    options.timeout = options.timeout ?? this.timeout;
+    const { bodyHeaders, body } = this.buildBody({ options });
+    const reqHeaders = await this.buildHeaders({ options: inputOptions, method, bodyHeaders, retryCount });
+    const req = {
+      method,
+      headers: reqHeaders,
+      ...options.signal && { signal: options.signal },
+      ...globalThis.ReadableStream && body instanceof globalThis.ReadableStream && { duplex: "half" },
+      ...body && { body },
+      ...this.fetchOptions ?? {},
+      ...options.fetchOptions ?? {}
+    };
+    return { req, url, timeout: options.timeout };
+  }
+  async buildHeaders({ options, method, bodyHeaders, retryCount }) {
+    let idempotencyHeaders = {};
+    if (this.idempotencyHeader && method !== "get") {
+      if (!options.idempotencyKey)
+        options.idempotencyKey = this.defaultIdempotencyKey();
+      idempotencyHeaders[this.idempotencyHeader] = options.idempotencyKey;
+    }
+    const headers = buildHeaders([
+      idempotencyHeaders,
+      {
+        Accept: "application/json",
+        "User-Agent": this.getUserAgent(),
+        "X-Stainless-Retry-Count": String(retryCount),
+        ...options.timeout ? { "X-Stainless-Timeout": String(Math.trunc(options.timeout / 1e3)) } : {},
+        ...getPlatformHeaders(),
+        ...this._options.dangerouslyAllowBrowser ? { "anthropic-dangerous-direct-browser-access": "true" } : void 0,
+        "anthropic-version": "2023-06-01"
+      },
+      await this.authHeaders(options),
+      this._options.defaultHeaders,
+      bodyHeaders,
+      options.headers
+    ]);
+    this.validateHeaders(headers);
+    return headers.values;
+  }
+  _makeAbort(controller) {
+    return () => controller.abort();
+  }
+  buildBody({ options: { body, headers: rawHeaders } }) {
+    if (!body) {
+      return { bodyHeaders: void 0, body: void 0 };
+    }
+    const headers = buildHeaders([rawHeaders]);
+    if (
+      // Pass raw type verbatim
+      ArrayBuffer.isView(body) || body instanceof ArrayBuffer || body instanceof DataView || typeof body === "string" && // Preserve legacy string encoding behavior for now
+      headers.values.has("content-type") || // `Blob` is superset of `File`
+      globalThis.Blob && body instanceof globalThis.Blob || // `FormData` -> `multipart/form-data`
+      body instanceof FormData || // `URLSearchParams` -> `application/x-www-form-urlencoded`
+      body instanceof URLSearchParams || // Send chunked stream (each chunk has own `length`)
+      globalThis.ReadableStream && body instanceof globalThis.ReadableStream
+    ) {
+      return { bodyHeaders: void 0, body };
+    } else if (typeof body === "object" && (Symbol.asyncIterator in body || Symbol.iterator in body && "next" in body && typeof body.next === "function")) {
+      return { bodyHeaders: void 0, body: ReadableStreamFrom(body) };
+    } else {
+      return __classPrivateFieldGet(this, _BaseAnthropic_encoder, "f").call(this, { body, headers });
+    }
+  }
+};
+_a = BaseAnthropic, _BaseAnthropic_encoder = /* @__PURE__ */ new WeakMap(), _BaseAnthropic_instances = /* @__PURE__ */ new WeakSet(), _BaseAnthropic_baseURLOverridden = function _BaseAnthropic_baseURLOverridden2() {
+  return this.baseURL !== "https://api.anthropic.com";
+};
+BaseAnthropic.Anthropic = _a;
+BaseAnthropic.HUMAN_PROMPT = HUMAN_PROMPT;
+BaseAnthropic.AI_PROMPT = AI_PROMPT;
+BaseAnthropic.DEFAULT_TIMEOUT = 6e5;
+BaseAnthropic.AnthropicError = AnthropicError;
+BaseAnthropic.APIError = APIError;
+BaseAnthropic.APIConnectionError = APIConnectionError;
+BaseAnthropic.APIConnectionTimeoutError = APIConnectionTimeoutError;
+BaseAnthropic.APIUserAbortError = APIUserAbortError;
+BaseAnthropic.NotFoundError = NotFoundError;
+BaseAnthropic.ConflictError = ConflictError;
+BaseAnthropic.RateLimitError = RateLimitError;
+BaseAnthropic.BadRequestError = BadRequestError;
+BaseAnthropic.AuthenticationError = AuthenticationError;
+BaseAnthropic.InternalServerError = InternalServerError;
+BaseAnthropic.PermissionDeniedError = PermissionDeniedError;
+BaseAnthropic.UnprocessableEntityError = UnprocessableEntityError;
+BaseAnthropic.toFile = toFile;
+var Anthropic = class extends BaseAnthropic {
+  constructor() {
+    super(...arguments);
+    this.completions = new Completions(this);
+    this.messages = new Messages2(this);
+    this.models = new Models2(this);
+    this.beta = new Beta(this);
+  }
+};
+Anthropic.Completions = Completions;
+Anthropic.Messages = Messages2;
+Anthropic.Models = Models2;
+Anthropic.Beta = Beta;
+
+// src/infrastructure/ai/AnthropicProvider.ts
+var AnthropicProvider = class {
+  client;
+  constructor(apiKey) {
+    this.client = new Anthropic({ apiKey });
+  }
+  async createMessage(params) {
+    const response = await this.client.messages.create({
+      model: params.model,
+      max_tokens: params.max_tokens || 1024,
+      system: params.system,
+      messages: params.messages,
+      tools: params.tools
+    });
+    if (!response.content || response.content.length === 0) {
+      throw new Error("Anthropic API returned an empty content array.");
+    }
+    const content = response.content[0];
+    if (content.type === "tool_use") {
+      return {
+        role: "assistant",
+        content: "",
+        tool_use: {
+          id: content.id,
+          name: content.name,
+          input: content.input
+        }
+      };
+    }
+    if (content.type === "text") {
+      return {
+        role: "assistant",
+        content: content.text
+      };
+    }
+    throw new Error("Unexpected response type from Anthropic");
+  }
+  /**
+   * Efficiently estimates tokens via character count.
+   * Uses ConfigService.getTokensPerChar() (default 0.25 tokens/char).
+   */
+  estimateTokens(text) {
+    const tokensPerChar = ConfigService.getTokensPerChar();
+    return Math.ceil(text.length * tokensPerChar);
+  }
+  async listModels() {
+    return [
+      { id: "claude-3-5-sonnet-20241022", name: "Claude 3.5 Sonnet (Latest)" },
+      { id: "claude-3-5-haiku-20241022", name: "Claude 3.5 Haiku" },
+      { id: "claude-3-opus-20240229", name: "Claude 3 Opus" },
+      { id: "claude-3-sonnet-20240229", name: "Claude 3 Sonnet" },
+      { id: "claude-3-haiku-20240307", name: "Claude 3 Haiku" }
+    ];
+  }
+};
+
+// src/infrastructure/ai/OpenRouterProvider.ts
+var OpenRouterProvider = class {
+  apiKey;
+  baseUrl = "https://openrouter.ai/api/v1";
+  constructor(apiKey) {
+    this.apiKey = apiKey;
+  }
+  async createMessage(params) {
+    const response = await fetch(`${this.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${this.apiKey}`,
+        // Identification for OpenRouter analytics & rankings
+        "HTTP-Referer": "https://github.com/bozoegg/Marie-New",
+        "X-Title": "Marie-New VS Code Extension",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: params.model,
+        messages: this.getOpenAiMessages(params),
+        tools: this.getOpenAiTools(params),
+        max_tokens: params.max_tokens || 1024
+      })
+    });
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`OpenRouter API error: ${error}`);
+    }
+    const data = await response.json();
+    if (!data.choices || data.choices.length === 0) {
+      throw new Error("OpenRouter API returned no choices.");
+    }
+    const choice = data.choices[0].message;
+    if (choice.tool_calls && choice.tool_calls.length > 0) {
+      const toolCall = choice.tool_calls[0];
+      try {
+        return {
+          role: "assistant",
+          content: choice.content || "",
+          tool_use: {
+            id: toolCall.id,
+            name: toolCall.function.name,
+            input: JSON.parse(toolCall.function.arguments)
+          }
+        };
+      } catch (error) {
+        console.error("Failed to parse tool arguments from OpenRouter:", getErrorMessage(error));
+        return {
+          role: "assistant",
+          content: choice.content || `(Message error: Malformed tool arguments - ${getErrorMessage(error)})`
+        };
+      }
+    }
+    return {
+      role: "assistant",
+      content: choice.content || ""
+    };
+  }
+  getOpenAiMessages(params) {
+    const messages = [];
+    if (params.system) {
+      messages.push({ role: "system", content: params.system });
+    }
+    for (const msg of params.messages) {
+      if (typeof msg.content === "string") {
+        messages.push({ role: msg.role, content: msg.content });
+      } else if (Array.isArray(msg.content)) {
+        for (const block of msg.content) {
+          if (block.type === "text") {
+            messages.push({ role: msg.role, content: block.text });
+          } else if (block.type === "tool_use") {
+            messages.push({
+              role: "assistant",
+              content: "",
+              tool_calls: [{
+                id: block.id,
+                type: "function",
+                function: {
+                  name: block.name,
+                  arguments: JSON.stringify(block.input)
+                }
+              }]
+            });
+          } else if (block.type === "tool_result") {
+            messages.push({
+              role: "tool",
+              tool_call_id: block.tool_use_id,
+              content: typeof block.content === "string" ? block.content : JSON.stringify(block.content)
+            });
+          }
+        }
+      }
+    }
+    return messages;
+  }
+  getOpenAiTools(params) {
+    if (!params.tools)
+      return void 0;
+    return params.tools.map((tool) => ({
+      type: "function",
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.input_schema
+      }
+    }));
+  }
+  estimateTokens(text) {
+    const tokensPerChar = ConfigService.getTokensPerChar();
+    return Math.ceil(text.length * tokensPerChar);
+  }
+  async listModels() {
+    try {
+      const response = await fetch(`${this.baseUrl}/models`);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch models: ${response.statusText}`);
+      }
+      const data = await response.json();
+      return data.data.map((m) => ({
+        id: m.id,
+        name: m.name || m.id
+      }));
+    } catch (error) {
+      console.error("Error fetching OpenRouter models:", getErrorMessage(error));
+      return [
+        { id: "anthropic/claude-3.5-sonnet", name: "Claude 3.5 Sonnet" },
+        { id: "google/gemini-2.0-flash-001", name: "Gemini 2.0 Flash" },
+        { id: "meta-llama/llama-3.3-70b-instruct", name: "Llama 3.3 70B" }
+      ];
+    }
+  }
+};
+
+// src/Marie.ts
+var Marie = class {
+  constructor(context, joyService) {
+    this.context = context;
+    this.joyService = joyService;
+    this.messages = context.workspaceState.get("marie.chatHistory") || [];
+    this.config = new ConfigService();
+    this.interactionService = new InteractionService();
+    this.automationService = new JoyAutomationService(this.joyService["context"], this.joyService);
+    this.initializeProvider();
+    this.toolRegistry = new ToolRegistry();
+    this.registerTools();
+    this.showStartupRitual();
+    this.ensureStructure();
+  }
+  provider = null;
+  messages = [];
+  toolRegistry;
+  config;
+  interactionService;
+  joyService;
+  automationService;
+  async ensureStructure() {
+    const root = vscode9.workspace.workspaceFolders?.[0].uri.fsPath;
+    if (root) {
+      await ensureJoyZoningFolders(root);
+    }
+  }
+  showStartupRitual() {
+    const principle = KONMARI_PRINCIPLES[Math.floor(Math.random() * KONMARI_PRINCIPLES.length)];
+    vscode9.window.setStatusBarMessage(`Marie: ${principle}`, 1e4);
+  }
+  initializeProvider() {
+    const providerType = ConfigService.getAiProvider();
+    if (providerType === "openrouter") {
+      const apiKey = ConfigService.getOpenRouterApiKey();
+      if (apiKey) {
+        this.provider = new OpenRouterProvider(apiKey);
+      }
+    } else {
+      const apiKey = ConfigService.getApiKey();
+      if (apiKey) {
+        this.provider = new AnthropicProvider(apiKey);
+      }
+    }
+  }
+  registerTools() {
+    this.toolRegistry.register({
+      name: "write_file",
+      description: "Write content to a file. Always use absolute paths.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The absolute path to the file" },
+          content: { type: "string", description: "The content to write" }
+        },
+        required: ["path", "content"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        const c = getStringArg(args, "content");
+        await writeFile2(p, c);
+        return `File written to ${p}`;
+      }
+    });
+    this.toolRegistry.register({
+      name: "discard_file",
+      description: "Permanently delete a file. This is a ritual of letting go. You must express gratitude for the file's service.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The absolute path to the file to discard" }
+        },
+        required: ["path"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        await deleteFile(p);
+        await logGratitude(`Discarded '${p}'`);
+        return `File '${p}' has been discarded. ${getLettingGoMessage()}`;
+      }
+    });
+    this.toolRegistry.register({
+      name: "generate_tidy_checklist",
+      description: "Scan the codebase and generate a TIDYING.md checklist based on KonMari categories (Clothes/Source, Papers/Docs, Komono/Config).",
+      input_schema: {
+        type: "object",
+        properties: {
+          rootPath: { type: "string", description: "The root directory to scan" }
+        },
+        required: ["rootPath"]
+      },
+      execute: async (args) => {
+        const rp = getStringArg(args, "rootPath");
+        return await generateTidyChecklist(rp);
+      }
+    });
+    this.toolRegistry.register({
+      name: "fold_file",
+      description: "Fold the code (Format & Organize Imports). Do this to show respect for the code you choose to keep.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The absolute path to the file to fold" }
+        },
+        required: ["path"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        return await foldCode(p);
+      }
+    });
+    this.toolRegistry.register({
+      name: "cherish_file",
+      description: "Cherish a file that is 'Sentimental' (old) but still sparks joy. This updates its timestamp.",
+      isDestructive: false,
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The absolute path to the file to cherish" }
+        },
+        required: ["path"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        return await cherishFile(p);
+      }
+    });
+    this.toolRegistry.register({
+      name: "generate_joyful_commit_message",
+      description: "Get the staged git diff to generate a joyful commit message. The message should focus on value and gratitude. Pattern: '[Type]: [Summary] [Emoji]'",
+      input_schema: {
+        type: "object",
+        properties: {
+          cwd: { type: "string", description: "The current working directory (usually workspace root)" }
+        },
+        required: ["cwd"]
+      },
+      execute: async (args) => {
+        const c = getStringArg(args, "cwd");
+        return await getStagedDiff(c);
+      }
+    });
+    this.toolRegistry.register({
+      name: "log_reflection",
+      description: "Log a personal reflection or idea to JOURNAL.md.",
+      input_schema: {
+        type: "object",
+        properties: {
+          message: { type: "string", description: "The reflection to log" }
+        },
+        required: ["message"]
+      },
+      execute: async (args) => {
+        const m = getStringArg(args, "message");
+        await logReflection(m);
+        return "Reflection logged to JOURNAL.md. \u{1F4D3}";
+      }
+    });
+    this.toolRegistry.register({
+      name: "generate_joy_dashboard",
+      description: "Generate JOY.md, a dashboard of your workspace's joy score, 'Hall of Fame' files, and recent reflections.",
+      input_schema: {
+        type: "object",
+        properties: {
+          rootPath: { type: "string", description: "The root directory to scan" }
+        },
+        required: ["rootPath"]
+      },
+      execute: async (args) => {
+        const rp = getStringArg(args, "rootPath");
+        return await generateJoyDashboard(rp);
+      }
+    });
+    this.toolRegistry.register({
+      name: "set_intention",
+      description: "Set a session intention (e.g., 'Focus on Simplicity') to be displayed in the Status Bar.",
+      input_schema: {
+        type: "object",
+        properties: {
+          intention: { type: "string", description: "The intention to set" }
+        },
+        required: ["intention"]
+      },
+      execute: async (args) => {
+        const i = getStringArg(args, "intention");
+        this.joyService.setIntention(i);
+        return `Intention set: '${i}'`;
+      }
+    });
+    this.toolRegistry.register({
+      name: "read_file",
+      description: "Read content from a file. Always use absolute paths.",
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The absolute path to the file" }
+        },
+        required: ["path"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        return await readFile2(p);
+      }
+    });
+    this.toolRegistry.register({
+      name: "execute_command",
+      description: "Execute a shell command (stdout/stderr captured). Use this to run tests, list directories, or other system operations.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          command: { type: "string", description: "The command to execute" }
+        },
+        required: ["command"]
+      },
+      execute: async (args) => {
+        const c = getStringArg(args, "command");
+        return await executeCommand(c);
+      }
+    });
+    this.toolRegistry.register({
+      name: "list_files",
+      description: "List files in a directory.",
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The directory path" }
+        },
+        required: ["path"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        const files = await listFiles(p);
+        return JSON.stringify(files);
+      }
+    });
+    this.toolRegistry.register({
+      name: "search_files",
+      description: "Search for a string in files within a directory (recursive). Returns list of matching files.",
+      input_schema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "The string to search for" },
+          path: { type: "string", description: "The directory to search in" }
+        },
+        required: ["query", "path"]
+      },
+      execute: async (args) => {
+        const q = getStringArg(args, "query");
+        const p = getStringArg(args, "path");
+        return await searchFiles(q, p);
+      }
+    });
+    this.toolRegistry.register({
+      name: "replace_in_file",
+      description: "Replace occurrences of a string in a specific file. Be careful with this.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The file path" },
+          search: { type: "string", description: "The exact string to replace" },
+          replace: { type: "string", description: "The replacement string" }
+        },
+        required: ["path", "search", "replace"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        const s = getStringArg(args, "search");
+        const r = getStringArg(args, "replace");
+        return await replaceInFile(p, s, r);
+      }
+    });
+    this.toolRegistry.register({
+      name: "organize_joy_zones",
+      description: "Sweep the project and relocate files into their proper JOY zones (domain, infrastructure, plumbing) based on their contents and purpose.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          reason: { type: "string", description: "The reason for this reorganization" }
+        },
+        required: ["reason"]
+      },
+      execute: async (args) => {
+        const root = vscode9.workspace.workspaceFolders?.[0].uri.fsPath;
+        if (!root)
+          return "No workspace detected.";
+        const proposals = await proposeReorganization(root);
+        if (proposals.length === 0)
+          return "The project structure perfectly reflects the JOY concept. \u2728";
+        let output = "I have identified several opportunities to refine our structure:\n\n";
+        proposals.forEach((p) => {
+          output += `- **${p.file}**: Move to \`${p.suggestedPath}\`
+  *Reason*: ${p.reason}
+
+`;
+        });
+        output += "Would you like me to apply these changes? Use the `apply_joy_relocation` tool to proceed.";
+        return output;
+      }
+    });
+    this.toolRegistry.register({
+      name: "apply_joy_relocation",
+      description: "Apply a proposed JOY relocation move.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          plans: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                from: { type: "string" },
+                to: { type: "string" }
+              },
+              required: ["from", "to"]
+            }
+          }
+        },
+        required: ["plans"]
+      },
+      execute: async (args) => {
+        const plans = getArrayArg(args, "plans");
+        const root = vscode9.workspace.workspaceFolders?.[0].uri.fsPath;
+        if (!root)
+          return "No workspace detected.";
+        for (const plan of plans) {
+          try {
+            const oldPath = path5.join(root, plan.from);
+            const newPath = path5.join(root, plan.to);
+            await vscode9.workspace.fs.rename(vscode9.Uri.file(oldPath), vscode9.Uri.file(newPath), { overwrite: true });
+          } catch (error) {
+            return `Error relocating ${plan.from}: ${getErrorMessage(error)}`;
+          }
+        }
+        return `Relocation complete. The garden is now in order. \u{1F338}`;
+      }
+    });
+    this.toolRegistry.register({
+      name: "restore_project_order",
+      description: "Automatically batch-relocate all files to their proper JOY zones. Use with caution.",
+      isDestructive: true,
+      input_schema: {
+        type: "object",
+        properties: {
+          reason: { type: "string", description: "The reason for this deep restoration" }
+        },
+        required: ["reason"]
+      },
+      execute: async (args) => {
+        const root = vscode9.workspace.workspaceFolders?.[0].uri.fsPath;
+        if (!root)
+          return "No workspace detected.";
+        const result = await executeRestoration(root);
+        await this.joyService.addAchievement(`Executed a Great Restoration: ${args.reason} \u2728`, 100);
+        return result;
+      }
+    });
+    this.toolRegistry.register({
+      name: "synthesize_zone_manuals",
+      description: "Automatically update README files in each zone to reflect their current contents and purpose.",
+      input_schema: {
+        type: "object",
+        properties: {}
+      },
+      execute: async () => {
+        const root = vscode9.workspace.workspaceFolders?.[0].uri.fsPath;
+        if (!root)
+          return "No workspace detected.";
+        return await synthesizeZoneManuals(root);
+      }
+    });
+    this.toolRegistry.register({
+      name: "execute_genesis_ritual",
+      description: "Convert an entire project to the JOY structure. Proactively moves files to their designated zones. \u{1F30A}\u2728",
+      input_schema: {
+        type: "object",
+        properties: {}
+      },
+      execute: async () => {
+        return await this.automationService.triggerGenesis();
+      }
+    });
+    this.toolRegistry.register({
+      name: "sow_joy_feature",
+      description: "Scaffold a new feature structure across all JOY zones (Domain, Infrastructure, Plumbing). \u{1F331}",
+      input_schema: {
+        type: "object",
+        properties: {
+          name: { type: "string", description: "The name of the feature (e.g. 'auth', 'user_profile')" },
+          intent: { type: "string", description: "The architectural intent of this feature." }
+        },
+        required: ["name", "intent"]
+      },
+      execute: async (args) => {
+        const n = getStringArg(args, "name");
+        const i = getStringArg(args, "intent");
+        return await this.automationService.sowJoyFeature(n, i);
+      }
+    });
+    this.toolRegistry.register({
+      name: "perform_garden_pulse",
+      description: "Deep audit of project structure and scaffolding. Proactively checks for structural drift and migration needs.",
+      input_schema: {
+        type: "object",
+        properties: {}
+      },
+      execute: async () => {
+        return await this.automationService.performGardenPulse();
+      }
+    });
+    this.toolRegistry.register({
+      name: "check_code_health",
+      description: "Analyze a file for complexity, TODOs, and 'any' types. Returns a health report.",
+      input_schema: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "The absolute path to the file" }
+        },
+        required: ["path"]
+      },
+      execute: async (args) => {
+        const p = getStringArg(args, "path");
+        return await checkCodeHealth(p);
+      }
+    });
+  }
+  async handleMessage(text) {
+    this.initializeProvider();
+    if (!this.provider) {
+      return "Please set your API Key in VS Code Settings (Marie > Api Key or OpenRouter Api Key).";
+    }
+    this.messages.push({ role: "user", content: text });
+    await this.saveHistory();
+    try {
+      return await this.chatLoop();
+    } catch (error) {
+      return `Error communicating with AI: ${getErrorMessage(error)}`;
+    }
+  }
+  async saveHistory() {
+    if (this.messages.length > 50) {
+      this.messages = this.messages.slice(this.messages.length - 50);
+    }
+    await this.context.workspaceState.update("marie.chatHistory", this.messages);
+  }
+  async clearHistory() {
+    this.messages = [];
+    await this.context.workspaceState.update("marie.chatHistory", []);
+  }
+  async getModels() {
+    this.initializeProvider();
+    if (!this.provider)
+      return [];
+    return await this.provider.listModels();
+  }
+  async chatLoop() {
+    if (!this.provider)
+      throw new Error("AI provider not initialized");
+    this.messages = await ContextManager.manage(this.messages, this.provider);
+    const response = await this.provider.createMessage({
+      model: ConfigService.getModel(),
+      max_tokens: 1024,
+      messages: this.messages,
+      system: SYSTEM_PROMPT,
+      tools: this.toolRegistry.getTools()
+    });
+    this.messages.push({
+      role: "assistant",
+      content: response.tool_use ? [{ type: "tool_use", ...response.tool_use }] : response.content
+    });
+    await this.saveHistory();
+    if (response.tool_use) {
+      const toolName = response.tool_use.name;
+      const toolInput = response.tool_use.input;
+      let toolResult = "";
+      const toolDef = this.toolRegistry.getTool(toolName);
+      let allowed = true;
+      if (toolDef?.isDestructive) {
+        allowed = await InteractionService.requestPermission(toolName, toolInput);
+      }
+      if (!allowed) {
+        toolResult = "User denied permission for this action.";
+      } else {
+        try {
+          toolResult = await this.toolRegistry.execute(toolName, toolInput);
+        } catch (error) {
+          toolResult = `Error executing tool ${toolName}: ${getErrorMessage(error)}`;
+        }
+      }
+      this.messages.push({
+        role: "user",
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: response.tool_use.id,
+            content: toolResult
+          }
+        ]
+      });
+      await this.saveHistory();
+      return await this.chatLoop();
+    }
+    return response.content;
+  }
+};
+
+// src/providers/SidebarProvider.ts
+var vscode10 = __toESM(require("vscode"));
+var path6 = __toESM(require("path"));
+var SidebarProvider = class {
+  constructor(_extensionUri, _marie) {
+    this._extensionUri = _extensionUri;
+    this._marie = _marie;
+  }
+  _view;
+  _statusBar;
+  setStatusBar(item) {
+    this._statusBar = item;
+  }
+  postMessage(message) {
+    if (this._view) {
+      this._view.webview.postMessage(message);
+    }
+  }
+  resolveWebviewView(webviewView, _context, _token) {
+    this._view = webviewView;
+    webviewView.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [this._extensionUri]
+    };
+    webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
+    const config = vscode10.workspace.getConfiguration("marie");
+    webviewView.webview.postMessage({
+      type: "onSettings",
+      value: {
+        apiKey: config.get("apiKey"),
+        openrouterApiKey: config.get("openrouterApiKey"),
+        aiProvider: config.get("aiProvider"),
+        model: config.get("model")
+      }
+    });
+    webviewView.webview.onDidReceiveMessage(async (data) => {
+      switch (data.type) {
+        case "confirmDelete": {
+          try {
+            const fileUriToDelete = vscode10.Uri.file(data.value);
+            await vscode10.workspace.fs.delete(fileUriToDelete);
+            vscode10.window.showInformationMessage(`Let go of ${path6.basename(data.value)} with gratitude. \u{1F342}`);
+          } catch (e) {
+            vscode10.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e)}`);
+          }
+          break;
+        }
+        case "showDiff": {
+          const { modified } = data.value;
+          const editor = vscode10.window.activeTextEditor;
+          if (editor) {
+            const original = editor.document.getText();
+            const fileName = vscode10.workspace.asRelativePath(editor.document.fileName);
+            const doc = await vscode10.workspace.openTextDocument({
+              content: original,
+              language: editor.document.languageId
+            });
+            const newDoc = await vscode10.workspace.openTextDocument({
+              content: modified,
+              language: editor.document.languageId
+            });
+            vscode10.commands.executeCommand("vscode.diff", doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
+          } else {
+            vscode10.window.showWarningMessage("Please open a file to preview changes against.");
+          }
+          break;
+        }
+        case "insertAtCursor": {
+          const editor = vscode10.window.activeTextEditor;
+          if (editor) {
+            editor.edit((editBuilder) => {
+              editBuilder.insert(editor.selection.active, data.value);
+            });
+            vscode10.window.showInformationMessage("Code inserted at cursor. \u2728");
+          }
+          break;
+        }
+        case "onStatusChange": {
+          if (this._statusBar) {
+            const status = data.value;
+            if (status === "thinking") {
+              this._statusBar.text = "$(loading~spin) Marie is thinking...";
+              this._statusBar.color = new vscode10.ThemeColor("progressBar.background");
+            } else if (status === "responding") {
+              this._statusBar.text = "$(pencil) Marie is responding...";
+              this._statusBar.color = new vscode10.ThemeColor("textLink.foreground");
+            } else {
+              this._statusBar.text = "$(sparkle) Marie";
+              this._statusBar.color = void 0;
+            }
+          }
+          break;
+        }
+        case "onMessage": {
+          if (!data.value)
+            return;
+          const response = await this._marie.handleMessage(data.value);
+          webviewView.webview.postMessage({
+            type: "onResponse",
+            value: response
+          });
+          break;
+        }
+        case "updateSettings": {
+          const config2 = vscode10.workspace.getConfiguration("marie");
+          const { apiKey, openrouterApiKey, aiProvider, model } = data.value;
+          await config2.update("apiKey", apiKey, vscode10.ConfigurationTarget.Global);
+          await config2.update("openrouterApiKey", openrouterApiKey, vscode10.ConfigurationTarget.Global);
+          await config2.update("aiProvider", aiProvider, vscode10.ConfigurationTarget.Global);
+          await config2.update("model", model, vscode10.ConfigurationTarget.Global);
+          vscode10.window.showInformationMessage("Marie settings updated! \u2728");
+          break;
+        }
+        case "openFile": {
+          const fileName = data.value;
+          const workspaceFolders = vscode10.workspace.workspaceFolders;
+          if (workspaceFolders) {
+            const uri = vscode10.Uri.joinPath(workspaceFolders[0].uri, fileName);
+            vscode10.commands.executeCommand("vscode.open", uri);
+          }
+          break;
+        }
+        case "getProjectHealth": {
+          const health = await this._marie.joyService.getProjectHealth();
+          webviewView.webview.postMessage({
+            type: "onProjectHealth",
+            value: health
+          });
+          break;
+        }
+        case "foldCode": {
+          vscode10.commands.executeCommand("editor.foldAll");
+          vscode10.window.showInformationMessage("Code folded to reveal the spark of joy. \u2728");
+          break;
+        }
+        case "requestTidy": {
+          vscode10.commands.executeCommand("editor.action.formatDocument");
+          vscode10.commands.executeCommand("editor.action.organizeImports");
+          vscode10.window.showInformationMessage("Tidied up! \u2728");
+          break;
+        }
+        case "plantIntent": {
+          const { fileName, intent, finalPath } = data.value;
+          const root = vscode10.workspace.workspaceFolders?.[0].uri.fsPath;
+          if (root && finalPath && finalPath !== fileName) {
+            try {
+              const oldPath = path6.join(root, fileName);
+              const newPath = path6.join(root, finalPath);
+              await vscode10.workspace.fs.rename(
+                vscode10.Uri.file(oldPath),
+                vscode10.Uri.file(newPath),
+                { overwrite: true }
+              );
+              vscode10.window.showInformationMessage(`Planted ${path6.basename(finalPath)} in the ${finalPath.split("/")[1] || "proper"} zone. \u{1F331}`);
+            } catch (e) {
+              console.error("Failed to relocate file:", e);
+            }
+          }
+          await this._marie.joyService.addAchievement(`Planted intent for ${path6.basename(finalPath || fileName)}: "${intent}" \u2728`, 15);
+          break;
+        }
+        case "insertCode": {
+          const editor = vscode10.window.activeTextEditor;
+          if (editor) {
+            editor.edit((editBuilder) => {
+              editBuilder.insert(editor.selection.active, data.value);
+            });
+          }
+          break;
+        }
+      }
+    });
+    this._sendActiveFileData(vscode10.window.activeTextEditor?.document);
+    vscode10.window.onDidChangeActiveTextEditor((e) => {
+      this._sendActiveFileData(e?.document);
+    });
+  }
+  clearChat() {
+    if (this._view) {
+      this._view.webview.postMessage({ type: "triggerClear" });
+    }
+  }
+  _sendActiveFileData(document) {
+    if (this._view) {
+      const fileName = document ? vscode10.workspace.asRelativePath(document.fileName) : "No active file";
+      this._view.webview.postMessage({
+        type: "onActiveFile",
+        value: fileName
+      });
+    }
+  }
+  _getHtmlForWebview(webview) {
+    const scriptUri = webview.asWebviewUri(vscode10.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.js"));
+    const styleUri = webview.asWebviewUri(vscode10.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.css"));
+    const nonce = getNonce();
+    return `<!DOCTYPE html>
+            <html lang="en">
+            <head>
+                <meta charset="UTF-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                <link href="${styleUri}" rel="stylesheet">
+                <title>Marie Chat</title>
+            </head>
+            <body>
+                <div id="root"></div>
+                <script nonce="${nonce}">
+                    const vscode = acquireVsCodeApi();
+                </script>
+                <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
+            </body>
+            </html>`;
+  }
+};
+function getNonce() {
+  let text = "";
+  const possible = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  for (let i = 0; i < 32; i++) {
+    text += possible.charAt(Math.floor(Math.random() * possible.length));
+  }
+  return text;
+}
+
+// src/services/JoyService.ts
+var vscode11 = __toESM(require("vscode"));
+var JoyService = class {
+  constructor(context, joyLog) {
+    this.context = context;
+    this.joyLog = joyLog;
+    this.statusBarItem = vscode11.window.createStatusBarItem(vscode11.StatusBarAlignment.Right, 100);
+    context.subscriptions.push(this.statusBarItem);
+    this.intention = context.workspaceState.get("marie.intention") || null;
+    context.subscriptions.push(
+      vscode11.window.onDidChangeActiveTextEditor(() => this.updateJoyStatus())
+    );
+    context.subscriptions.push(
+      vscode11.workspace.onDidSaveTextDocument(async (doc) => {
+        await this.updateJoyStatus();
+        const config = vscode11.workspace.getConfiguration("marie");
+        if (config.get("strictMode")) {
+          const healthJson = await checkCodeHealth(doc.fileName);
+          const health = JSON.parse(healthJson);
+          if (health.zoningHealth?.isBackflowPresent) {
+            vscode11.window.showWarningMessage(`\u26A0\uFE0F Strict Mode: Zoning Violation detected in ${vscode11.workspace.asRelativePath(doc.fileName)}. Please respect the Downward Flow Law.`);
+          }
+        }
+      })
+    );
+    this.updateJoyStatus();
+  }
+  statusBarItem;
+  _onJoyScoreChange = new vscode11.EventEmitter();
+  onJoyScoreChange = this._onJoyScoreChange.event;
+  intention = null;
+  _lastProjectScore = null;
+  async addAchievement(description, points = 10) {
+    return await this.joyLog.addAchievement(description, points);
+  }
+  async setIntention(intention) {
+    this.intention = intention;
+    await this.context.workspaceState.update("marie.intention", intention);
+    this.updateJoyStatus();
+  }
+  async getProjectHealth() {
+    const rootPath = vscode11.workspace.workspaceFolders?.[0].uri.fsPath;
+    if (!rootPath)
+      return null;
+    const files = await vscode11.workspace.findFiles("**/*.{ts,js,tsx,jsx}", "**/node_modules/**");
+    let totalScore = 0;
+    let fileCount = 0;
+    let zoningViolations = 0;
+    let joyfulFiles = 0;
+    let plumbingFiles = 0;
+    const migrationAlerts = [];
+    for (const file of files.slice(0, 30)) {
+      try {
+        const healthJson = await checkCodeHealth(file.fsPath);
+        const health = JSON.parse(healthJson);
+        totalScore += health.joyScore;
+        fileCount++;
+        if (health.zoningHealth?.isBackflowPresent) {
+          zoningViolations++;
+        }
+        if (health.zoningHealth?.migrationNeed?.shouldMigrate) {
+          migrationAlerts.push({
+            file: vscode11.workspace.asRelativePath(file),
+            reason: health.zoningHealth.migrationNeed.reason || "Conceptual drift detected."
+          });
+        }
+        if (file.fsPath.includes("/domain/"))
+          joyfulFiles++;
+        else if (file.fsPath.includes("/plumbing/"))
+          plumbingFiles++;
+      } catch {
+      }
+    }
+    const average = fileCount > 0 ? Math.round(totalScore / fileCount) : 100;
+    const clusteringAlerts = await proposeClustering(rootPath);
+    const isJoyful = await isProjectJoyful(rootPath);
+    if (this._lastProjectScore !== null && average > this._lastProjectScore) {
+      await this.joyLog.addAchievement(`Project health improved to ${average}! \u2728`, 50);
+    }
+    this._lastProjectScore = average;
+    return {
+      average,
+      fileCount,
+      log: this.joyLog.getLog(),
+      zoningViolations,
+      joyfulFiles,
+      plumbingFiles,
+      migrationAlerts,
+      clusteringAlerts,
+      isJoyful
+    };
+  }
+  _onLettingGoRequest = new vscode11.EventEmitter();
+  onLettingGoRequest = this._onLettingGoRequest.event;
+  async requestLettingGo(path7) {
+    let lines = 0;
+    try {
+      const content = await vscode11.workspace.fs.readFile(vscode11.Uri.file(path7));
+      lines = content.toString().split("\n").length;
+    } catch (error) {
+    }
+    this._onLettingGoRequest.fire({ path: path7, lines });
+  }
+  async updateJoyStatus() {
+    const editor = vscode11.window.activeTextEditor;
+    let text = "";
+    let tooltip = "";
+    if (this.intention) {
+      text = `$(heart) Intention: ${this.intention} `;
+      tooltip += `Current Intention: ${this.intention}
+
+`;
+    }
+    if (!editor) {
+      if (this.intention) {
+        this.statusBarItem.text = text;
+        this.statusBarItem.tooltip = tooltip;
+        this.statusBarItem.show();
+      } else {
+        this.statusBarItem.hide();
+      }
+      return;
+    }
+    const doc = editor.document;
+    if (doc.uri.scheme === "file" && this.isSupportedFile(doc.fileName)) {
+      try {
+        const healthJson = await checkCodeHealth(doc.fileName);
+        const health = JSON.parse(healthJson);
+        const score = health.joyScore;
+        if (score === 100) {
+          await this.joyLog.addAchievement(`Reached 100% Joy in ${vscode11.workspace.asRelativePath(doc.fileName)}! \u2764\uFE0F`, 20);
+        }
+        let icon = "$(sparkle)";
+        if (score === 100)
+          icon = "$(heart)";
+        else if (score >= 80)
+          icon = "$(sparkle)";
+        else if (score >= 50)
+          icon = "$(warning)";
+        else
+          icon = "$(trash)";
+        text += `${icon} Joy: ${score}`;
+        tooltip += `Joy Status: ${health.joyStatus}
+
+${health.tips.join("\n")}`;
+        this._onJoyScoreChange.fire({ score, status: health.joyStatus, tips: health.tips });
+      } catch (error) {
+      }
+    }
+    if (text) {
+      this.statusBarItem.text = text;
+      this.statusBarItem.tooltip = tooltip;
+      this.statusBarItem.show();
+    } else {
+      this.statusBarItem.hide();
+    }
+  }
+  isSupportedFile(fileName) {
+    return fileName.endsWith(".ts") || fileName.endsWith(".js") || fileName.endsWith(".tsx") || fileName.endsWith(".jsx");
+  }
+};
+
+// src/services/JoyLogService.ts
+var vscode12 = __toESM(require("vscode"));
+var JoyLogService = class _JoyLogService {
+  constructor(context) {
+    this.context = context;
+    this._loadLog();
+  }
+  static STORAGE_KEY = "marie.joyLog";
+  _log = [];
+  _onAchievementAdded = new vscode12.EventEmitter();
+  onAchievementAdded = this._onAchievementAdded.event;
+  _loadLog() {
+    const saved = this.context.globalState.get(_JoyLogService.STORAGE_KEY);
+    this._log = saved || [];
+  }
+  async addAchievement(description, points = 10) {
+    const achievement = {
+      id: Math.random().toString(36).substring(7),
+      description,
+      timestamp: Date.now(),
+      points
+    };
+    this._log.unshift(achievement);
+    if (this._log.length > 100) {
+      this._log = this._log.slice(0, 100);
+    }
+    await this.context.globalState.update(_JoyLogService.STORAGE_KEY, this._log);
+    this._onAchievementAdded.fire(achievement);
+    return achievement;
+  }
+  getLog() {
+    return this._log;
+  }
+  getStats() {
+    const totalPoints = this._log.reduce((acc, curr) => acc + curr.points, 0);
+    return {
+      totalPoints,
+      count: this._log.length,
+      recent: this._log.slice(0, 5)
+    };
+  }
+  async clearLog() {
+    this._log = [];
+    await this.context.globalState.update(_JoyLogService.STORAGE_KEY, []);
+  }
+};
+
+// src/extension.ts
+function activate(context) {
+  console.log("Marie is waking up... \u2728");
+  const joyLogService = new JoyLogService(context);
+  const joyService = new JoyService(context, joyLogService);
+  const marie = new Marie(context, joyService);
+  const sidebarProvider = new SidebarProvider(context.extensionUri, marie);
+  joyService.onJoyScoreChange((event) => {
+    sidebarProvider.postMessage({ type: "onJoyScore", value: event });
+  });
+  joyService.onLettingGoRequest((event) => {
+    sidebarProvider.postMessage({
+      type: "requestLettingGo",
+      value: { fileName: vscode13.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
+    });
+  });
+  joyLogService.onAchievementAdded((achievement) => {
+    sidebarProvider.postMessage({ type: "onToast", value: achievement.description });
+  });
+  const statusBarItem = vscode13.window.createStatusBarItem(vscode13.StatusBarAlignment.Right, 100);
+  statusBarItem.command = "marie-new.focusMarie";
+  statusBarItem.text = "$(sparkle) Marie";
+  statusBarItem.tooltip = "Click to focus Marie chat";
+  statusBarItem.show();
+  context.subscriptions.push(statusBarItem);
+  sidebarProvider.setStatusBar(statusBarItem);
+  context.subscriptions.push(
+    vscode13.window.registerWebviewViewProvider(
+      "marie-new.SidebarProvider",
+      sidebarProvider
+    )
+  );
+  context.subscriptions.push(
+    vscode13.commands.registerCommand("marie-new.helloWorld", () => {
+      vscode13.window.showInformationMessage("Hello World from Marie-New!");
+    })
+  );
+  context.subscriptions.push(
+    vscode13.commands.registerCommand("marie-new.clearChat", () => {
+      sidebarProvider.clearChat();
+    })
+  );
+  context.subscriptions.push(
+    vscode13.commands.registerCommand("marie-new.focusMarie", () => {
+      vscode13.commands.executeCommand("marie-new.SidebarProvider.focus");
+    })
+  );
+}
+function deactivate() {
+}
+// Annotate the CommonJS export names for ESM import in node:
+0 && (module.exports = {
+  activate,
+  deactivate
+});
+//# sourceMappingURL=extension.js.map
