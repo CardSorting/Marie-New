@@ -10,6 +10,9 @@ import { SettingsModal } from './components/SettingsModal'
 import { SparkleEffect } from './components/SparkleEffect'
 import { SproutRitual } from './components/SproutRitual'
 import { ProjectVitality } from './components/ProjectVitality'
+import { StreamStatus } from './components/StreamStatus'
+import type { StreamStage } from './components/StreamStatus'
+import { ReasoningStream } from './components/ReasoningStream'
 import './App.css'
 
 interface VscodeInterface {
@@ -24,7 +27,13 @@ interface MessageType {
   role: 'user' | 'marie'
   text: string
   timestamp: string
+  variant?: 'default' | 'thinking' | 'tool-call'
+  toolName?: string
+  toolInput?: any
+  diff?: { old: string, new: string }
 }
+
+
 
 interface Settings {
   apiKey?: string;
@@ -40,6 +49,38 @@ type JoyZone = 'joyful' | 'infrastructure' | 'plumbing' | null;
 interface ToastType {
   id: string;
   message: string;
+  type?: string;
+}
+
+type ObjectiveStatus = 'pending' | 'in_progress' | 'completed' | 'blocked';
+
+interface ProgressObjective {
+  id: string;
+  label: string;
+  status: ObjectiveStatus;
+  context?: string;
+}
+
+interface ProgressUpdatePayload {
+  runId: string;
+  completionPercent: number;
+  activeObjectiveId?: string;
+  objectives: ProgressObjective[];
+  achieved: string[];
+  waitingForApproval?: boolean;
+  context?: string;
+  elapsedMs: number;
+}
+
+interface CheckpointPayload {
+  runId: string;
+  status: 'awaiting_approval' | 'approved' | 'denied';
+  toolName: string;
+  summary: {
+    what: string;
+    why: string;
+    impact: string;
+  };
 }
 
 function App() {
@@ -77,7 +118,32 @@ function App() {
   const [sproutingFile, setSproutingFile] = useState<{ fileName: string, suggestedPath?: string } | null>(null)
   const [isVitalityOpen, setIsVitalityOpen] = useState(false)
 
+  // Streaming status state
+  const [streamStage, setStreamStage] = useState<StreamStage>('idle')
+  const [streamStartedAt, setStreamStartedAt] = useState<number | null>(null)
+  const [stepCount, setStepCount] = useState(0)
+  const [toolCount, setToolCount] = useState(0)
+  const [reasoning, setReasoning] = useState('')
+  const [currentStepLabel, setCurrentStepLabel] = useState('')
+  const [tokenUsage, setTokenUsage] = useState<{
+    inputTokens?: number;
+    outputTokens?: number;
+    totalTokens?: number;
+    reasoningTokens?: number;
+  } | null>(null)
+  const [progressObjectives, setProgressObjectives] = useState<ProgressObjective[]>([])
+  const [activeObjectiveId, setActiveObjectiveId] = useState<string | undefined>(undefined)
+  const [completionPercent, setCompletionPercent] = useState(0)
+  const [progressContext, setProgressContext] = useState('')
+  const [achievements, setAchievements] = useState<string[]>([])
+  const [checkpoint, setCheckpoint] = useState<CheckpointPayload | null>(null)
+  const [runError, setRunError] = useState<string | null>(null)
+  const [lifecycleStage, setLifecycleStage] = useState<'sprout' | 'bloom' | 'compost' | undefined>();
+  const [ritualComplete, setRitualComplete] = useState(false);
+
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const progressBufferRef = useRef<ProgressUpdatePayload | null>(null)
+  const progressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const messagesListRef = useRef<HTMLDivElement>(null)
 
@@ -114,18 +180,14 @@ function App() {
   }, [messages, settings]);
 
   const showToast = (message: string) => {
-    if (toasts.length > 0 && toasts[0].message === message) {
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      // Content-aware duration
-      const duration = Math.max(3000, message.length * 50 + 1000);
-      toastTimerRef.current = setTimeout(() => setToasts([]), duration);
-      return;
-    }
-
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-
-    const id = Math.random().toString(36).substring(7);
-    setToasts([{ id, message }]);
+    setToasts(prev => {
+      if (prev.length > 0 && prev[0].message === message) {
+        return prev;
+      }
+      const id = Math.random().toString(36).substring(7);
+      return [{ id, message }];
+    });
 
     const duration = Math.max(3000, message.length * 50 + 1000);
     toastTimerRef.current = setTimeout(() => {
@@ -168,14 +230,50 @@ function App() {
       const message = event.data
       if (message.type === 'onResponse') {
         setMarieStatus('idle')
-        setMessages(prev => [...prev, {
-          role: 'marie',
-          text: message.value,
-          timestamp: getCurrentTime()
-        }]);
+        setStreamStage('done')
+        setCurrentStepLabel('Completed')
+        setMessages(prev => {
+          const lastMsg = prev[prev.length - 1];
+          // If we have a streaming message, finalize it
+          if (lastMsg && lastMsg.role === 'marie') {
+            return [
+              ...prev.slice(0, -1),
+              {
+                ...lastMsg,
+                text: message.value,
+                timestamp: getCurrentTime()
+              }
+            ];
+          }
+          // Fallback if no stream occurred
+          return [...prev, {
+            role: 'marie',
+            text: message.value,
+            timestamp: getCurrentTime()
+          }];
+        });
         if (message.value.includes('✓') || message.value.includes('✨') || message.value.length < 50) {
           triggerSparkles();
         }
+      } else if (message.type === 'onStreamUpdate') {
+        const chunk = message.value;
+        setMarieStatus('responding');
+        setMessages(prev => {
+          const lastMsg = prev[prev.length - 1];
+          if (lastMsg && lastMsg.role === 'marie') {
+            return [
+              ...prev.slice(0, -1),
+              { ...lastMsg, text: lastMsg.text + chunk }
+            ];
+          } else {
+            return [...prev, {
+              role: 'marie',
+              text: chunk,
+              timestamp: getCurrentTime()
+            }];
+          }
+        });
+        scrollToBottom(); // Auto-scroll to follow stream
       } else if (message.type === 'onSettings') {
         setSettings(message.value)
       } else if (message.type === 'onToast') {
@@ -212,12 +310,89 @@ function App() {
           fileName: message.value,
           suggestedPath: message.suggestedPath
         })
+        // New streaming event handlers
+      } else if (message.type === 'onRunStart') {
+        setStreamStartedAt(message.value.timestamp)
+        setStreamStage('thinking')
+        setStepCount(0)
+        setToolCount(0)
+        setReasoning('')
+        setTokenUsage(null)
+        setCurrentStepLabel('Preparing objectives...')
+        setRunError(null)
+        setCheckpoint(null)
+        setLifecycleStage(undefined);
+        setRitualComplete(false);
+      } else if (message.type === 'onRunComplete') {
+        setStreamStage('done')
+        setCurrentStepLabel('Completed')
+        if (message.value?.steps) {
+          setStepCount(message.value.steps)
+        }
+        if (message.value?.tools !== undefined) {
+          setToolCount(message.value.tools)
+        }
+        if (message.value?.usage) {
+          setTokenUsage(message.value.usage)
+        }
+      } else if (message.type === 'onStageChange') {
+        setStreamStage(message.value.stage as StreamStage)
+        if (message.value.label) {
+          setCurrentStepLabel(message.value.label)
+        }
+      } else if (message.type === 'onStepUpdate') {
+        setStepCount(message.value.step)
+        setCurrentStepLabel(message.value.label || '')
+      } else if (message.type === 'onReasoningUpdate') {
+        setReasoning(prev => prev + message.value)
+      } else if (message.type === 'onUsageUpdate') {
+        setTokenUsage(message.value)
+      } else if (message.type === 'onToolCall') {
+        const tool = message.value;
+        setToolCount(prev => prev + 1);
+        setMessages(prev => [...prev, {
+          role: 'marie',
+          text: '', // Tool calls don't need text
+          timestamp: getCurrentTime(),
+          variant: 'tool-call',
+          toolName: tool.name,
+          toolInput: tool.input,
+          diff: tool.diff
+        }]);
+        scrollToBottom();
+      } else if (message.type === 'onProgressUpdate') {
+        const payload = message.value as ProgressUpdatePayload
+        progressBufferRef.current = payload;
+
+        if (!progressTimerRef.current) {
+          progressTimerRef.current = setTimeout(() => {
+            const buffered = progressBufferRef.current;
+            if (buffered) {
+              setProgressObjectives(buffered.objectives || [])
+              setActiveObjectiveId(buffered.activeObjectiveId)
+              setCompletionPercent(buffered.completionPercent || 0)
+              setProgressContext(buffered.context || '')
+              setAchievements(buffered.achieved || [])
+            }
+            progressTimerRef.current = null;
+          }, 100); // 100ms throttle for visual stability
+        }
+      } else if (message.type === 'onCheckpointState') {
+        const payload = message.value as CheckpointPayload
+        setCheckpoint(payload)
+      } else if (message.type === 'onRunError') {
+        setRunError(message.value?.message || 'Unknown run error')
+        setStreamStage('error')
+      } else if (message.type === 'onRitualUpdate') {
+        const event = message.value;
+        if (event.lifecycleStage) setLifecycleStage(event.lifecycleStage);
+        if (event.ritualComplete !== undefined) setRitualComplete(event.ritualComplete);
       }
     }
 
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
-  }, [toasts, messages, settings])
+  }, [])
 
   useEffect(() => {
     vscode.postMessage({ type: 'onStatusChange', value: marieStatus });
@@ -407,6 +582,71 @@ function App() {
         </div>
       )}
 
+      {/* Stream Status - shows during AI processing */}
+      {streamStage !== 'idle' && streamStage !== 'done' && (
+        <StreamStatus
+          stage={streamStage}
+          startedAt={streamStartedAt ?? null}
+          stepCount={stepCount}
+          toolCount={toolCount}
+          currentStep={currentStepLabel}
+          usage={tokenUsage ?? undefined}
+          completionPercent={completionPercent}
+          lifecycleStage={lifecycleStage}
+          ritualComplete={ritualComplete}
+        />
+      )}
+
+      {(progressObjectives.length > 0 || checkpoint || runError) && (
+        <div className="progress-panel">
+          <div className="progress-panel-header">
+            <span>Objective Progress</span>
+            <span className="progress-percent">{completionPercent}%</span>
+          </div>
+          {progressContext && <div className="progress-context">{progressContext}</div>}
+
+          {checkpoint && (
+            <div className={`checkpoint-banner ${checkpoint.status}`}>
+              <strong>{checkpoint.status.replace('_', ' ').toUpperCase()}:</strong> {checkpoint.summary.what}
+            </div>
+          )}
+
+          {runError && (
+            <div className="checkpoint-banner denied">Error: {runError}</div>
+          )}
+
+          {progressObjectives.length > 0 && (
+            <ul className="objective-list">
+              {progressObjectives.map(objective => (
+                <li key={objective.id} className={`objective-item ${objective.status} ${activeObjectiveId === objective.id ? 'active' : ''}`}>
+                  <span className="objective-label">{objective.label}</span>
+                  <span className="objective-state">{objective.status.replace('_', ' ')}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {achievements.length > 0 && (
+            <div className="achievement-feed">
+              <div className="achievement-title">Achieved</div>
+              <ul>
+                {achievements.slice(-4).map((achievement, idx) => (
+                  <li key={`${achievement}-${idx}`}>{achievement}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Reasoning Stream - shows AI's chain of thought */}
+      {reasoning && (
+        <ReasoningStream
+          reasoning={reasoning}
+          isStreaming={streamStage !== 'idle' && streamStage !== 'done'}
+        />
+      )}
+
       <div
         className="messages-list"
         ref={messagesListRef}
@@ -422,9 +662,13 @@ function App() {
                 role={msg.role}
                 text={msg.text}
                 timestamp={msg.timestamp}
+                variant={msg.variant}
+                toolName={msg.toolName}
+                toolInput={msg.toolInput}
+                diff={msg.diff}
               />
             ))}
-            {marieStatus !== 'idle' && (
+            {marieStatus === 'thinking' && (
               <Message role="marie" variant="thinking" />
             )}
             <div ref={messagesEndRef} />

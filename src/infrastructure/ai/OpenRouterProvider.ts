@@ -1,4 +1,4 @@
-import { AIProvider, AIRequestParams, AIResponse } from "./AIProvider";
+import { AIProvider, AIRequestParams, AIResponse, AIStreamEvent } from "./AIProvider";
 import { ConfigService } from "../config/ConfigService";
 import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
 
@@ -98,6 +98,153 @@ export class OpenRouterProvider implements AIProvider {
             content: choice.content || "",
         };
 
+    }
+
+    async createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void): Promise<AIResponse> {
+        const response = await fetch(`${this.baseUrl}/chat/completions`, {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${this.apiKey}`,
+                "HTTP-Referer": "https://github.com/bozoegg/Marie-New",
+                "X-Title": "Marie-New VS Code Extension",
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                model: params.model,
+                messages: this.getOpenAiMessages(params),
+                tools: this.getOpenAiTools(params),
+                max_tokens: params.max_tokens || 1024,
+                stream: true
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.text();
+            throw new Error(`OpenRouter API error: ${error}`);
+        }
+
+        if (!response.body) {
+            throw new Error("OpenRouter API returned no body for streaming.");
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let fullContent = "";
+        let toolCalls: Record<number, { id: string; name: string; arguments: string }> = {};
+        const startTime = Date.now();
+        let hasStartedContent = false;
+
+        onUpdate({ type: "run_started", timestamp: startTime });
+        onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
+
+        try {
+            while (true) {
+                const { done, value } = await reader.read();
+                if (done) break;
+
+                const chunk = decoder.decode(value, { stream: true });
+                const lines = chunk.split('\n');
+
+                for (const line of lines) {
+                    if (line.startsWith('data: ') && line !== 'data: [DONE]') {
+                        try {
+                            const data = JSON.parse(line.slice(6));
+                            const choice = data.choices[0];
+
+                            if (choice.delta.content) {
+                                if (!hasStartedContent) {
+                                    hasStartedContent = true;
+                                    onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
+                                }
+                                fullContent += choice.delta.content;
+                                onUpdate({ type: "content_delta", text: choice.delta.content });
+                            }
+
+                            const reasoningText = choice.delta.reasoning || choice.delta.reasoning_content || choice.delta.reasoning_summary;
+                            if (typeof reasoningText === 'string' && reasoningText.length > 0) {
+                                onUpdate({ type: "reasoning_delta", text: reasoningText });
+                            }
+
+                            if (choice.delta.tool_calls) {
+                                onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
+                                for (const toolCall of choice.delta.tool_calls) {
+                                    const index = toolCall.index;
+                                    if (!toolCalls[index]) {
+                                        toolCalls[index] = {
+                                            id: toolCall.id || "",
+                                            name: toolCall.function?.name || "",
+                                            arguments: ""
+                                        };
+                                    }
+                                    if (toolCall.function?.arguments) {
+                                        toolCalls[index].arguments += toolCall.function.arguments;
+                                    }
+
+                                    onUpdate({
+                                        type: "tool_call_delta",
+                                        index,
+                                        id: toolCall.id,
+                                        name: toolCall.function?.name,
+                                        argumentsDelta: toolCall.function?.arguments,
+                                    });
+                                }
+                            }
+
+                            if (data.usage) {
+                                const promptTokens = data.usage.prompt_tokens;
+                                const completionTokens = data.usage.completion_tokens;
+                                onUpdate({
+                                    type: "usage",
+                                    usage: {
+                                        inputTokens: promptTokens,
+                                        outputTokens: completionTokens,
+                                        totalTokens: data.usage.total_tokens,
+                                        reasoningTokens: data.usage.reasoning_tokens ?? data.usage.reasoningTokens,
+                                    }
+                                });
+                            }
+                        } catch (e) {
+                            console.error("Error parsing OpenRouter stream chunk:", e);
+                        }
+                    }
+                }
+            }
+        } finally {
+            reader.releaseLock();
+        }
+
+        const endTime = Date.now();
+        onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
+
+        // Check for tool use
+        const toolCallIndexes = Object.keys(toolCalls);
+        if (toolCallIndexes.length > 0) {
+            // For now, only support single tool call as per interface
+            const firstTool = toolCalls[parseInt(toolCallIndexes[0])];
+            try {
+                return {
+                    role: "assistant",
+                    content: fullContent,
+                    tool_use: {
+                        id: firstTool.id,
+                        name: firstTool.name,
+                        input: JSON.parse(firstTool.arguments)
+                    }
+                };
+            } catch (e) {
+                console.error("Failed to parse tool arguments", e);
+                // Fallback
+                return {
+                    role: "assistant",
+                    content: fullContent
+                }
+            }
+        }
+
+        return {
+            role: "assistant",
+            content: fullContent
+        };
     }
 
     private getOpenAiMessages(params: AIRequestParams): OpenRouterMessage[] {

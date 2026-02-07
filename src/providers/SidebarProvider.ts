@@ -115,7 +115,75 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 }
                 case "onMessage": {
                     if (!data.value) return
-                    const response = await this._marie.handleMessage(data.value)
+                    const response = await this._marie.handleMessage(data.value, {
+                        onStream: (chunk) => {
+                            webviewView.webview.postMessage({
+                                type: 'onStreamUpdate',
+                                value: chunk
+                            });
+                        },
+                        onTool: (tool) => {
+                            webviewView.webview.postMessage({
+                                type: 'onToolCall',
+                                value: tool
+                            });
+                        },
+                        onEvent: (event) => {
+                            // Forward structured runtime events to the webview
+                            if (event.type === 'run_started') {
+                                webviewView.webview.postMessage({
+                                    type: 'onRunStart',
+                                    value: { runId: event.runId, timestamp: event.startedAt }
+                                });
+                            } else if (event.type === 'run_completed') {
+                                webviewView.webview.postMessage({
+                                    type: 'onRunComplete',
+                                    value: {
+                                        runId: event.runId,
+                                        elapsedMs: event.elapsedMs,
+                                        steps: event.steps,
+                                        tools: event.tools,
+                                        usage: event.usage,
+                                    }
+                                });
+                            } else if (event.type === 'stage') {
+                                webviewView.webview.postMessage({
+                                    type: 'onStageChange',
+                                    value: { stage: event.stage, label: event.label }
+                                });
+                            } else if (event.type === 'step') {
+                                webviewView.webview.postMessage({
+                                    type: 'onStepUpdate',
+                                    value: { step: event.step, label: event.label }
+                                });
+                            } else if (event.type === 'reasoning') {
+                                webviewView.webview.postMessage({
+                                    type: 'onReasoningUpdate',
+                                    value: event.text
+                                });
+                            } else if (event.type === 'usage') {
+                                webviewView.webview.postMessage({
+                                    type: 'onUsageUpdate',
+                                    value: event.usage
+                                });
+                            } else if (event.type === 'progress_update') {
+                                webviewView.webview.postMessage({
+                                    type: 'onProgressUpdate',
+                                    value: event
+                                });
+                            } else if (event.type === 'checkpoint') {
+                                webviewView.webview.postMessage({
+                                    type: 'onCheckpointState',
+                                    value: event
+                                });
+                            } else if (event.type === 'run_error') {
+                                webviewView.webview.postMessage({
+                                    type: 'onRunError',
+                                    value: event
+                                });
+                            }
+                        }
+                    })
                     webviewView.webview.postMessage({
                         type: 'onResponse',
                         value: response
@@ -222,8 +290,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     }
 
     private _getHtmlForWebview(webview: vscode.Webview) {
-        const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.js"));
-        const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.css"));
+        const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.js"));
+        const styleUri = webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.css"));
 
         const nonce = getNonce();
 

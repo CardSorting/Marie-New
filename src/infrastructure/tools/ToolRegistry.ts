@@ -1,3 +1,4 @@
+import { ProgressUpdate } from "../../domain/marie/MarieTypes";
 import type { JsonObjectSchema } from "../ai/AIProvider";
 
 export interface ToolDefinition {
@@ -5,7 +6,7 @@ export interface ToolDefinition {
     description: string;
     input_schema: JsonObjectSchema;
     isDestructive?: boolean;
-    execute: (args: Record<string, unknown>) => Promise<string>;
+    execute: (args: Record<string, unknown>, onProgress?: (update: ProgressUpdate) => void) => Promise<string>;
 }
 
 export interface RegisteredTool {
@@ -33,11 +34,11 @@ export class ToolRegistry {
         }));
     }
 
-    async execute(name: string, args: Record<string, unknown>): Promise<string> {
+    async execute(name: string, args: Record<string, unknown>, onProgress?: (update: ProgressUpdate) => void): Promise<string> {
         const tool = this.tools.get(name);
         if (!tool) {
             throw new Error(`Tool ${name} not found`);
         }
-        return await tool.execute(args);
+        return await tool.execute(args, onProgress);
     }
 }

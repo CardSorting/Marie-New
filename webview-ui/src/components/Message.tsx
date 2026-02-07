@@ -8,11 +8,14 @@ import { ThinkingIndicator } from './ThinkingIndicator'
 interface MessageProps {
     role: 'user' | 'marie'
     text?: string
-    variant?: 'default' | 'thinking'
+    variant?: 'default' | 'thinking' | 'tool-call'
     timestamp?: string
+    toolName?: string
+    toolInput?: any
+    diff?: { old: string, new: string }
 }
 
-export function Message({ role, text, variant = 'default', timestamp }: MessageProps) {
+export function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff }: MessageProps) {
     const senderName = role === 'marie' ? 'Marie' : 'You';
     const [copied, setCopied] = useState(false);
 
@@ -36,7 +39,7 @@ export function Message({ role, text, variant = 'default', timestamp }: MessageP
                 <div className={`message-meta ${role}`}>
                     <span className="sender-name">{senderName}</span>
                     {timestamp && <span className="timestamp">• {timestamp}</span>}
-                    {text && (
+                    {text && variant !== 'tool-call' && (
                         <button
                             className={`message-copy-button ${copied ? 'copied' : ''}`}
                             onClick={handleCopy}
@@ -46,9 +49,34 @@ export function Message({ role, text, variant = 'default', timestamp }: MessageP
                         </button>
                     )}
                 </div>
-                <div className={`message-bubble ${role} ${variant === 'thinking' ? 'thinking-bubble' : ''}`}>
+                <div className={`message-bubble ${role} ${variant === 'thinking' ? 'thinking-bubble' : ''} ${variant === 'tool-call' ? 'tool-call-bubble' : ''}`}>
                     {variant === 'thinking' ? (
                         <ThinkingIndicator />
+                    ) : variant === 'tool-call' ? (
+                        <div className="tool-call-card">
+                            <div className="tool-header">
+                                <span className="tool-icon">🔧</span>
+                                <span className="tool-name">Executing: {toolName}</span>
+                            </div>
+                            <div className="tool-input">
+                                <CodeBlock language="json" value={JSON.stringify(toolInput, null, 2)} />
+                            </div>
+                            {diff && (
+                                <div className="tool-diff">
+                                    <div className="diff-header">Preview Changes</div>
+                                    <div className="diff-content">
+                                        <div className="diff-pane old">
+                                            <div className="pane-label">Original</div>
+                                            <CodeBlock language="typescript" value={diff.old} />
+                                        </div>
+                                        <div className="diff-pane new">
+                                            <div className="pane-label">Updated</div>
+                                            <CodeBlock language="typescript" value={diff.new} />
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
                     ) : (
                         <ReactMarkdown
                             remarkPlugins={[remarkGfm]}

@@ -1,0 +1,93 @@
+export type MarieRunStage = 'thinking' | 'planning' | 'responding' | 'calling_tool' | 'editing' | 'finalizing' | 'done' | 'error';
+
+export type ObjectiveStatus = 'pending' | 'in_progress' | 'completed' | 'blocked';
+
+export interface ProgressObjective {
+    id: string;
+    label: string;
+    status: ObjectiveStatus;
+    context?: string;
+}
+
+export type MarieStreamEvent =
+    | { type: 'run_started'; runId: string; startedAt: number }
+    | { type: 'stage'; runId: string; stage: MarieRunStage; label: string; elapsedMs: number }
+    | { type: 'step'; runId: string; step: number; label: string; elapsedMs: number }
+    | { type: 'reasoning'; runId: string; text: string; raw?: boolean; elapsedMs: number }
+    | {
+        type: 'usage';
+        runId: string;
+        usage: { inputTokens?: number; outputTokens?: number; totalTokens?: number; reasoningTokens?: number };
+        elapsedMs: number;
+    }
+    | { type: 'content_delta'; runId: string; text: string; elapsedMs: number }
+    | {
+        type: 'tool';
+        runId: string;
+        phase: 'start' | 'complete' | 'denied' | 'error';
+        name: string;
+        input?: any;
+        diff?: { old: string, new: string };
+        message?: string;
+        elapsedMs: number;
+    }
+    | {
+        type: 'run_completed';
+        runId: string;
+        elapsedMs: number;
+        steps: number;
+        tools: number;
+        usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; reasoningTokens?: number };
+    }
+    | {
+        type: 'progress_update';
+        runId: string;
+        completionPercent: number;
+        activeObjectiveId?: string;
+        objectives: ProgressObjective[];
+        achieved: string[];
+        waitingForApproval?: boolean;
+        context?: string;
+        lifecycleStage?: 'sprout' | 'bloom' | 'compost';
+        ritualComplete?: boolean;
+        elapsedMs: number;
+    }
+    | {
+        type: 'checkpoint';
+        runId: string;
+        status: 'awaiting_approval' | 'approved' | 'denied';
+        toolName: string;
+        summary: { what: string; why: string; impact: string };
+        elapsedMs: number;
+    }
+    | { type: 'run_error'; runId: string; elapsedMs: number; message: string };
+
+export interface RunTelemetry {
+    runId: string;
+    startedAt: number;
+    steps: number;
+    tools: number;
+    objectives: ProgressObjective[];
+    activeObjectiveId?: string;
+    achieved: string[];
+    waitingForApproval?: boolean;
+    currentContext?: string;
+    lifecycleStage?: 'sprout' | 'bloom' | 'compost';
+    ritualComplete?: boolean;
+    usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; reasoningTokens?: number };
+}
+
+export interface MarieCallbacks {
+    onStream?: (chunk: string) => void;
+    onTool?: (tool: { name: string, input: any, diff?: { old: string, new: string } }) => void;
+    onEvent?: (event: MarieStreamEvent) => void;
+}
+
+export interface ProgressUpdate {
+    context?: string;
+    completedObjectiveIds?: string[];
+    activeObjectiveId?: string;
+    achieved?: string[];
+    lifecycleStage?: 'sprout' | 'bloom' | 'compost';
+    ritualComplete?: boolean;
+}

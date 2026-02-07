@@ -6009,6 +6009,86 @@ var AnthropicProvider = class {
     }
     throw new Error("Unexpected response type from Anthropic");
   }
+  async createMessageStream(params, onUpdate) {
+    const startTime = Date.now();
+    onUpdate({ type: "run_started", timestamp: startTime });
+    onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
+    const stream = await this.client.messages.create({
+      model: params.model,
+      max_tokens: params.max_tokens || 1024,
+      system: params.system,
+      messages: params.messages,
+      tools: params.tools,
+      stream: true
+    });
+    let fullContent = "";
+    let toolUse;
+    let hasStartedContent = false;
+    for await (const chunk of stream) {
+      if (chunk.type === "content_block_delta" && chunk.delta.type === "text_delta") {
+        if (!hasStartedContent) {
+          hasStartedContent = true;
+          onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
+        }
+        const text = chunk.delta.text;
+        fullContent += text;
+        onUpdate({ type: "content_delta", text });
+      } else if (chunk.type === "content_block_start" && chunk.content_block.type === "tool_use") {
+        onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
+        toolUse = {
+          id: chunk.content_block.id,
+          name: chunk.content_block.name,
+          input: ""
+        };
+        onUpdate({
+          type: "tool_call_delta",
+          index: chunk.index,
+          id: chunk.content_block.id,
+          name: chunk.content_block.name
+        });
+      } else if (chunk.type === "content_block_delta" && chunk.delta.type === "input_json_delta") {
+        if (toolUse) {
+          toolUse.input += chunk.delta.partial_json;
+          onUpdate({
+            type: "tool_call_delta",
+            index: chunk.index,
+            argumentsDelta: chunk.delta.partial_json
+          });
+        }
+      } else if (chunk.type === "message_delta" && chunk.usage) {
+        onUpdate({
+          type: "usage",
+          usage: {
+            inputTokens: chunk.usage.input_tokens ?? void 0,
+            outputTokens: chunk.usage.output_tokens ?? void 0,
+            totalTokens: (chunk.usage.input_tokens ?? 0) + (chunk.usage.output_tokens ?? 0)
+          }
+        });
+      }
+    }
+    const endTime = Date.now();
+    onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
+    if (toolUse) {
+      try {
+        return {
+          role: "assistant",
+          content: fullContent,
+          tool_use: {
+            id: toolUse.id,
+            name: toolUse.name,
+            input: JSON.parse(toolUse.input)
+          }
+        };
+      } catch (e) {
+        console.error("Failed to parse tool input json", e);
+        throw e;
+      }
+    }
+    return {
+      role: "assistant",
+      content: fullContent
+    };
+  }
   /**
    * Efficiently estimates tokens via character count.
    * Uses ConfigService.getTokensPerChar() (default 0.25 tokens/char).
@@ -6084,6 +6164,135 @@ var OpenRouterProvider = class {
     return {
       role: "assistant",
       content: choice.content || ""
+    };
+  }
+  async createMessageStream(params, onUpdate) {
+    const response = await fetch(`${this.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${this.apiKey}`,
+        "HTTP-Referer": "https://github.com/bozoegg/Marie-New",
+        "X-Title": "Marie-New VS Code Extension",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: params.model,
+        messages: this.getOpenAiMessages(params),
+        tools: this.getOpenAiTools(params),
+        max_tokens: params.max_tokens || 1024,
+        stream: true
+      })
+    });
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`OpenRouter API error: ${error}`);
+    }
+    if (!response.body) {
+      throw new Error("OpenRouter API returned no body for streaming.");
+    }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let fullContent = "";
+    let toolCalls = {};
+    const startTime = Date.now();
+    let hasStartedContent = false;
+    onUpdate({ type: "run_started", timestamp: startTime });
+    onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done)
+          break;
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split("\n");
+        for (const line of lines) {
+          if (line.startsWith("data: ") && line !== "data: [DONE]") {
+            try {
+              const data = JSON.parse(line.slice(6));
+              const choice = data.choices[0];
+              if (choice.delta.content) {
+                if (!hasStartedContent) {
+                  hasStartedContent = true;
+                  onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
+                }
+                fullContent += choice.delta.content;
+                onUpdate({ type: "content_delta", text: choice.delta.content });
+              }
+              const reasoningText = choice.delta.reasoning || choice.delta.reasoning_content || choice.delta.reasoning_summary;
+              if (typeof reasoningText === "string" && reasoningText.length > 0) {
+                onUpdate({ type: "reasoning_delta", text: reasoningText });
+              }
+              if (choice.delta.tool_calls) {
+                onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
+                for (const toolCall of choice.delta.tool_calls) {
+                  const index = toolCall.index;
+                  if (!toolCalls[index]) {
+                    toolCalls[index] = {
+                      id: toolCall.id || "",
+                      name: toolCall.function?.name || "",
+                      arguments: ""
+                    };
+                  }
+                  if (toolCall.function?.arguments) {
+                    toolCalls[index].arguments += toolCall.function.arguments;
+                  }
+                  onUpdate({
+                    type: "tool_call_delta",
+                    index,
+                    id: toolCall.id,
+                    name: toolCall.function?.name,
+                    argumentsDelta: toolCall.function?.arguments
+                  });
+                }
+              }
+              if (data.usage) {
+                const promptTokens = data.usage.prompt_tokens;
+                const completionTokens = data.usage.completion_tokens;
+                onUpdate({
+                  type: "usage",
+                  usage: {
+                    inputTokens: promptTokens,
+                    outputTokens: completionTokens,
+                    totalTokens: data.usage.total_tokens,
+                    reasoningTokens: data.usage.reasoning_tokens ?? data.usage.reasoningTokens
+                  }
+                });
+              }
+            } catch (e) {
+              console.error("Error parsing OpenRouter stream chunk:", e);
+            }
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const endTime = Date.now();
+    onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
+    const toolCallIndexes = Object.keys(toolCalls);
+    if (toolCallIndexes.length > 0) {
+      const firstTool = toolCalls[parseInt(toolCallIndexes[0])];
+      try {
+        return {
+          role: "assistant",
+          content: fullContent,
+          tool_use: {
+            id: firstTool.id,
+            name: firstTool.name,
+            input: JSON.parse(firstTool.arguments)
+          }
+        };
+      } catch (e) {
+        console.error("Failed to parse tool arguments", e);
+        return {
+          role: "assistant",
+          content: fullContent
+        };
+      }
+    }
+    return {
+      role: "assistant",
+      content: fullContent
     };
   }
   getOpenAiMessages(params) {
@@ -6594,16 +6803,92 @@ var Marie = class {
       }
     });
   }
-  async handleMessage(text) {
+  createRunTelemetry(userText) {
+    return {
+      runId: `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      startedAt: Date.now(),
+      steps: 0,
+      tools: 0,
+      objectives: [
+        { id: "understand_request", label: "Understand request context", status: "in_progress", context: userText.slice(0, 120) },
+        { id: "execute_plan", label: "Execute plan with tools and approvals", status: "pending" },
+        { id: "deliver_result", label: "Deliver final result with summary", status: "pending" }
+      ],
+      activeObjectiveId: "understand_request",
+      achieved: [],
+      waitingForApproval: false,
+      currentContext: "Reviewing request and planning approach."
+    };
+  }
+  elapsedMs(run) {
+    return Date.now() - run.startedAt;
+  }
+  emitEvent(callbacks, event) {
+    callbacks?.onEvent?.(event);
+  }
+  setObjectiveStatus(run, objectiveId, status, context) {
+    const objective = run.objectives.find((o) => o.id === objectiveId);
+    if (!objective)
+      return;
+    objective.status = status;
+    if (context)
+      objective.context = context;
+  }
+  recordAchievement(run, achievement) {
+    if (!run.achieved.includes(achievement)) {
+      run.achieved.push(achievement);
+    }
+  }
+  emitProgressUpdate(callbacks, run, context) {
+    if (context) {
+      run.currentContext = context;
+    }
+    const completed = run.objectives.filter((o) => o.status === "completed").length;
+    const completionPercent = Math.round(completed / run.objectives.length * 100);
+    this.emitEvent(callbacks, {
+      type: "progress_update",
+      runId: run.runId,
+      completionPercent,
+      activeObjectiveId: run.activeObjectiveId,
+      objectives: run.objectives.map((o) => ({ ...o })),
+      achieved: [...run.achieved],
+      waitingForApproval: run.waitingForApproval,
+      context: run.currentContext,
+      elapsedMs: this.elapsedMs(run)
+    });
+  }
+  mapProviderStage(stage) {
+    if (stage === "thinking" || stage === "planning" || stage === "responding" || stage === "calling_tool" || stage === "editing" || stage === "finalizing" || stage === "done" || stage === "error") {
+      return stage;
+    }
+    return "thinking";
+  }
+  async handleMessage(text, callbacks) {
     this.initializeProvider();
     if (!this.provider) {
       return "Please set your API Key in VS Code Settings (Marie > Api Key or OpenRouter Api Key).";
     }
+    const run = this.createRunTelemetry(text);
+    this.emitEvent(callbacks, { type: "run_started", runId: run.runId, startedAt: run.startedAt });
+    this.emitEvent(callbacks, {
+      type: "stage",
+      runId: run.runId,
+      stage: "planning",
+      label: "Understanding request and preparing objectives",
+      elapsedMs: this.elapsedMs(run)
+    });
+    this.emitProgressUpdate(callbacks, run, "Understanding request and preparing objectives.");
     this.messages.push({ role: "user", content: text });
     await this.saveHistory();
     try {
-      return await this.chatLoop();
+      return await this.chatLoop(callbacks, run);
     } catch (error) {
+      this.emitEvent(callbacks, {
+        type: "run_error",
+        runId: run.runId,
+        elapsedMs: this.elapsedMs(run),
+        message: getErrorMessage(error)
+      });
       return `Error communicating with AI: ${getErrorMessage(error)}`;
     }
   }
@@ -6623,17 +6908,73 @@ var Marie = class {
       return [];
     return await this.provider.listModels();
   }
-  async chatLoop() {
+  async chatLoop(callbacks, run) {
     if (!this.provider)
       throw new Error("AI provider not initialized");
     this.messages = await ContextManager.manage(this.messages, this.provider);
-    const response = await this.provider.createMessage({
+    const params = {
       model: ConfigService.getModel(),
       max_tokens: 1024,
       messages: this.messages,
       system: SYSTEM_PROMPT,
       tools: this.toolRegistry.getTools()
-    });
+    };
+    const handleAIEvent = (event) => {
+      if (event.type === "stage_change") {
+        const mappedStage = this.mapProviderStage(event.stage);
+        run.steps += 1;
+        if (mappedStage === "responding" || mappedStage === "calling_tool" || mappedStage === "editing") {
+          this.setObjectiveStatus(run, "understand_request", "completed", "Request context understood.");
+          this.setObjectiveStatus(run, "execute_plan", "in_progress", event.label || "Executing with available tools.");
+          run.activeObjectiveId = "execute_plan";
+        }
+        this.emitEvent(callbacks, {
+          type: "stage",
+          runId: run.runId,
+          stage: mappedStage,
+          label: event.label || mappedStage,
+          elapsedMs: this.elapsedMs(run)
+        });
+        this.emitEvent(callbacks, {
+          type: "step",
+          runId: run.runId,
+          step: run.steps,
+          label: event.label || `Stage: ${mappedStage}`,
+          elapsedMs: this.elapsedMs(run)
+        });
+        this.emitProgressUpdate(callbacks, run, event.label || `Stage changed to ${mappedStage}.`);
+        return;
+      }
+      if (event.type === "content_delta") {
+        this.emitEvent(callbacks, {
+          type: "content_delta",
+          runId: run.runId,
+          text: event.text,
+          elapsedMs: this.elapsedMs(run)
+        });
+        callbacks?.onStream?.(event.text);
+        return;
+      }
+      if (event.type === "reasoning_delta") {
+        this.emitEvent(callbacks, {
+          type: "reasoning",
+          runId: run.runId,
+          text: event.text,
+          elapsedMs: this.elapsedMs(run)
+        });
+        return;
+      }
+      if (event.type === "usage") {
+        run.usage = event.usage;
+        this.emitEvent(callbacks, {
+          type: "usage",
+          runId: run.runId,
+          usage: event.usage,
+          elapsedMs: this.elapsedMs(run)
+        });
+      }
+    };
+    const response = callbacks?.onStream || callbacks?.onEvent ? await this.provider.createMessageStream(params, handleAIEvent) : await this.provider.createMessage(params);
     this.messages.push({
       role: "assistant",
       content: response.tool_use ? [{ type: "tool_use", ...response.tool_use }] : response.content
@@ -6645,16 +6986,138 @@ var Marie = class {
       let toolResult = "";
       const toolDef = this.toolRegistry.getTool(toolName);
       let allowed = true;
+      run.tools += 1;
+      this.emitEvent(callbacks, {
+        type: "tool",
+        runId: run.runId,
+        phase: "start",
+        name: toolName,
+        input: toolInput,
+        elapsedMs: this.elapsedMs(run)
+      });
+      this.emitProgressUpdate(callbacks, run, `Executing tool: ${toolName}`);
       if (toolDef?.isDestructive) {
+        run.waitingForApproval = true;
+        this.emitEvent(callbacks, {
+          type: "checkpoint",
+          runId: run.runId,
+          status: "awaiting_approval",
+          toolName,
+          summary: {
+            what: `Execute destructive tool '${toolName}'.`,
+            why: "This action modifies files or system state.",
+            impact: "Execution is paused until human approval is given."
+          },
+          elapsedMs: this.elapsedMs(run)
+        });
+        this.emitProgressUpdate(callbacks, run, `Awaiting approval for '${toolName}'.`);
         allowed = await InteractionService.requestPermission(toolName, toolInput);
       }
       if (!allowed) {
         toolResult = "User denied permission for this action.";
+        run.waitingForApproval = false;
+        this.emitEvent(callbacks, {
+          type: "checkpoint",
+          runId: run.runId,
+          status: "denied",
+          toolName,
+          summary: {
+            what: `Denied destructive tool '${toolName}'.`,
+            why: "Human-in-the-loop approval rejected the action.",
+            impact: "Marie will continue without this modification."
+          },
+          elapsedMs: this.elapsedMs(run)
+        });
+        this.emitEvent(callbacks, {
+          type: "tool",
+          runId: run.runId,
+          phase: "denied",
+          name: toolName,
+          input: toolInput,
+          message: toolResult,
+          elapsedMs: this.elapsedMs(run)
+        });
+        this.recordAchievement(run, `Denied ${toolName} by human approval`);
+        this.emitProgressUpdate(callbacks, run, `Tool '${toolName}' was denied by user.`);
       } else {
+        if (toolDef?.isDestructive) {
+          run.waitingForApproval = false;
+          this.emitEvent(callbacks, {
+            type: "checkpoint",
+            runId: run.runId,
+            status: "approved",
+            toolName,
+            summary: {
+              what: `Approved destructive tool '${toolName}'.`,
+              why: "Human-in-the-loop approval granted execution.",
+              impact: "Marie will proceed with the requested change."
+            },
+            elapsedMs: this.elapsedMs(run)
+          });
+        }
         try {
+          let diff;
+          if (toolName === "write_file") {
+            const path7 = getStringArg(toolInput, "path");
+            const content = getStringArg(toolInput, "content");
+            try {
+              const oldContent = await readFile2(path7);
+              diff = { old: oldContent, new: content };
+            } catch (e) {
+              diff = { old: "", new: content };
+            }
+          } else if (toolName === "replace_in_file") {
+            const path7 = getStringArg(toolInput, "path");
+            const search = getStringArg(toolInput, "search");
+            const replace = getStringArg(toolInput, "replace");
+            try {
+              const oldContent = await readFile2(path7);
+              const newContent = oldContent.split(search).join(replace);
+              diff = { old: oldContent, new: newContent };
+            } catch (e) {
+            }
+          }
+          if (callbacks?.onTool) {
+            callbacks.onTool({ name: toolName, input: toolInput, diff });
+          } else if (callbacks?.onStream) {
+            callbacks.onStream(`
+
+*Executing tool: ${toolName}...*
+
+`);
+          }
           toolResult = await this.toolRegistry.execute(toolName, toolInput);
+          this.emitEvent(callbacks, {
+            type: "tool",
+            runId: run.runId,
+            phase: "complete",
+            name: toolName,
+            input: toolInput,
+            diff,
+            message: toolResult,
+            elapsedMs: this.elapsedMs(run)
+          });
+          this.recordAchievement(run, `Completed tool: ${toolName}`);
+          this.emitProgressUpdate(callbacks, run, `Tool '${toolName}' completed.`);
+          if (callbacks?.onStream && !callbacks?.onTool) {
+            callbacks.onStream(`
+
+*Tool execution complete.*
+
+`);
+          }
         } catch (error) {
           toolResult = `Error executing tool ${toolName}: ${getErrorMessage(error)}`;
+          this.emitEvent(callbacks, {
+            type: "tool",
+            runId: run.runId,
+            phase: "error",
+            name: toolName,
+            input: toolInput,
+            message: toolResult,
+            elapsedMs: this.elapsedMs(run)
+          });
+          this.emitProgressUpdate(callbacks, run, `Tool '${toolName}' failed.`);
         }
       }
       this.messages.push({
@@ -6668,8 +7131,44 @@ var Marie = class {
         ]
       });
       await this.saveHistory();
-      return await this.chatLoop();
+      return await this.chatLoop(callbacks, run);
     }
+    this.setObjectiveStatus(run, "understand_request", "completed", "Request context understood.");
+    this.setObjectiveStatus(run, "execute_plan", "completed", "Execution phase completed.");
+    this.setObjectiveStatus(run, "deliver_result", "completed", "Prepared and delivered response.");
+    run.activeObjectiveId = "deliver_result";
+    run.steps += 1;
+    this.emitEvent(callbacks, {
+      type: "stage",
+      runId: run.runId,
+      stage: "finalizing",
+      label: "Finalizing response",
+      elapsedMs: this.elapsedMs(run)
+    });
+    this.emitEvent(callbacks, {
+      type: "step",
+      runId: run.runId,
+      step: run.steps,
+      label: "Finalizing response",
+      elapsedMs: this.elapsedMs(run)
+    });
+    this.recordAchievement(run, "Generated final response");
+    this.emitProgressUpdate(callbacks, run, "Final response delivered.");
+    this.emitEvent(callbacks, {
+      type: "stage",
+      runId: run.runId,
+      stage: "done",
+      label: "Run complete",
+      elapsedMs: this.elapsedMs(run)
+    });
+    this.emitEvent(callbacks, {
+      type: "run_completed",
+      runId: run.runId,
+      elapsedMs: this.elapsedMs(run),
+      steps: run.steps,
+      tools: run.tools,
+      usage: run.usage
+    });
     return response.content;
   }
 };
@@ -6770,7 +7269,74 @@ var SidebarProvider = class {
         case "onMessage": {
           if (!data.value)
             return;
-          const response = await this._marie.handleMessage(data.value);
+          const response = await this._marie.handleMessage(data.value, {
+            onStream: (chunk) => {
+              webviewView.webview.postMessage({
+                type: "onStreamUpdate",
+                value: chunk
+              });
+            },
+            onTool: (tool) => {
+              webviewView.webview.postMessage({
+                type: "onToolCall",
+                value: tool
+              });
+            },
+            onEvent: (event) => {
+              if (event.type === "run_started") {
+                webviewView.webview.postMessage({
+                  type: "onRunStart",
+                  value: { runId: event.runId, timestamp: event.startedAt }
+                });
+              } else if (event.type === "run_completed") {
+                webviewView.webview.postMessage({
+                  type: "onRunComplete",
+                  value: {
+                    runId: event.runId,
+                    elapsedMs: event.elapsedMs,
+                    steps: event.steps,
+                    tools: event.tools,
+                    usage: event.usage
+                  }
+                });
+              } else if (event.type === "stage") {
+                webviewView.webview.postMessage({
+                  type: "onStageChange",
+                  value: { stage: event.stage, label: event.label }
+                });
+              } else if (event.type === "step") {
+                webviewView.webview.postMessage({
+                  type: "onStepUpdate",
+                  value: { step: event.step, label: event.label }
+                });
+              } else if (event.type === "reasoning") {
+                webviewView.webview.postMessage({
+                  type: "onReasoningUpdate",
+                  value: event.text
+                });
+              } else if (event.type === "usage") {
+                webviewView.webview.postMessage({
+                  type: "onUsageUpdate",
+                  value: event.usage
+                });
+              } else if (event.type === "progress_update") {
+                webviewView.webview.postMessage({
+                  type: "onProgressUpdate",
+                  value: event
+                });
+              } else if (event.type === "checkpoint") {
+                webviewView.webview.postMessage({
+                  type: "onCheckpointState",
+                  value: event
+                });
+              } else if (event.type === "run_error") {
+                webviewView.webview.postMessage({
+                  type: "onRunError",
+                  value: event
+                });
+              }
+            }
+          });
           webviewView.webview.postMessage({
             type: "onResponse",
             value: response
@@ -6866,8 +7432,8 @@ var SidebarProvider = class {
     }
   }
   _getHtmlForWebview(webview) {
-    const scriptUri = webview.asWebviewUri(vscode10.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.js"));
-    const styleUri = webview.asWebviewUri(vscode10.Uri.joinPath(this._extensionUri, "webview-ui", "dist", "assets", "index.css"));
+    const scriptUri = webview.asWebviewUri(vscode10.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.js"));
+    const styleUri = webview.asWebviewUri(vscode10.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.css"));
     const nonce = getNonce();
     return `<!DOCTYPE html>
             <html lang="en">

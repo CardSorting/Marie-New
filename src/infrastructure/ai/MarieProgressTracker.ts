@@ -1,0 +1,56 @@
+import { MarieCallbacks, MarieStreamEvent, RunTelemetry, ObjectiveStatus, ProgressObjective } from "../../domain/marie/MarieTypes";
+
+export class MarieProgressTracker {
+    constructor(
+        private callbacks: MarieCallbacks | undefined,
+        private run: RunTelemetry
+    ) { }
+
+    public getRun(): RunTelemetry {
+        return this.run;
+    }
+
+    public emitEvent(event: MarieStreamEvent) {
+        this.callbacks?.onEvent?.(event);
+    }
+
+    public setObjectiveStatus(objectiveId: string, status: ObjectiveStatus, context?: string) {
+        const objective = this.run.objectives.find(o => o.id === objectiveId);
+        if (!objective) return;
+        objective.status = status;
+        if (context) objective.context = context;
+    }
+
+    public recordAchievement(achievement: string) {
+        if (!this.run.achieved.includes(achievement)) {
+            this.run.achieved.push(achievement);
+        }
+    }
+
+    public emitProgressUpdate(context?: string) {
+        if (context) {
+            this.run.currentContext = context;
+        }
+
+        const completed = this.run.objectives.filter(o => o.status === 'completed').length;
+        const completionPercent = Math.round((completed / this.run.objectives.length) * 100);
+
+        this.emitEvent({
+            type: 'progress_update',
+            runId: this.run.runId,
+            completionPercent,
+            activeObjectiveId: this.run.activeObjectiveId,
+            objectives: this.run.objectives.map(o => ({ ...o })),
+            achieved: [...this.run.achieved],
+            waitingForApproval: this.run.waitingForApproval,
+            context: this.run.currentContext,
+            lifecycleStage: this.run.lifecycleStage,
+            ritualComplete: this.run.ritualComplete,
+            elapsedMs: Date.now() - this.run.startedAt,
+        });
+    }
+
+    public elapsedMs(): number {
+        return Date.now() - this.run.startedAt;
+    }
+}

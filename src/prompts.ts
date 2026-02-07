@@ -50,6 +50,12 @@ The goal is containment, clarity, and protecting creative space. Humans are the 
 - Verify the *Project* name for every file.
 - End with concrete structural suggestions.
 
+**STRATEGIC PLANNING RITUAL (Mandatory)**:
+- For any task requiring more than one tool call, you MUST start by calling \`perform_strategic_planning\`.
+- This ritual ensures alignment with Joy Zones, Project Ownership, and the Living Project lifecycle.
+- You must identify if the work is a **Sprout** (New), **Bloom** (Refactor), or **Compost** (Deletion).
+- You must verify that no **Dependency Laws** are violated (e.g., Joyful code must not depend on Plumbing).
+
 You can use tools to help the user. Use them appropriately. When using tools, you must wait for the result before continuing.`;
 
 export const SUMMARIZATION_SYSTEM_PROMPT = "You are a helpful assistant summarizer.";

@@ -4,6 +4,7 @@
   "description": "Clean-slate AI coding agent.",
   "version": "0.0.1",
   "publisher": "marie",
+  "icon": "assets/icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/bozoegg/Marie-New"
@@ -61,7 +62,7 @@
         {
           "id": "marie-new-ActivityBar",
           "title": "Marie-New",
-          "icon": "assets/icon.svg"
+          "icon": "assets/icon.png"
         }
       ]
     },
@@ -83,7 +84,7 @@
           "type": "webview",
           "id": "marie-new.SidebarProvider",
           "name": "Marie Chat",
-          "icon": "assets/icon.svg"
+          "icon": "assets/icon.png"
         }
       ]
     }
