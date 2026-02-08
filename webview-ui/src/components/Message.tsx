@@ -234,6 +234,7 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                                         newCode={diff.new}
                                         language="typescript" // Default or infer from potential file name context
                                         fileName={toolName === 'write_file' || toolName === 'replace_in_file' ? toolPreview?.fileName : undefined}
+                                        isStreaming={typeof toolInput === 'string'}
                                     />
                                 </div>
                             )}

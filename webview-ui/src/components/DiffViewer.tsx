@@ -43,6 +43,8 @@ interface DiffViewerProps {
     newCode: string;
     language?: string;
     fileName?: string;
+    /** Whether the diff is currently being streamed */
+    isStreaming?: boolean;
     /** Show unified or split view */
     viewMode?: 'unified' | 'split';
     /** Collapse unchanged regions with this many context lines */
@@ -608,17 +610,26 @@ interface DiffLineRowProps {
     line: DiffLine;
     language: string;
     useSyntaxHighlighting: boolean;
+    isStreaming?: boolean;
 }
 
 const DiffLineRow = memo(function DiffLineRow({
     line,
     language,
-    useSyntaxHighlighting
+    useSyntaxHighlighting,
+    isStreaming
 }: DiffLineRowProps) {
     const markerChar = line.type === 'added' ? '+' : line.type === 'removed' ? '-' : null;
 
+    // Apply pulse animation to added lines during streaming
+    const rowClass = [
+        'diff-row',
+        `diff-row--${line.type}`,
+        isStreaming && line.type === 'added' ? 'diff-row--new-pulse' : ''
+    ].filter(Boolean).join(' ');
+
     return (
-        <tr className={`diff-row diff-row--${line.type}`} data-type={line.type}>
+        <tr className={rowClass} data-type={line.type}>
             <td className="diff-gutter diff-gutter--old">{line.oldLineNumber ?? ''}</td>
             <td className="diff-gutter diff-gutter--new">{line.newLineNumber ?? ''}</td>
             <td className="diff-marker" aria-label={line.type}>{markerChar}</td>
@@ -681,6 +692,7 @@ export const DiffViewer = memo(function DiffViewer({
     viewMode = 'unified',
     contextLines = DEFAULT_CONTEXT_LINES,
     enableVirtualization = true,
+    isStreaming = false,
     onDiffComputed
 }: DiffViewerProps) {
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -729,6 +741,21 @@ export const DiffViewer = memo(function DiffViewer({
             return [line];
         });
     }, [diffLines, contextLines, expandedRegions]);
+
+    // Auto-scroll to changes during streaming
+    useEffect(() => {
+        if (isStreaming && scrollContainerRef.current) {
+            const container = scrollContainerRef.current;
+            const firstAddedLine = container.querySelector('.diff-row--added');
+            if (firstAddedLine) {
+                // Only scroll if it's a significant change or we were already near the bottom
+                const isNearBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 100;
+                if (isNearBottom) {
+                    firstAddedLine.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
+    }, [isStreaming, displayLines.length]);
 
     // Determine if we should use virtualization
     const shouldVirtualize = enableVirtualization && displayLines.length > VIRTUALIZATION_THRESHOLD;
@@ -788,6 +815,12 @@ export const DiffViewer = memo(function DiffViewer({
                     <span className="diff-header__icon" aria-hidden="true">📝</span>
                     <span className="diff-header__filename">{fileName}</span>
                     <div className="diff-header__stats">
+                        {isStreaming && (
+                            <div className="diff-header__streaming-badge">
+                                <span className="diff-header__streaming-dot" />
+                                <span>Streaming</span>
+                            </div>
+                        )}
                         {stats.added > 0 && (
                             <span className="diff-stat diff-stat--added" aria-label={`${stats.added} additions`}>
                                 +{stats.added}
@@ -855,6 +888,7 @@ export const DiffViewer = memo(function DiffViewer({
                                     line={line}
                                     language={language}
                                     useSyntaxHighlighting={useSyntaxHighlighting}
+                                    isStreaming={isStreaming}
                                 />
                             );
                         })}
