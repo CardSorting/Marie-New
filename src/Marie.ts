@@ -50,8 +50,8 @@ export class Marie {
             this.messages = this.messages.slice(this.messages.length - 50);
         }
         await this.context.workspaceState.update('marie.chatHistory', this.messages);
-        if (telemetry) {
-            await this.context.workspaceState.update('marie.lastTelemetry', telemetry);
+        if (telemetry !== undefined) {
+            await this.context.workspaceState.update('marie.lastTelemetry', telemetry === null ? undefined : telemetry);
         }
     }
 
@@ -78,7 +78,8 @@ export class Marie {
             // Resume pass state if available
             currentPass: lastTelemetry?.currentPass,
             totalPasses: lastTelemetry?.totalPasses,
-            passFocus: lastTelemetry?.passFocus
+            passFocus: lastTelemetry?.passFocus,
+            isResuming: !!lastTelemetry
         };
 
         const tracker = new MarieProgressTracker(callbacks, run);

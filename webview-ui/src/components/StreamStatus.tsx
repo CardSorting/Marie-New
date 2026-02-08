@@ -20,6 +20,9 @@ interface StreamStatusProps {
     currentPass?: number;
     totalPasses?: number;
     passFocus?: string;
+    isResuming?: boolean;
+    passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
+    metrics?: { cherishedFiles: string[], releasedDebtCount: number };
     compact?: boolean;
 }
 
@@ -83,6 +86,9 @@ export function StreamStatus({
     currentPass,
     totalPasses,
     passFocus,
+    isResuming,
+    passHistory,
+    metrics,
     compact = false
 }: StreamStatusProps) {
     const [elapsed, setElapsed] = useState(0);
@@ -201,15 +207,23 @@ export function StreamStatus({
             {currentPass && totalPasses && (
                 <div className="stream-pass-indicator">
                     <div className="pass-pipeline">
-                        {Array.from({ length: totalPasses }).map((_, i) => (
-                            <div
-                                key={i}
-                                className={`pass-pip ${i + 1 < currentPass ? 'completed' : i + 1 === currentPass ? 'active' : ''}`}
-                                title={`Pass ${i + 1}`}
-                            />
-                        ))}
+                        {Array.from({ length: totalPasses }).map((_, i) => {
+                            const historyItem = passHistory?.find(h => h.pass === i + 1);
+                            const pipTitle = historyItem
+                                ? `Pass ${i + 1}: ${historyItem.summary}\nReflection: ${historyItem.reflection}`
+                                : `Pass ${i + 1}`;
+
+                            return (
+                                <div
+                                    key={i}
+                                    className={`pass-pip ${i + 1 < currentPass ? 'completed' : i + 1 === currentPass ? 'active' : ''}`}
+                                    title={pipTitle}
+                                />
+                            );
+                        })}
                     </div>
                     <div className="pass-pill">
+                        {isResuming && <span className="resuming-badge">RESUMING</span>}
                         <span className="pass-label">PASS {currentPass} OF {totalPasses}</span>
                         {passFocus && <span className="pass-focus">: {passFocus}</span>}
                     </div>
@@ -226,6 +240,22 @@ export function StreamStatus({
             </div>
 
             <div className="stream-stats">
+                {metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
+                    <div className="garden-growth-stats">
+                        {metrics.cherishedFiles.length > 0 && (
+                            <div className="stat-chip cherished" title={`Cherished: ${metrics.cherishedFiles.join(', ')}`}>
+                                <span className="stat-label">🌱 Cherished</span>
+                                <span className="stat-value">{metrics.cherishedFiles.length}</span>
+                            </div>
+                        )}
+                        {metrics.releasedDebtCount > 0 && (
+                            <div className="stat-chip released" title="Technical debt released">
+                                <span className="stat-label">🍂 Released</span>
+                                <span className="stat-value">{metrics.releasedDebtCount}</span>
+                            </div>
+                        )}
+                    </div>
+                )}
                 {stepCount > 0 && (
                     <div className="stat-chip">
                         <span className="stat-label">Steps</span>

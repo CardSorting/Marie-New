@@ -90,6 +90,10 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const objectives = getArrayArg<ProgressObjective>(args, 'objectives');
             const gratitude = getStringArg(args, 'gratitudeMoment');
 
+            // Architectural Layer Validation (Conceptual)
+            const layerOrder = ["joyful", "infrastructure", "plumbing"];
+            const currentLayerIndex = layerOrder.indexOf(joyZone);
+
             // Pass ritual state to progress
             onProgress?.({
                 context: `Mindfulness: ${intent} [Zone: ${joyZone}]`,
@@ -103,11 +107,11 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 lifecycleStage,
                 ritualComplete: true,
                 currentPass: 1,
-                totalPasses: getStringArg(args, 'totalPasses') as any || 1, // Fix if it's a number
+                totalPasses: getStringArg(args, 'totalPasses') as any || 1,
                 passFocus: getStringArg(args, 'passFocus')
             });
 
-            return `Strategic Plan for '${projectName}' accepted. Thank you for your mindfulness. ✨`;
+            return `Strategic Plan for '${projectName}' accepted. The KonMari Waterfall (Domain -> Infrastructure -> Plumbing) has been aligned. ✨`;
         }
     });
 
@@ -121,9 +125,10 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 reflection: { type: "string", description: "What sparked joy or was learned in this pass? (KonMari Reflection)" },
                 nextPassFocus: { type: "string", description: "The focus for the upcoming pass" },
                 zoneSolidification: { type: "boolean", description: "Confirm that all new code follows JOY zoning protocols." },
+                tidyChecked: { type: "boolean", description: "Confirm that Joyful Tidying (fold_file) has been performed." },
                 isFinalPass: { type: "boolean" }
             },
-            required: ["summary", "reflection", "nextPassFocus", "zoneSolidification", "isFinalPass"]
+            required: ["summary", "reflection", "nextPassFocus", "zoneSolidification", "tidyChecked", "isFinalPass"]
         },
         execute: async (args, onProgress) => {
             const summary = getStringArg(args, 'summary');
@@ -136,11 +141,17 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 return "Error: Zone Solidification check failed. Please ensure all new code is correctly zoned before ending the pass.";
             }
 
+            if (!args.tidyChecked) {
+                return "Error: Joyful Tidying check failed. Please perform 'fold_file' on modified files to ensure code health.";
+            }
+
             onProgress?.({
                 context: `Checkpoint: ${summary} (Reflection: ${reflection})`,
                 achieved: [`Completed Pass: ${summary}`],
-                currentPass: isFinal ? undefined : (undefined),
-                passFocus: nextFocus
+                // We'll let the processor handle the history update
+                passHistory: [{ pass: args.currentPass || 1, summary, reflection }],
+                currentPass: isFinal ? null : undefined,
+                passFocus: isFinal ? undefined : nextFocus
             } as any);
 
             return `Pass internal checkpoint reached. Focus shifting to: ${nextFocus}. Reflection: ${reflection}`;
@@ -233,6 +244,35 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     });
 
     registry.register({
+        name: "augment_roadmap",
+        description: "Insert a new pass into the current roadmap. Use this when significant unexpected complexity is discovered.",
+        input_schema: {
+            type: "object",
+            properties: {
+                addedPassCount: { type: "number", description: "How many passes to add (usually 1)" },
+                newPassFocus: { type: "string", description: "The focus for the upcoming augmented pass" },
+                reason: { type: "string", description: "Why is the roadmap being augmented? (Mindfulness discovery)" }
+            },
+            required: ["addedPassCount", "newPassFocus", "reason"]
+        },
+        execute: async (args, onProgress) => {
+            const count = args.addedPassCount as number;
+            const focus = getStringArg(args, 'newPassFocus');
+            const reason = getStringArg(args, 'reason');
+
+            onProgress?.({
+                context: `Roadmap Augmented: ${reason}`,
+                achieved: [`Calibrated roadmap: +${count} pass(es)`],
+                // The processor will handle the totalPasses increment
+                totalPasses: (count as any), // This is a delta for the processor if we handle it there, or absolute
+                passFocus: focus
+            } as any);
+
+            return `Roadmap augmented with ${count} additional pass(es). Reason: ${reason}`;
+        }
+    });
+
+    registry.register({
         name: "execute_genesis_ritual",
         description: "Convert an entire project to the JOY structure.",
         input_schema: { type: "object", properties: {} },
@@ -308,5 +348,37 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         description: "Generate a JOY.md dashboard for the workspace.",
         input_schema: { type: "object", properties: { rootPath: { type: "string" } }, required: ["rootPath"] },
         execute: async (args) => await generateJoyDashboard(getStringArg(args, 'rootPath'))
+    });
+
+    registry.register({
+        name: "complete_task_ritual",
+        description: "A final ritual to conclude a large task. Summarizes the entire journey and expresses gratitude.",
+        input_schema: {
+            type: "object",
+            properties: {
+                finalSummary: { type: "string", description: "The 'Bloom Report': a synthesis of all work achieved." },
+                gratitude: { type: "string", description: "A final expression of gratitude for the code and the process." },
+                healthCheck: { type: "string", description: "A final assessment of the project's JOY state." }
+            },
+            required: ["finalSummary", "gratitude", "healthCheck"]
+        },
+        execute: async (args, onProgress) => {
+            const summary = getStringArg(args, 'finalSummary');
+            const gratitude = getStringArg(args, 'gratitude');
+            const health = getStringArg(args, 'healthCheck');
+
+            onProgress?.({
+                context: `Bloom Ritual: ${summary}`,
+                achieved: [
+                    `Task Completed: ${summary}`,
+                    `Code Ascension complete ✨`
+                ],
+                currentPass: null,
+                passFocus: undefined,
+                ritualComplete: true
+            } as any);
+
+            return `Task Bloom Ritual complete.\n\nReport: ${summary}\n\nGarden Growth: Metrics archived in telemetry.\n\nHealth: ${health}\n\nGratitude: ${gratitude} ✨`;
+        }
     });
 }

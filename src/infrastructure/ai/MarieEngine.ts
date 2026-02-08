@@ -59,6 +59,8 @@ export class MarieEngine {
             MarieGhostService.clearAll();
             dispatcher.clear();
             tracker.emitProgressUpdate('Final response delivered.');
+            // Clear structural memory on completion
+            await saveHistory(null);
         }
 
         return finalContent;

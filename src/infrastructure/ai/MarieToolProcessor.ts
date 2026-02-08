@@ -61,9 +61,23 @@ export class MarieToolProcessor {
                 elapsedMs: this.tracker.elapsedMs()
             });
 
-            // Handle structure updates
             if (result && typeof result === 'object') {
                 this.applyUpdate(result, toolCall.name);
+            }
+
+            // Phase 7: Track sentimental metrics
+            const run = this.tracker.getRun();
+            if (!run.metrics) run.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
+
+            if (toolCall.name === 'cherish_file') {
+                const p = getStringArg(input, 'path');
+                if (!run.metrics.cherishedFiles.includes(p)) {
+                    run.metrics.cherishedFiles.push(p);
+                    this.tracker.emitProgressUpdate(`File cherished: ${p.split('/').pop()}`);
+                }
+            } else if (toolCall.name === 'discard_file') {
+                run.metrics.releasedDebtCount++;
+                this.tracker.emitProgressUpdate('Technical debt released 🍂');
             }
 
             return typeof result === 'string' ? result : JSON.stringify(result);
@@ -97,10 +111,18 @@ export class MarieToolProcessor {
         if (update.context) run.currentContext = update.context;
         if (update.activeObjectiveId) run.activeObjectiveId = update.activeObjectiveId;
         if (update.lifecycleStage) run.lifecycleStage = update.lifecycleStage;
-        if (update.ritualComplete) run.ritualComplete = update.ritualComplete;
-        if (update.currentPass !== undefined) run.currentPass = update.currentPass;
         if (update.totalPasses !== undefined) run.totalPasses = update.totalPasses;
-        if (update.passFocus) run.passFocus = update.passFocus;
+        if (update.currentPass !== undefined) run.currentPass = update.currentPass === null ? undefined : update.currentPass;
+        if (update.passFocus !== undefined) run.passFocus = update.passFocus;
+        if (update.passHistory) {
+            run.passHistory = [...(run.passHistory || []), ...update.passHistory];
+        }
+        if (update.metrics) {
+            run.metrics = {
+                cherishedFiles: Array.from(new Set([...(run.metrics?.cherishedFiles || []), ...(update.metrics.cherishedFiles || [])])),
+                releasedDebtCount: (run.metrics?.releasedDebtCount || 0) + (update.metrics.releasedDebtCount || 0)
+            };
+        }
 
         // Auto-increment currentPass on checkpoint_pass or if specifically requested
         if (toolName === 'checkpoint_pass' && run.currentPass !== undefined) {
@@ -111,6 +133,12 @@ export class MarieToolProcessor {
             this.tracker.emitPassTransition(run.currentPass, run.totalPasses, run.passFocus);
         } else {
             this.tracker.emitProgressUpdate();
+        }
+
+        // Handle Roadmap Augmentation
+        if (toolName === 'augment_roadmap' && update.totalPasses !== undefined) {
+            run.totalPasses = (run.totalPasses || 0) + update.totalPasses;
+            this.tracker.emitProgressUpdate(`Roadmap calibrated: ${run.totalPasses} total passes.`);
         }
     }
 

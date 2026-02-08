@@ -55,6 +55,9 @@ export type MarieStreamEvent =
         totalPasses?: number;
         passFocus?: string;
         elapsedMs: number;
+        isResuming?: boolean;
+        passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
+        metrics?: { cherishedFiles: string[], releasedDebtCount: number };
     }
     | {
         type: 'checkpoint';
@@ -77,6 +80,7 @@ export type MarieStreamEvent =
         currentPass: number;
         totalPasses: number;
         passFocus: string;
+        passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
         elapsedMs: number;
     }
     | { type: 'run_error'; runId: string; elapsedMs: number; message: string };
@@ -98,6 +102,9 @@ export interface RunTelemetry {
     currentPass?: number;
     totalPasses?: number;
     passFocus?: string;
+    isResuming?: boolean;
+    passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
+    metrics?: { cherishedFiles: string[], releasedDebtCount: number };
 }
 
 export interface MarieCallbacks {
@@ -118,4 +125,7 @@ export interface ProgressUpdate {
     currentPass?: number;
     totalPasses?: number;
     passFocus?: string;
+    isResuming?: boolean;
+    passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
+    metrics?: { cherishedFiles: string[], releasedDebtCount: number };
 }

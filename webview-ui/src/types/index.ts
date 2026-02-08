@@ -36,9 +36,10 @@ export interface ProgressUpdatePayload {
     activeFilePath?: string;
     lifecycleStage?: 'sprout' | 'bloom' | 'compost';
     ritualComplete?: boolean;
-    currentPass?: number;
-    totalPasses?: number;
     passFocus?: string;
+    isResuming?: boolean;
+    passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
+    metrics?: { cherishedFiles: string[], releasedDebtCount: number };
 }
 
 export interface CheckpointPayload {
