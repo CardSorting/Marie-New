@@ -1,43 +1,46 @@
-import { TrashIcon, SettingsIcon, HeartIcon } from '../plumbing/ui/Icons'
+import { ClockIcon } from '../plumbing/ui/Icons'
 
 interface HeaderProps {
-    onClear: () => void;
-    onOpenSettings: () => void;
-    onOpenVitality: () => void;
+    onNewChat: () => void;
+    onOpenHistory: () => void;
     activeFile?: string;
     zone?: 'joyful' | 'infrastructure' | 'plumbing' | null;
+    currentSessionTitle?: string | null;
 }
 
-export function Header({ onClear, onOpenSettings, onOpenVitality, activeFile, zone }: HeaderProps) {
+export function Header({ onNewChat, onOpenHistory, activeFile, zone, currentSessionTitle }: HeaderProps) {
     return (
         <header className="app-header">
-            <div className="header-title">
-                <h1>Marie</h1>
-                {activeFile && activeFile !== 'No active file' && (
-                    <div className="header-file-info">
-                        <div className="active-file-badge" title={`Marie is aware of ${activeFile}`}>
-                            <span className="file-icon">📄</span>
-                            {activeFile}
+            <div className="header-title-container">
+                <div className="header-breadcrumbs">
+                    <h1 onClick={onNewChat} title="Start New Session">Marie</h1>
+                    {currentSessionTitle && <span className="breadcrumb-separator">/</span>}
+                    {currentSessionTitle && (
+                        <div className="header-session-title" title={currentSessionTitle}>
+                            {currentSessionTitle}
                         </div>
-                        {zone && (
-                            <div className={`zone-badge ${zone}`} title={`This file is in the ${zone} zone.`}>
-                                {zone === 'joyful' && '✨ Joyful'}
-                                {zone === 'infrastructure' && '🏗️ Infra'}
-                                {zone === 'plumbing' && '🔧 Plumbing'}
+                    )}
+                    {activeFile && activeFile !== 'No active file' && (
+                        <>
+                            <span className="breadcrumb-separator">/</span>
+                            <div className="header-file-breadcrumb" title={`Active context: ${activeFile}`}>
+                                <span className="file-icon">📄</span>
+                                <span className="file-name">{activeFile}</span>
+                                {zone && (
+                                    <span className={`zone-chip-mini ${zone}`}>
+                                        {zone === 'joyful' && 'Joy'}
+                                        {zone === 'infrastructure' && 'Infra'}
+                                        {zone === 'plumbing' && 'Plumbing'}
+                                    </span>
+                                )}
                             </div>
-                        )}
-                    </div>
-                )}
+                        </>
+                    )}
+                </div>
             </div>
-            <div className="header-actions" style={{ display: 'flex', gap: '8px' }}>
-                <button className="icon-button" onClick={onOpenVitality} title="Project Vitality">
-                    <HeartIcon width={18} height={18} style={{ color: '#ec4899' }} />
-                </button>
-                <button className="icon-button" onClick={onOpenSettings} title="Settings">
-                    <SettingsIcon width={18} height={18} />
-                </button>
-                <button className="icon-button" onClick={onClear} title="Clear Chat">
-                    <TrashIcon width={18} height={18} />
+            <div className="header-actions">
+                <button className="icon-button" onClick={onOpenHistory} title="View Session History">
+                    <ClockIcon width={18} height={18} />
                 </button>
             </div>
         </header>

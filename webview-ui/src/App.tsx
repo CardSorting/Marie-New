@@ -10,6 +10,7 @@ import { SparkleEffect } from './components/SparkleEffect'
 import { SproutRitual } from './components/SproutRitual'
 import { ProjectVitality } from './components/ProjectVitality'
 import { LiveActivityArea } from './components/LiveActivityArea'
+import { SessionList } from './components/SessionList'
 import './App.css'
 
 import { useMarie } from './hooks/useMarie'
@@ -27,6 +28,9 @@ function App() {
     handleScroll
   } = useScroll(state.messages, state.marieStatus);
 
+  const currentSession = state.sessions.find(s => s.id === state.currentSessionId);
+  const currentSessionTitle = currentSession?.title || (state.messages.length > 0 ? 'New Chat' : null);
+
   return (
     <div className={`app-container ${state.marieStatus === 'thinking' ? 'marie-pulse' : ''}`}>
       {ui.showSparkles && <SparkleEffect />}
@@ -37,14 +41,16 @@ function App() {
           fileName={state.sproutingFile.fileName}
           suggestedPath={state.sproutingFile.suggestedPath}
           onConfirm={(intent, finalPath) => {
-            vscode.postMessage({
-              type: 'plantIntent',
-              value: {
-                fileName: state.sproutingFile!.fileName,
-                intent,
-                finalPath: finalPath || state.sproutingFile!.suggestedPath || state.sproutingFile!.fileName
-              }
-            });
+            if (state.sproutingFile) {
+              vscode.postMessage({
+                type: 'plantIntent',
+                value: {
+                  fileName: state.sproutingFile.fileName,
+                  intent,
+                  finalPath: finalPath || state.sproutingFile.suggestedPath || state.sproutingFile.fileName
+                }
+              });
+            }
             ui.setSproutingFile(null);
             ui.triggerSparkles();
           }}
@@ -104,12 +110,29 @@ function App() {
           <div className="brain-wave" />
         </div>
       )}
+
       <Header
-        onClear={actions.requestClearChat}
-        onOpenSettings={() => ui.setIsSettingsOpen(true)}
-        onOpenVitality={() => ui.setIsVitalityOpen(true)}
+        onNewChat={actions.createNewSession}
+        onOpenHistory={() => ui.setIsSessionListOpen(true)}
         activeFile={state.activeFile}
         zone={state.currentZone}
+        currentSessionTitle={currentSessionTitle}
+      />
+
+      <SessionList
+        isOpen={ui.isSessionListOpen}
+        onClose={() => ui.setIsSessionListOpen(false)}
+        sessions={state.sessions}
+        currentId={state.currentSessionId}
+        onSelectSession={actions.switchSession}
+        onDeleteSession={actions.removeSession}
+        onCreateSession={actions.createNewSession}
+        onRenameSession={actions.renameSession}
+        onTogglePin={actions.togglePinSession}
+        onClear={actions.requestClearSession}
+        onOpenSettings={() => ui.setIsSettingsOpen(true)}
+        onOpenVitality={() => ui.setIsVitalityOpen(true)}
+        hasMessages={state.messages.length > 0}
       />
 
       {state.activeFile && (
@@ -130,18 +153,24 @@ function App() {
           <WelcomeScreen onAction={actions.sendMessage} />
         ) : (
           <>
-            {state.messages.map((msg, i) => (
-              <Message
-                key={i}
-                role={msg.role}
-                text={msg.text}
-                timestamp={msg.timestamp}
-                variant={msg.variant}
-                toolName={msg.toolName}
-                toolInput={msg.toolInput}
-                diff={msg.diff}
-              />
-            ))}
+            {state.messages.map((msg, i) => {
+              const prevMsg = i > 0 ? state.messages[i - 1] : null;
+              const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && prevMsg.variant !== 'tool-call' && msg.variant !== 'tool-call');
+
+              return (
+                <Message
+                  key={i}
+                  role={msg.role}
+                  text={msg.text}
+                  timestamp={msg.timestamp}
+                  variant={msg.variant}
+                  toolName={msg.toolName}
+                  toolInput={msg.toolInput}
+                  diff={msg.diff}
+                  hideMetadata={hideMetadata}
+                />
+              );
+            })}
             <div ref={messagesEndRef} />
           </>
         )}
@@ -191,9 +220,9 @@ function App() {
 
       <ConfirmationModal
         isOpen={ui.isClearModalOpen}
-        title="Clear Chat History?"
+        title="Clear Session History?"
         message="This will remove all messages from the current session. This action cannot be undone."
-        onConfirm={actions.confirmClearChat}
+        onConfirm={actions.confirmClearSession}
         onCancel={() => ui.setIsClearModalOpen(false)}
       />
 
@@ -212,7 +241,7 @@ function App() {
         ))}
       </div>
     </div>
-  )
+  );
 }
 
-export default App
+export default App;

@@ -18,6 +18,11 @@
     transform: translateY(-1px);
 }
 
+.icon-button.danger:hover {
+    background-color: var(--vscode-statusBarItem-errorBackground);
+    color: white;
+}
+
 .copy-button {
     background: transparent;
     border: none;

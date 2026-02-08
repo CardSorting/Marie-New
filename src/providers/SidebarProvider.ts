@@ -49,8 +49,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 apiKey: config.get('apiKey'),
                 openrouterApiKey: config.get('openrouterApiKey'),
                 aiProvider: config.get('aiProvider'),
-                model: config.get('model')
+                model: config.get('model'),
+                sessions: []
             }
+        });
+        this._marie.listSessions().then(sessions => {
+            this.postMessage({
+                type: 'onSessionsList',
+                value: {
+                    sessions,
+                    currentSessionId: this._marie.getCurrentSessionId()
+                }
+            });
         });
 
         webviewView.webview.onDidReceiveMessage(async (data) => {
@@ -269,6 +279,90 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 case "toolApprovalResponse": {
                     const { requestId, approved } = data.value;
                     this._marie.handleToolApproval(requestId, approved);
+                    break;
+                }
+                case "listSessions": {
+                    const sessions = await this._marie.listSessions();
+                    webviewView.webview.postMessage({
+                        type: 'onSessionsList',
+                        value: {
+                            sessions,
+                            currentSessionId: this._marie.getCurrentSessionId()
+                        }
+                    });
+                    break;
+                }
+                case "loadSession": {
+                    const currentId = await this._marie.loadSession(data.value);
+                    const sessions = await this._marie.listSessions();
+                    webviewView.webview.postMessage({
+                        type: 'onSessionsList',
+                        value: {
+                            sessions,
+                            currentSessionId: currentId
+                        }
+                    });
+                    // Refresh chat history in the webview
+                    // Since handleMessage logic in Marie.ts uses this.messages, 
+                    // we need to tell the webview to reset its message state
+                    this._view?.webview.postMessage({
+                        type: 'onSessionLoaded',
+                        value: this._marie.getMessages()
+                    });
+                    break;
+                }
+                case "newSession": {
+                    await this._marie.createSession();
+                    const sessions = await this._marie.listSessions();
+                    webviewView.webview.postMessage({
+                        type: 'onSessionsList',
+                        value: {
+                            sessions,
+                            currentSessionId: this._marie.getCurrentSessionId()
+                        }
+                    });
+                    this._view?.webview.postMessage({ type: 'onSessionLoaded', value: [] });
+                    break;
+                }
+                case "deleteSession": {
+                    await this._marie.deleteSession(data.value);
+                    const sessions = await this._marie.listSessions();
+                    webviewView.webview.postMessage({
+                        type: 'onSessionsList',
+                        value: {
+                            sessions,
+                            currentSessionId: this._marie.getCurrentSessionId()
+                        }
+                    });
+                    this._view?.webview.postMessage({
+                        type: 'onSessionLoaded',
+                        value: this._marie.getMessages()
+                    });
+                    break;
+                }
+                case "renameSession": {
+                    const { id, title } = data.value;
+                    await this._marie.renameSession(id, title);
+                    const sessions = await this._marie.listSessions();
+                    webviewView.webview.postMessage({
+                        type: 'onSessionsList',
+                        value: {
+                            sessions,
+                            currentSessionId: this._marie.getCurrentSessionId()
+                        }
+                    });
+                    break;
+                }
+                case "togglePinSession": {
+                    await this._marie.togglePinSession(data.value);
+                    const sessions = await this._marie.listSessions();
+                    webviewView.webview.postMessage({
+                        type: 'onSessionsList',
+                        value: {
+                            sessions,
+                            currentSessionId: this._marie.getCurrentSessionId()
+                        }
+                    });
                     break;
                 }
             }

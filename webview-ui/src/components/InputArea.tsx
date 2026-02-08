@@ -114,9 +114,6 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
                     {isLoading ? <StopIcon width={16} height={16} /> : <SendIcon width={18} height={18} />}
                 </button>
             </div>
-            <div className="input-hint">
-                Return to send, Shift+Return for new line
-            </div>
         </div>
     );
 }

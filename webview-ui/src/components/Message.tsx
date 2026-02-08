@@ -14,6 +14,7 @@ interface MessageProps {
     toolName?: string
     toolInput?: any
     diff?: { old: string, new: string }
+    hideMetadata?: boolean
 }
 
 /**
@@ -152,7 +153,7 @@ function extractCodeFromInput(toolName: string, input: any): { code: string, lan
     return { code, language, fileName };
 }
 
-export function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff }: MessageProps) {
+export function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff, hideMetadata }: MessageProps) {
     const senderName = role === 'marie' ? 'Marie' : 'You';
     const [copied, setCopied] = useState(false);
 
@@ -176,24 +177,29 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
     }, [toolName, toolInput, variant]);
 
     return (
-        <div className={`message-row ${role}`}>
-            <div className="avatar">
-                {role === 'marie' ? <SparkleIcon /> : <UserIcon />}
-            </div>
-            <div className="message-content">
-                <div className={`message-meta ${role}`}>
-                    <span className="sender-name">{senderName}</span>
-                    {timestamp && <span className="timestamp">• {timestamp}</span>}
-                    {text && variant !== 'tool-call' && (
-                        <button
-                            className={`message-copy-button ${copied ? 'copied' : ''}`}
-                            onClick={handleCopy}
-                            title="Copy message"
-                        >
-                            {copied ? <CheckIcon width={12} height={12} /> : <CopyIcon width={12} height={12} />}
-                        </button>
-                    )}
+        <div className={`message-row ${role} ${hideMetadata ? 'consecutive' : ''}`}>
+            {!hideMetadata && (
+                <div className="avatar">
+                    {role === 'marie' ? <SparkleIcon /> : <UserIcon />}
                 </div>
+            )}
+            {hideMetadata && <div className="avatar-ghost" />}
+            <div className="message-content">
+                {!hideMetadata && (
+                    <div className={`message-meta ${role}`}>
+                        <span className="sender-name">{senderName}</span>
+                        {timestamp && <span className="timestamp">• {timestamp}</span>}
+                        {text && variant !== 'tool-call' && (
+                            <button
+                                className={`message-copy-button ${copied ? 'copied' : ''}`}
+                                onClick={handleCopy}
+                                title="Copy message"
+                            >
+                                {copied ? <CheckIcon width={12} height={12} /> : <CopyIcon width={12} height={12} />}
+                            </button>
+                        )}
+                    </div>
+                )}
                 <div className={`message-bubble ${role} ${variant === 'thinking' ? 'thinking-bubble' : ''} ${variant === 'tool-call' ? 'tool-call-bubble' : ''}`}>
                     {variant === 'thinking' ? (
                         <ThinkingIndicator />

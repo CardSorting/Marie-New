@@ -32,6 +32,9 @@ export function useMarie() {
         model: 'claude-3-5-sonnet-20241022'
     });
     const [toasts, setToasts] = useState<ToastType[]>([]);
+    const [sessions, setSessions] = useState<any[]>(initialState.sessions || []);
+    const [currentSessionId, setCurrentSessionId] = useState<string | null>(initialState.currentSessionId || null);
+    const [isSessionListOpen, setIsSessionListOpen] = useState(false);
     const [activeFile, setActiveFile] = useState('No active file');
     const [joyScore, setJoyScore] = useState(100);
     const [showSparkles, setShowSparkles] = useState(false);
@@ -89,8 +92,8 @@ export function useMarie() {
 
     // Save state on changes
     useEffect(() => {
-        vscode.setState({ messages, settings });
-    }, [messages, settings]);
+        vscode.setState({ messages, settings, sessions, currentSessionId });
+    }, [messages, settings, sessions, currentSessionId]);
 
     const triggerSparkles = () => {
         setShowSparkles(true);
@@ -124,12 +127,12 @@ export function useMarie() {
         return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     };
 
-    const confirmClearChat = () => {
+    const confirmClearSession = () => {
         setMessages([]);
         setIsClearModalOpen(false);
         setToasts(prev => [...prev, {
             id: Date.now().toString(),
-            message: "Chat cleared with gratitude. ✨",
+            message: "Session cleared with gratitude. ✨",
             type: 'success'
         }]);
         triggerSparkles();
@@ -185,7 +188,32 @@ export function useMarie() {
                     }
                 });
             } else if (message.type === 'onSettings') {
-                setSettings(message.value);
+                const { sessions: initialSessions, currentSessionId: initialId, ...restSettings } = message.value;
+                setSettings(restSettings);
+                if (initialSessions) setSessions(initialSessions);
+                if (initialId) setCurrentSessionId(initialId);
+            } else if (message.type === 'onSessionsList') {
+                if (message.value.sessions) {
+                    setSessions(message.value.sessions);
+                    if (message.value.currentSessionId) setCurrentSessionId(message.value.currentSessionId);
+                } else {
+                    // Fallback for old simple list format just in case
+                    setSessions(message.value);
+                }
+            } else if (message.type === 'onSessionLoaded') {
+                // Backend sends the full message list for the loaded session
+                const loadedMessages = message.value.map((m: any) => ({
+                    role: m.role,
+                    text: m.content || '',
+                    timestamp: getCurrentTime(), // Approximate or we could store it in Marie.ts
+                    variant: m.role === 'marie' && !m.content ? 'tool-call' : undefined,
+                    toolName: m.toolName,
+                    toolInput: m.toolInput,
+                    diff: m.diff
+                }));
+                setMessages(loadedMessages);
+                setMarieStatus('idle');
+                triggerSparkles();
             } else if (message.type === 'onToast') {
                 showToast(message.value);
             } else if (message.type === 'onActiveFile') {
@@ -203,7 +231,7 @@ export function useMarie() {
                     setCurrentZone(null);
                 }
             } else if (message.type === 'triggerClear') {
-                confirmClearChat();
+                confirmClearSession();
             } else if (message.type === 'onJoyScore') {
                 setJoyScore(message.value.score);
             } else if (message.type === 'onProjectHealth') {
@@ -363,7 +391,7 @@ export function useMarie() {
 
         // Slash Commands
         if (trimmedText === '/clear') {
-            confirmClearChat();
+            confirmClearSession();
             return;
         }
 
@@ -405,7 +433,7 @@ export function useMarie() {
             setTimeout(() => {
                 setMessages(prev => [...prev, {
                     role: 'marie',
-                    text: "**Available Commands:**\n\n- `/tidy` - Format & organize imports\n- `/commit` - Generate a joyful commit message\n- `/clear` - Clear the chat history\n- `/help` - Show this help message",
+                    text: "**Available Commands:**\n\n- `/tidy` - Format & organize imports\n- `/commit` - Generate a joyful commit message\n- `/clear` - Clear the session history\n- `/help` - Show this help message",
                     timestamp: getCurrentTime()
                 }]);
             }, 200);
@@ -427,7 +455,7 @@ export function useMarie() {
         }
     };
 
-    const requestClearChat = () => {
+    const requestClearSession = () => {
         if (messages.length > 0) {
             setIsClearModalOpen(true);
         }
@@ -455,6 +483,28 @@ export function useMarie() {
         setApprovalRequest(null);
     };
 
+    const createNewSession = () => {
+        vscode.postMessage({ type: 'newSession' });
+        setIsSessionListOpen(false);
+    };
+
+    const switchSession = (id: string) => {
+        vscode.postMessage({ type: 'loadSession', value: id });
+        setIsSessionListOpen(false);
+    };
+
+    const removeSession = (id: string) => {
+        vscode.postMessage({ type: 'deleteSession', value: id });
+    };
+
+    const renameSession = (id: string, title: string) => {
+        vscode.postMessage({ type: 'renameSession', value: { id, title } });
+    };
+
+    const togglePinSession = (id: string) => {
+        vscode.postMessage({ type: 'togglePinSession', value: id });
+    };
+
     return {
         state: {
             messages,
@@ -467,17 +517,21 @@ export function useMarie() {
             currentZone,
             sproutingFile,
             toasts,
+            sessions,
+            currentSessionId,
         },
         ui: {
             showMorningReport,
             isVitalityOpen,
             isSettingsOpen,
             isClearModalOpen,
+            isSessionListOpen,
             showSparkles,
             setShowMorningReport,
             setIsVitalityOpen,
             setIsSettingsOpen,
             setIsClearModalOpen,
+            setIsSessionListOpen,
             setLettingGoFile,
             setSproutingFile,
             triggerSparkles,
@@ -510,10 +564,15 @@ export function useMarie() {
         actions: {
             sendMessage,
             handleStop,
-            requestClearChat,
+            requestClearSession,
             handleSaveSettings,
             handleLettingGoConfirm,
-            confirmClearChat,
+            confirmClearSession,
+            createNewSession,
+            switchSession,
+            removeSession,
+            renameSession,
+            togglePinSession,
         }
     };
 }

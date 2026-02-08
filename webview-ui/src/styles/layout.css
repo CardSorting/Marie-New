@@ -17,7 +17,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 12px;
+    padding: 6px 12px;
     background: var(--vscode-editor-background);
     border-bottom: 1px solid var(--vscode-panel-border);
     position: sticky;
@@ -36,31 +36,115 @@
     }
 }
 
-.header-title {
+.header-breadcrumbs {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    overflow: hidden;
 }
 
-.header-title h1 {
+.header-breadcrumbs h1 {
     margin: 0;
-    font-size: 18px;
+    font-size: 13px;
     font-weight: 700;
     background: var(--accent-gradient);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
     color: var(--vscode-foreground);
-    /* Fallback */
-    letter-spacing: -0.5px;
+    letter-spacing: -0.2px;
+    cursor: pointer;
+    flex-shrink: 0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
 }
 
+.header-breadcrumbs h1:hover {
+    background: rgba(168, 85, 247, 0.1);
+    -webkit-text-fill-color: var(--vscode-foreground);
+    text-shadow: 0 0 10px rgba(168, 85, 247, 0.2);
+}
+
+.breadcrumb-separator {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+    opacity: 0.4;
+    font-weight: 300;
+    flex-shrink: 0;
+}
+
+.header-session-title {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--vscode-descriptionForeground);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 120px;
+    flex-shrink: 1;
+}
+
+.header-file-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--vscode-descriptionForeground);
+    overflow: hidden;
+    flex-shrink: 2;
+    padding-top: 1px;
+}
+
+.header-file-breadcrumb .file-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 150px;
+}
+
+.zone-chip-mini {
+    padding: 1px 4px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    background: rgba(128, 128, 128, 0.1);
+    flex-shrink: 0;
+    margin-left: 2px;
+}
+
+.zone-chip-mini.joyful {
+    color: #ec4899;
+    background: rgba(236, 72, 153, 0.1);
+}
+
+.zone-chip-mini.infrastructure {
+    color: #a855f7;
+    background: rgba(168, 85, 247, 0.1);
+}
+
+.zone-chip-mini.plumbing {
+    color: #6366f1;
+    background: rgba(99, 102, 241, 0.1);
+}
+
+
+
 .input-area {
-    padding: 12px 16px 16px;
-    border-top: 1px solid var(--vscode-panel-border);
-    background: var(--vscode-editor-background);
+    padding: 10px 14px 14px;
+    border-top: 1px solid transparent;
+    background: transparent;
     position: relative;
     z-index: 20;
+    transition: all 0.3s ease;
+}
+
+.input-area:focus-within {
+    background: var(--vscode-editor-background);
+    border-top-color: var(--vscode-panel-border);
+    box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.1);
 }
 
 /* --- Smart Padding for Micro-Sidebar --- */
