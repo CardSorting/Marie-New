@@ -266,6 +266,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                     }
                     break;
                 }
+                case "toolApprovalResponse": {
+                    const { requestId, approved } = data.value;
+                    this._marie.handleToolApproval(requestId, approved);
+                    break;
+                }
             }
         });
 

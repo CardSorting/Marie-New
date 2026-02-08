@@ -73,7 +73,26 @@ export class Marie {
         };
 
         const tracker = new MarieProgressTracker(callbacks, run);
-        const engine = new MarieEngine(this.provider, this.toolRegistry);
+
+        // Custom approval requester that bridges to the frontend
+        const approvalRequester = async (name: string, input: any): Promise<boolean> => {
+            return new Promise<boolean>((resolve) => {
+                const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+                this.pendingApprovals.set(requestId, resolve);
+
+                // Send approval request to frontend
+                if (callbacks?.onEvent) {
+                    callbacks.onEvent({
+                        type: 'approval_request',
+                        requestId,
+                        toolName: name,
+                        toolInput: input
+                    } as any);
+                }
+            });
+        };
+
+        const engine = new MarieEngine(this.provider, this.toolRegistry, approvalRequester);
 
         tracker.emitEvent({ type: 'run_started', runId: run.runId, startedAt: run.startedAt });
         tracker.emitProgressUpdate('Thinking...');
@@ -86,6 +105,17 @@ export class Marie {
         } catch (error) {
             tracker.emitEvent({ type: 'run_error', runId: run.runId, elapsedMs: tracker.elapsedMs(), message: String(error) });
             return `Error: ${error}`;
+        }
+    }
+
+    // Map to store pending approval promises: requestId -> resolve function
+    private pendingApprovals = new Map<string, (approved: boolean) => void>();
+
+    public handleToolApproval(requestId: string, approved: boolean) {
+        const resolve = this.pendingApprovals.get(requestId);
+        if (resolve) {
+            resolve(approved);
+            this.pendingApprovals.delete(requestId);
         }
     }
 

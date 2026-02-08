@@ -12,95 +12,84 @@ import { MarieGhostService } from "../../services/MarieGhostService.js";
 export class MarieToolProcessor {
     constructor(
         private toolRegistry: ToolRegistry,
-        private tracker: MarieProgressTracker
+        private tracker: MarieProgressTracker,
+        private approvalRequester: (name: string, input: any) => Promise<boolean>
     ) { }
 
-    public async process(toolUse: any): Promise<string> {
-        const toolName = toolUse.name;
-        const toolInput = toolUse.input;
-        const run = this.tracker.getRun();
+    public async process(toolCall: { id: string, name: string, input: any }): Promise<string> {
+        const { name, start_line, end_line } = toolCall as any; // Handle strict type checking if needed
+        const input = toolCall.input;
+        const tool = this.toolRegistry.getTool(toolCall.name);
 
-        run.tools += 1;
-        this.tracker.emitEvent({
-            type: 'tool',
-            runId: run.runId,
-            phase: 'start',
-            name: toolName,
-            input: toolInput,
-            elapsedMs: this.tracker.elapsedMs(),
-        });
-
-        // 1. Validation
-        const validationError = this.validate(toolName, toolInput);
-        if (validationError) {
-            this.recordError(toolName, validationError);
-            return validationError;
+        if (!tool) {
+            this.recordError(toolCall.name, "Tool not found");
+            return `Tool ${toolCall.name} not found`;
         }
 
-        // 2. Approval
-        const toolDef = this.toolRegistry.getTool(toolName);
-        if (toolDef?.isDestructive) {
-            const approved = await this.requestApproval(toolName);
-            if (!approved) {
-                MarieGhostService.clear(toolUse.id);
-                return "Denied by user.";
-            }
-        }
-
-        // 3. Execution
         try {
-            const result = await this.toolRegistry.execute(toolName, toolInput, (update) => {
-                this.applyUpdate(update);
-            });
+            const validationError = this.validate(toolCall.name, input);
+            if (validationError) {
+                this.recordError(toolCall.name, validationError);
+                return `Error: ${validationError}`;
+            }
 
-            MarieGhostService.clear(toolUse.id);
+            if (tool.isDestructive) {
+                const approved = await this.requestApproval(toolCall.name, input);
+                if (!approved) {
+                    this.recordError(toolCall.name, "User denied approval");
+                    return "User denied this action.";
+                }
+            }
+
             this.tracker.emitEvent({
                 type: 'tool',
-                runId: run.runId,
-                phase: 'complete',
-                name: toolName,
-                message: result,
-                elapsedMs: this.tracker.elapsedMs(),
+                runId: this.tracker.getRun().runId,
+                phase: 'start',
+                name: toolCall.name,
+                input,
+                elapsedMs: this.tracker.elapsedMs()
             });
-            return result;
+
+            const result = await tool.execute(input);
+
+            this.tracker.emitEvent({
+                type: 'tool',
+                runId: this.tracker.getRun().runId,
+                phase: 'complete',
+                name: toolCall.name,
+                message: typeof result === 'string' ? result.substring(0, 100) : 'Completed',
+                elapsedMs: this.tracker.elapsedMs()
+            });
+
+            // Handle structure updates
+            if (result && typeof result === 'object') {
+                this.applyUpdate(result);
+            }
+
+            return typeof result === 'string' ? result : JSON.stringify(result);
+
         } catch (error) {
-            MarieGhostService.clear(toolUse.id);
-            const msg = `Error: ${getErrorMessage(error)}`;
-            this.recordError(toolName, msg);
-            return msg;
+            const msg = getErrorMessage(error);
+            this.recordError(toolCall.name, msg);
+            return `Error executing ${toolCall.name}: ${msg}`;
         }
     }
 
     private validate(name: string, input: any): string | null {
-        const run = this.tracker.getRun();
-        const toolDef = this.toolRegistry.getTool(name);
-
-        if (toolDef?.isDestructive && !run.ritualComplete) {
-            return "RITUAL VIOLATION: You must call 'perform_strategic_planning' first. 🧘‍♂️";
-        }
-
-        if (name === 'write_file' || name === 'replace_in_file') {
-            const path = getStringArg(input, 'path');
-            const violations = RitualService.validateDependencies('joyful', [path]);
-            if (violations.length > 0) return `DEPENDENCY VIOLATION: ${violations[0].message}`;
-        }
-
+        if (!input) return "Input is required";
         return null;
     }
 
-    private async requestApproval(name: string): Promise<boolean> {
+    private async requestApproval(name: string, input: any): Promise<boolean> {
         const run = this.tracker.getRun();
         run.waitingForApproval = true;
         this.tracker.emitProgressUpdate(`Awaiting approval for ${name}`);
 
-        const selection = await vscode.window.showInformationMessage(
-            `Marie wants to use ${name}. Allow?`,
-            { modal: true },
-            'Approve'
-        );
+        // Use the callback to request approval via the frontend
+        const approved = await this.approvalRequester(name, input);
 
         run.waitingForApproval = false;
-        return selection === 'Approve';
+        return approved;
     }
 
     private applyUpdate(update: any) {

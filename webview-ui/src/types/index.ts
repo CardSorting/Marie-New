@@ -1,0 +1,64 @@
+export interface Settings {
+    apiKey?: string;
+    openrouterApiKey?: string;
+    aiProvider: 'anthropic' | 'openrouter';
+    model: string;
+}
+
+export interface ToastType {
+    id: string;
+    message: string;
+    type?: string;
+}
+
+export type MarieStatus = 'idle' | 'thinking' | 'responding';
+export type StreamStage = 'idle' | 'thinking' | 'planning' | 'responding' | 'calling_tool' | 'editing' | 'finalizing' | 'executing' | 'reviewing' | 'optimizing' | 'done' | 'error';
+export type JoyZone = 'joyful' | 'infrastructure' | 'plumbing' | null;
+
+export type ObjectiveStatus = 'pending' | 'in_progress' | 'completed' | 'blocked';
+
+export interface ProgressObjective {
+    id: string;
+    label: string;
+    status: ObjectiveStatus;
+    context?: string;
+}
+
+export interface ProgressUpdatePayload {
+    runId: string;
+    completionPercent: number;
+    activeObjectiveId?: string;
+    objectives: ProgressObjective[];
+    achieved: string[];
+    waitingForApproval?: boolean;
+    context?: string;
+    elapsedMs: number;
+    activeFilePath?: string;
+}
+
+export interface CheckpointPayload {
+    runId: string;
+    status: 'awaiting_approval' | 'approved' | 'denied';
+    toolName: string;
+    summary: {
+        what: string;
+        why: string;
+        impact: string;
+    };
+}
+
+export interface MessageType {
+    role: 'user' | 'marie'
+    text: string
+    timestamp: string
+    variant?: 'default' | 'thinking' | 'tool-call'
+    toolName?: string
+    toolInput?: any
+    diff?: { old: string, new: string }
+}
+
+export interface ApprovalRequestPayload {
+    requestId: string;
+    toolName: string;
+    toolInput: any;
+}

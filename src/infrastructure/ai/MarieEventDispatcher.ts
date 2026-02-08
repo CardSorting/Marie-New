@@ -33,7 +33,8 @@ export class MarieEventDispatcher {
                 if (event.argumentsDelta) {
                     const id = event.id || 'default';
                     if (event.name) {
-                        this.toolNames.set(id, event.name);
+                        const currentName = this.toolNames.get(id) || '';
+                        this.toolNames.set(id, currentName + event.name);
                     }
                     const name = this.toolNames.get(id) || '';
 

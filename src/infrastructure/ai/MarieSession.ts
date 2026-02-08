@@ -54,9 +54,20 @@ export class MarieSession {
         }
 
         const response = await streamPromise;
+
+        let finalContent: any = response.content;
+        if (response.tool_use) {
+            const blocks: any[] = [];
+            if (response.content) {
+                blocks.push({ type: 'text', text: response.content });
+            }
+            blocks.push({ type: 'tool_use', ...response.tool_use });
+            finalContent = blocks;
+        }
+
         messages.push({
             role: "assistant",
-            content: response.tool_use ? [{ type: "tool_use", ...response.tool_use }] : response.content
+            content: finalContent
         });
         await this.saveHistory();
     }

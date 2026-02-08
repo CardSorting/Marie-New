@@ -1,15 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-
-export type StreamStage =
-    | 'idle'
-    | 'thinking'
-    | 'planning'
-    | 'responding'
-    | 'calling_tool'
-    | 'editing'
-    | 'finalizing'
-    | 'done'
-    | 'error';
+import type { StreamStage } from '../types';
 
 interface StreamStatusProps {
     stage: StreamStage;
@@ -38,6 +28,9 @@ const stageLabels: Record<StreamStage, string> = {
     calling_tool: 'Using Tool',
     editing: 'Editing',
     finalizing: 'Finalizing',
+    executing: 'Executing',
+    reviewing: 'Reviewing',
+    optimizing: 'Optimizing',
     done: 'Complete',
     error: 'Error',
 };
@@ -50,6 +43,9 @@ const stageEmojis: Record<StreamStage, string> = {
     calling_tool: '🔧',
     editing: '✏️',
     finalizing: '🎯',
+    executing: '⚙️',
+    reviewing: '👀',
+    optimizing: '⚡',
     done: '✅',
     error: '❌',
 };
