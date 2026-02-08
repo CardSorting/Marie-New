@@ -69,11 +69,15 @@ export class MarieToolProcessor {
             const run = this.tracker.getRun();
             if (!run.metrics) run.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
 
-            if (toolCall.name === 'cherish_file') {
-                const p = getStringArg(input, 'path');
-                if (!run.metrics.cherishedFiles.includes(p)) {
-                    run.metrics.cherishedFiles.push(p);
-                    this.tracker.emitProgressUpdate(`File cherished: ${p.split('/').pop()}`);
+            if (toolCall.name === 'cherish_file' && input && typeof input === 'object') {
+                try {
+                    const p = getStringArg(input, 'path');
+                    if (p && !run.metrics.cherishedFiles.includes(p)) {
+                        run.metrics.cherishedFiles.push(p);
+                        this.tracker.emitProgressUpdate(`File cherished: ${p.split('/').pop()}`);
+                    }
+                } catch (e) {
+                    console.warn("Failed to extract path for cherish_file metric", e);
                 }
             } else if (toolCall.name === 'discard_file') {
                 run.metrics.releasedDebtCount++;

@@ -56,6 +56,7 @@ export class MarieProgressTracker {
             passFocus: this.run.passFocus,
             isResuming: this.run.isResuming,
             passHistory: this.run.passHistory ? [...this.run.passHistory] : undefined,
+            metrics: this.run.metrics ? { ...this.run.metrics } : undefined,
             elapsedMs: Date.now() - this.run.startedAt,
         });
     }

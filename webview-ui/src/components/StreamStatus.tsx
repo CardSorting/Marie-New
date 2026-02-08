@@ -159,6 +159,16 @@ export function StreamStatus({
                         </div>
                     )}
                     <div className="mini-stats">
+                        {metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
+                            <div className="mini-garden-growth">
+                                {metrics.cherishedFiles.length > 0 && (
+                                    <span className="mini-stat cherished" title={`Cherished: ${metrics.cherishedFiles.length}`}>🌱{metrics.cherishedFiles.length}</span>
+                                )}
+                                {metrics.releasedDebtCount > 0 && (
+                                    <span className="mini-stat released" title="Released Debt">🍂{metrics.releasedDebtCount}</span>
+                                )}
+                            </div>
+                        )}
                         {currentPass && totalPasses && (
                             <span className="mini-stat pass" title={passFocus}>P:{currentPass}/{totalPasses}</span>
                         )}
