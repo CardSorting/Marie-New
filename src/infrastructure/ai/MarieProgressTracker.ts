@@ -51,8 +51,26 @@ export class MarieProgressTracker {
             lifecycleStage: this.run.lifecycleStage,
             ritualComplete: this.run.ritualComplete,
             activeFilePath: this.run.activeFilePath,
+            currentPass: this.run.currentPass,
+            totalPasses: this.run.totalPasses,
+            passFocus: this.run.passFocus,
             elapsedMs: Date.now() - this.run.startedAt,
         });
+    }
+
+    public emitPassTransition(currentPass: number, totalPasses: number, passFocus: string) {
+        this.run.currentPass = currentPass;
+        this.run.totalPasses = totalPasses;
+        this.run.passFocus = passFocus;
+        this.emitEvent({
+            type: 'pass_transition',
+            runId: this.run.runId,
+            currentPass,
+            totalPasses,
+            passFocus,
+            elapsedMs: this.elapsedMs()
+        });
+        this.emitProgressUpdate();
     }
 
     public elapsedMs(): number {

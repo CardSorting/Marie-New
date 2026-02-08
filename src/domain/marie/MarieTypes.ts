@@ -51,6 +51,9 @@ export type MarieStreamEvent =
         lifecycleStage?: 'sprout' | 'bloom' | 'compost';
         ritualComplete?: boolean;
         activeFilePath?: string;
+        currentPass?: number;
+        totalPasses?: number;
+        passFocus?: string;
         elapsedMs: number;
     }
     | {
@@ -66,6 +69,14 @@ export type MarieStreamEvent =
         runId: string;
         name: string;
         inputDelta: string;
+        elapsedMs: number;
+    }
+    | {
+        type: 'pass_transition';
+        runId: string;
+        currentPass: number;
+        totalPasses: number;
+        passFocus: string;
         elapsedMs: number;
     }
     | { type: 'run_error'; runId: string; elapsedMs: number; message: string };
@@ -84,6 +95,9 @@ export interface RunTelemetry {
     ritualComplete?: boolean;
     activeFilePath?: string;
     usage?: { inputTokens?: number; outputTokens?: number; totalTokens?: number; reasoningTokens?: number };
+    currentPass?: number;
+    totalPasses?: number;
+    passFocus?: string;
 }
 
 export interface MarieCallbacks {
@@ -101,4 +115,7 @@ export interface ProgressUpdate {
     lifecycleStage?: 'sprout' | 'bloom' | 'compost';
     ritualComplete?: boolean;
     activeFilePath?: string;
+    currentPass?: number;
+    totalPasses?: number;
+    passFocus?: string;
 }

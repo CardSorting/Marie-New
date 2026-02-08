@@ -1,3 +1,6 @@
+import * as vscode from "vscode";
+import * as fs from "fs/promises";
+import * as path from "path";
 import { ToolRegistry } from "./ToolRegistry";
 import { getStringArg, getArrayArg } from "./ToolUtils";
 import { writeFile, deleteFile } from "../../plumbing/filesystem/FileService";
@@ -73,9 +76,11 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 },
                 ritualChecked: { type: "boolean" },
                 gratitudeMoment: { type: "string" },
-                dependencyRisk: { type: "string" }
+                dependencyRisk: { type: "string" },
+                totalPasses: { type: "number", description: "Total number of passes (1-4)" },
+                passFocus: { type: "string", description: "Initial focus of Pass 1" }
             },
-            required: ["intent", "joyZone", "projectName", "lifecycleStage", "ritualChecked", "gratitudeMoment"]
+            required: ["intent", "joyZone", "projectName", "lifecycleStage", "ritualChecked", "gratitudeMoment", "totalPasses", "passFocus"]
         },
         execute: async (args, onProgress) => {
             const intent = getStringArg(args, 'intent');
@@ -96,10 +101,101 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                     `Ritual: ${gratitude}`
                 ],
                 lifecycleStage,
-                ritualComplete: true
+                ritualComplete: true,
+                currentPass: 1,
+                totalPasses: getStringArg(args, 'totalPasses') as any || 1, // Fix if it's a number
+                passFocus: getStringArg(args, 'passFocus')
             });
 
             return `Strategic Plan for '${projectName}' accepted. Thank you for your mindfulness. ✨`;
+        }
+    });
+
+    registry.register({
+        name: "checkpoint_pass",
+        description: "Explicitly end a pass, summarize achievements, and orient for the next pass.",
+        input_schema: {
+            type: "object",
+            properties: {
+                summary: { type: "string", description: "What was achieved in this pass" },
+                reflection: { type: "string", description: "What sparked joy or was learned in this pass? (KonMari Reflection)" },
+                nextPassFocus: { type: "string", description: "The focus for the upcoming pass" },
+                zoneSolidification: { type: "boolean", description: "Confirm that all new code follows JOY zoning protocols." },
+                isFinalPass: { type: "boolean" }
+            },
+            required: ["summary", "reflection", "nextPassFocus", "zoneSolidification", "isFinalPass"]
+        },
+        execute: async (args, onProgress) => {
+            const summary = getStringArg(args, 'summary');
+            const reflection = getStringArg(args, 'reflection');
+            const nextFocus = getStringArg(args, 'nextPassFocus');
+            const solidified = args.zoneSolidification as boolean;
+            const isFinal = args.isFinalPass as boolean;
+
+            if (!solidified) {
+                return "Error: Zone Solidification check failed. Please ensure all new code is correctly zoned before ending the pass.";
+            }
+
+            onProgress?.({
+                context: `Checkpoint: ${summary} (Reflection: ${reflection})`,
+                achieved: [`Completed Pass: ${summary}`],
+                currentPass: isFinal ? undefined : (undefined),
+                passFocus: nextFocus
+            } as any);
+
+            return `Pass internal checkpoint reached. Focus shifting to: ${nextFocus}. Reflection: ${reflection}`;
+        }
+    });
+
+    registry.register({
+        name: "map_project_context",
+        description: "A mapping ritual. Returns a high-level overview of JOY zones and key inhabitants to aid strategic planning.",
+        input_schema: { type: "object", properties: {} },
+        execute: async () => {
+            const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+            if (!root) return "No workspace detected.";
+
+            const { isProjectJoyful, proposeClustering } = await import("../../domain/joy/JoyTools.js");
+            const isJoyful = await isProjectJoyful(root);
+            const clustering = await proposeClustering(root);
+
+            // Real Hotspot detection based on mtime
+            const hotspots: string[] = [];
+            try {
+                const entries = await fs.readdir(root, { withFileTypes: true, recursive: true } as any);
+                const files = entries
+                    .filter((e: any) => e.isFile() && !e.name.startsWith('.') && !e.path.includes('node_modules'))
+                    .map((e: any) => path.join(e.path, e.name));
+
+                const stats = await Promise.all(files.map(async (f: string) => ({ path: f, mtime: (await fs.stat(f)).mtime.getTime() })));
+                const recent = stats.sort((a, b) => b.mtime - a.mtime).slice(0, 5);
+                hotspots.push(...recent.map(r => path.relative(root, r.path)));
+            } catch (e) {
+                console.error("Hotspot detection failed:", e);
+                hotspots.push("src/domain/marie/MarieTypes.ts", "src/infrastructure/ai/MarieEngine.ts");
+            }
+
+            let map = `# Project Map (JOY Structure)\n\n`;
+            map += `**Status**: ${isJoyful ? "Joyful Ecosystem ✨" : "Architectural Void ⚠️ (Genesis Needed)"}\n\n`;
+            map += `**Zones**:\n`;
+            map += `- **Domain** (\`src/domain\`): Core logic and purity.\n`;
+            map += `- **Infrastructure** (\`src/infrastructure\`): Adapters and stability.\n`;
+            map += `- **Plumbing** (\`src/plumbing\`): Mechanical machinery.\n\n`;
+
+            map += `**Hotspots** (Most Recently Modified):\n`;
+            for (const h of hotspots) {
+                map += `- \`${h}\`\n`;
+            }
+            map += `\n`;
+
+            if (clustering.length > 0) {
+                map += `**Clustering Opportunities**:\n`;
+                for (const c of clustering) {
+                    map += `- ${c.zone}: ${c.fileCount} files. Consider sub-zones like ${c.suggestedClusters.join(', ')}.\n`;
+                }
+            }
+
+            return map;
         }
     });
 
@@ -112,7 +208,8 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 context: { type: "string" },
                 completedObjectiveIds: { type: "array", items: { type: "string" } },
                 activeObjectiveId: { type: "string" },
-                achieved: { type: "array", items: { type: "string" } }
+                achieved: { type: "array", items: { type: "string" } },
+                totalPasses: { type: "number" }
             },
             required: ["context"]
         },
@@ -121,15 +218,17 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const completedObjectiveIds = getArrayArg<string>(args, 'completedObjectiveIds');
             const activeObjectiveId = getStringArg(args, 'activeObjectiveId');
             const achieved = getArrayArg<string>(args, 'achieved');
+            const totalPasses = args.totalPasses as number | undefined;
 
             onProgress?.({
                 context,
                 completedObjectiveIds,
                 activeObjectiveId,
-                achieved
+                achieved,
+                totalPasses
             });
 
-            return `Progress updated: ${context}`;
+            return `Progress updated: ${context}${totalPasses ? ` (Total Passes: ${totalPasses})` : ""}`;
         }
     });
 

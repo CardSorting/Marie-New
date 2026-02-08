@@ -19,22 +19,18 @@ export class MarieEngine {
     public async chatLoop(
         messages: any[],
         tracker: MarieProgressTracker,
-        saveHistory: () => Promise<void>
+        saveHistory: (telemetry?: any) => Promise<void>
     ): Promise<string> {
         const dispatcher = new MarieEventDispatcher(tracker);
-        const session = new MarieSession(this.provider, saveHistory);
+        const session = new MarieSession(this.provider, saveHistory, tracker);
         const processor = new MarieToolProcessor(this.toolRegistry, tracker, this.approvalRequester);
 
         let finalContent = "";
-        let toolUse: any = null;
 
         try {
             // Reactive Event Flow
             for await (const event of session.executeLoop(messages)) {
                 dispatcher.dispatch(event);
-                if (event.type === 'stage_change' && event.stage === 'done') {
-                    // Final response reached (implicit in provider result but trackable here)
-                }
             }
 
             // The session.executeLoop now handles history saving internally after the stream ends.
@@ -50,7 +46,7 @@ export class MarieEngine {
                         role: "user",
                         content: [{ type: "tool_result", tool_use_id: toolCall.id, content: toolResult }]
                     });
-                    await saveHistory();
+                    await saveHistory(tracker.getRun());
                     return await this.chatLoop(messages, tracker, saveHistory);
                 }
             }

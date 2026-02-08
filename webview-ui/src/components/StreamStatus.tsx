@@ -17,6 +17,9 @@ interface StreamStatusProps {
     lifecycleStage?: 'sprout' | 'bloom' | 'compost';
     ritualComplete?: boolean;
     activeFilePath?: string;
+    currentPass?: number;
+    totalPasses?: number;
+    passFocus?: string;
     compact?: boolean;
 }
 
@@ -77,6 +80,9 @@ export function StreamStatus({
     lifecycleStage,
     ritualComplete,
     activeFilePath,
+    currentPass,
+    totalPasses,
+    passFocus,
     compact = false
 }: StreamStatusProps) {
     const [elapsed, setElapsed] = useState(0);
@@ -147,6 +153,9 @@ export function StreamStatus({
                         </div>
                     )}
                     <div className="mini-stats">
+                        {currentPass && totalPasses && (
+                            <span className="mini-stat pass" title={passFocus}>P:{currentPass}/{totalPasses}</span>
+                        )}
                         {stepCount > 0 && <span className="mini-stat">S:{stepCount}</span>}
                         {toolCount > 0 && <span className="mini-stat">T:{toolCount}</span>}
                         <span className="mini-timer">{formatElapsed(elapsed)}</span>
@@ -188,6 +197,24 @@ export function StreamStatus({
                     </div>
                 )}
             </div>
+
+            {currentPass && totalPasses && (
+                <div className="stream-pass-indicator">
+                    <div className="pass-pipeline">
+                        {Array.from({ length: totalPasses }).map((_, i) => (
+                            <div
+                                key={i}
+                                className={`pass-pip ${i + 1 < currentPass ? 'completed' : i + 1 === currentPass ? 'active' : ''}`}
+                                title={`Pass ${i + 1}`}
+                            />
+                        ))}
+                    </div>
+                    <div className="pass-pill">
+                        <span className="pass-label">PASS {currentPass} OF {totalPasses}</span>
+                        {passFocus && <span className="pass-focus">: {passFocus}</span>}
+                    </div>
+                </div>
+            )}
 
             <div className="stream-step-history">
                 {stepHistory.map((step, i) => (

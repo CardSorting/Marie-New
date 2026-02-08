@@ -25,6 +25,9 @@ interface LiveActivityAreaProps {
     lifecycleStage?: 'sprout' | 'bloom' | 'compost';
     ritualComplete: boolean;
     activeFilePath?: string;
+    currentPass?: number;
+    totalPasses?: number;
+    passFocus?: string;
     reasoning: string;
     showProgressDetails: boolean;
     progressObjectives: ProgressObjective[];
@@ -49,6 +52,9 @@ export function LiveActivityArea({
     lifecycleStage,
     ritualComplete,
     activeFilePath,
+    currentPass,
+    totalPasses,
+    passFocus,
     reasoning,
     showProgressDetails,
     progressObjectives,
@@ -85,6 +91,9 @@ export function LiveActivityArea({
                             lifecycleStage={lifecycleStage}
                             ritualComplete={ritualComplete}
                             activeFilePath={activeFilePath}
+                            currentPass={currentPass}
+                            totalPasses={totalPasses}
+                            passFocus={passFocus}
                             compact={true}
                         />
                         {reasoning && !showProgressDetails && (

@@ -3,7 +3,6 @@ import { MarieProgressTracker } from "./MarieProgressTracker";
 import { ConfigService } from "../config/ConfigService";
 import { ContextManager } from "./ContextManager";
 import { SYSTEM_PROMPT } from "../../prompts";
-import { MarieEventDispatcher } from "./MarieEventDispatcher";
 
 /**
  * Manages a single AI chat session with a reactive streaming model.
@@ -11,7 +10,8 @@ import { MarieEventDispatcher } from "./MarieEventDispatcher";
 export class MarieSession {
     constructor(
         private provider: AIProvider,
-        private saveHistory: () => Promise<void>
+        private saveHistory: (telemetry?: any) => Promise<void>,
+        private tracker?: MarieProgressTracker
     ) { }
 
     public async *executeLoop(messages: any[]): AsyncGenerator<AIStreamEvent> {
@@ -22,7 +22,6 @@ export class MarieSession {
             system: SYSTEM_PROMPT,
         } as any;
 
-        let toolUse: any = null;
         let content = "";
 
         // Wrap the provider's callback-based stream into an async generator
@@ -69,6 +68,8 @@ export class MarieSession {
             role: "assistant",
             content: finalContent
         });
-        await this.saveHistory();
+
+        // Save history with latest telemetry
+        await this.saveHistory(this.tracker?.getRun());
     }
 }

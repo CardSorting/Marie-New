@@ -45,11 +45,14 @@ export class Marie {
         this.messages = this.context.workspaceState.get<any[]>('marie.chatHistory') || [];
     }
 
-    private async saveHistory() {
+    private async saveHistory(telemetry?: any) {
         if (this.messages.length > 50) {
             this.messages = this.messages.slice(this.messages.length - 50);
         }
         await this.context.workspaceState.update('marie.chatHistory', this.messages);
+        if (telemetry) {
+            await this.context.workspaceState.update('marie.lastTelemetry', telemetry);
+        }
     }
 
     public async handleMessage(text: string, callbacks?: MarieCallbacks): Promise<string> {
@@ -57,6 +60,8 @@ export class Marie {
         if (!this.provider) {
             return "Please configure your API Key in Settings (Marie > Api Key or OpenRouter Api Key). ✨";
         }
+
+        const lastTelemetry = this.context.workspaceState.get<RunTelemetry>('marie.lastTelemetry');
 
         const run: RunTelemetry = {
             runId: `run_${Date.now()}`,
@@ -69,7 +74,11 @@ export class Marie {
                 { id: 'deliver_result', label: 'Deliver result', status: 'pending' }
             ],
             activeObjectiveId: 'understand_request',
-            achieved: []
+            achieved: [],
+            // Resume pass state if available
+            currentPass: lastTelemetry?.currentPass,
+            totalPasses: lastTelemetry?.totalPasses,
+            passFocus: lastTelemetry?.passFocus
         };
 
         const tracker = new MarieProgressTracker(callbacks, run);
@@ -101,7 +110,7 @@ export class Marie {
         await this.saveHistory();
 
         try {
-            return await engine.chatLoop(this.messages, tracker, () => this.saveHistory());
+            return await engine.chatLoop(this.messages, tracker, (t: any) => this.saveHistory(t));
         } catch (error) {
             tracker.emitEvent({ type: 'run_error', runId: run.runId, elapsedMs: tracker.elapsedMs(), message: String(error) });
             return `Error: ${error}`;

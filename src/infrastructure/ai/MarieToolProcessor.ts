@@ -63,7 +63,7 @@ export class MarieToolProcessor {
 
             // Handle structure updates
             if (result && typeof result === 'object') {
-                this.applyUpdate(result);
+                this.applyUpdate(result, toolCall.name);
             }
 
             return typeof result === 'string' ? result : JSON.stringify(result);
@@ -92,13 +92,26 @@ export class MarieToolProcessor {
         return approved;
     }
 
-    private applyUpdate(update: any) {
+    private applyUpdate(update: any, toolName: string) {
         const run = this.tracker.getRun();
         if (update.context) run.currentContext = update.context;
         if (update.activeObjectiveId) run.activeObjectiveId = update.activeObjectiveId;
         if (update.lifecycleStage) run.lifecycleStage = update.lifecycleStage;
         if (update.ritualComplete) run.ritualComplete = update.ritualComplete;
-        this.tracker.emitProgressUpdate();
+        if (update.currentPass !== undefined) run.currentPass = update.currentPass;
+        if (update.totalPasses !== undefined) run.totalPasses = update.totalPasses;
+        if (update.passFocus) run.passFocus = update.passFocus;
+
+        // Auto-increment currentPass on checkpoint_pass or if specifically requested
+        if (toolName === 'checkpoint_pass' && run.currentPass !== undefined) {
+            run.currentPass++;
+        }
+
+        if (run.currentPass !== undefined && run.totalPasses !== undefined && run.passFocus) {
+            this.tracker.emitPassTransition(run.currentPass, run.totalPasses, run.passFocus);
+        } else {
+            this.tracker.emitProgressUpdate();
+        }
     }
 
     private recordError(name: string, message: string) {
