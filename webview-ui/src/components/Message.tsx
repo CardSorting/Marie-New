@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { SparkleIcon, UserIcon, CopyIcon, CheckIcon } from '../plumbing/ui/Icons'
 import { CodeBlock } from './CodeBlock'
 import { ThinkingIndicator } from './ThinkingIndicator'
+import { DiffViewer } from './DiffViewer'
 
 interface MessageProps {
     role: 'user' | 'marie'
@@ -228,17 +229,12 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
 
                             {diff && (
                                 <div className="tool-diff">
-                                    <div className="diff-header">Verified Changes</div>
-                                    <div className="diff-content">
-                                        <div className="diff-pane old">
-                                            <div className="pane-label">Original</div>
-                                            <CodeBlock language="typescript" value={diff.old} />
-                                        </div>
-                                        <div className="diff-pane new">
-                                            <div className="pane-label">Updated</div>
-                                            <CodeBlock language="typescript" value={diff.new} />
-                                        </div>
-                                    </div>
+                                    <DiffViewer
+                                        oldCode={diff.old}
+                                        newCode={diff.new}
+                                        language="typescript" // Default or infer from potential file name context
+                                        fileName={toolName === 'write_file' || toolName === 'replace_in_file' ? toolPreview?.fileName : undefined}
+                                    />
                                 </div>
                             )}
                         </div>
