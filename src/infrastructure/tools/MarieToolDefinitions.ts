@@ -34,6 +34,66 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     });
 
     registry.register({
+        name: "read_file",
+        description: "Read the content of a file. Supports surgical focus via startLine and endLine. Always use absolute paths.",
+        input_schema: {
+            type: "object",
+            properties: {
+                path: { type: "string", description: "The absolute path to the file" },
+                startLine: { type: "number", description: "The first line to read (1-indexed)" },
+                endLine: { type: "number", description: "The last line to read (1-indexed)" },
+            },
+            required: ["path"],
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'path');
+            const start = args.startLine as number | undefined;
+            const end = args.endLine as number | undefined;
+            const { readFile } = await import("../../plumbing/filesystem/FileService.js");
+            return await readFile(p, start, end);
+        }
+    });
+
+    registry.register({
+        name: "list_dir",
+        description: "List the files and directories in a given path with metadata (size, type).",
+        input_schema: {
+            type: "object",
+            properties: {
+                path: { type: "string", description: "The absolute path to the directory" },
+            },
+            required: ["path"],
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'path');
+            const { listFiles } = await import("../../plumbing/filesystem/FileService.js");
+            return await listFiles(p);
+        }
+    });
+
+    registry.register({
+        name: "grep_search",
+        description: "Search for a text pattern within files. Returns line numbers and snippets for context.",
+        input_schema: {
+            type: "object",
+            properties: {
+                query: { type: "string", description: "The text pattern to search for" },
+                path: { type: "string", description: "The absolute path to search within (defaults to workspace root if not provided)" },
+            },
+            required: ["query"],
+        },
+        execute: async (args) => {
+            const q = getStringArg(args, 'query');
+            let p = getStringArg(args, 'path');
+            if (!p) {
+                p = vscode.workspace.workspaceFolders?.[0].uri.fsPath || "";
+            }
+            const { searchFiles } = await import("../../plumbing/filesystem/FileService.js");
+            return await searchFiles(q, p);
+        }
+    });
+
+    registry.register({
         name: "discard_file",
         description: "Permanently delete a file. This is a ritual of letting go.",
         isDestructive: true,
@@ -49,6 +109,24 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             await deleteFile(p);
             await logGratitude(`Discarded '${p}'`);
             return `File '${p}' has been discarded. ${getLettingGoMessage()}`;
+        }
+    });
+
+    registry.register({
+        name: "run_command",
+        description: "Execute a command in the terminal. Requires user approval. Use this for running tests or building the project.",
+        isDestructive: true,
+        input_schema: {
+            type: "object",
+            properties: {
+                command: { type: "string", description: "The shell command to execute" },
+            },
+            required: ["command"],
+        },
+        execute: async (args) => {
+            const command = getStringArg(args, 'command');
+            const mod = await import("../../plumbing/terminal/TerminalService.js");
+            return await mod.TerminalService.runCommand(command);
         }
     });
 

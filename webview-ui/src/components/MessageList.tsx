@@ -16,6 +16,19 @@ interface MessageListProps {
     onNewSession: () => void;
 }
 
+const SkeletonMessage = () => (
+    <div className="message-row marie">
+        <div className="avatar-ghost" />
+        <div className="message-content">
+            <div className="skeleton-message">
+                <div className="skeleton-line medium" />
+                <div className="skeleton-line long" />
+                <div className="skeleton-line short" />
+            </div>
+        </div>
+    </div>
+);
+
 export const MessageList: React.FC<MessageListProps> = ({
     messages,
     marieStatus,
@@ -28,17 +41,14 @@ export const MessageList: React.FC<MessageListProps> = ({
     onNewSession
 }) => {
     // Determine if we should show the inline status
-    // Show if:
-    // 1. We are NOT idle (working)
-    // 2. We are NOT done (finished)
-    // 3. We are NOT error (handled elsewhere usually, but safe to hide)
-    // 4. Ideally, we shouldn't show if we are actively streaming text (responding phase usually handles this via the message),
-    //    BUT the requirement is to reduce "waiting time" perception.
-    //    Usually "thinking", "planning", "calling_tool", "editing" are the "gaps".
-    //    "responding" means text is appearing, so status might be redundant OR helpful context.
-    //    Let's show it for all active states to be safe and consistent, or maybe hide during 'responding' if it feels cluttered.
-    //    For now, let's keep it for all active non-idle states to show "Thinking...", "Editing...", etc.
     const showInlineStatus = marieStatus !== 'idle' && marieStatus !== 'error' && stream.streamStage !== 'done';
+
+    // Determine if we should show a skeleton loader
+    // Show if we are working but no Marie message is actively being typed yet
+    // (e.g., during 'planning', 'thinking', or 'reviewing' if it's the start of a response)
+    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    const isWaitingForResponse = marieStatus !== 'idle' && (!lastMsg || lastMsg.role !== 'marie' || (lastMsg.variant === 'tool-call' && stream.streamStage !== 'responding'));
+    const showSkeleton = isWaitingForResponse && stream.streamStage !== 'thinking'; // Thinking already has ThinkingIndicator
 
     return (
         <div
@@ -68,6 +78,9 @@ export const MessageList: React.FC<MessageListProps> = ({
                             />
                         );
                     })}
+
+                    {/* Skeleton Loader during planning/executing gaps */}
+                    {showSkeleton && <SkeletonMessage />}
 
                     {/* Inline Status Feedback */}
                     {showInlineStatus && (

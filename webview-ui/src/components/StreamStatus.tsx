@@ -148,8 +148,11 @@ export function StreamStatus({
                             style={{ width: `${completionPercent}%` }}
                         />
                     )}
-                    <div className={`stage-indicator mini ${stage}`}>
-                        <span className="stage-emoji">{stageEmojis[stage]}</span>
+                    <div className={`stage-indicator mini ${stage} ${isActive ? 'pulse-active' : ''}`}>
+                        <div className="activity-dot-wrapper">
+                            <span className="stage-emoji">{stageEmojis[stage]}</span>
+                            {isActive && <div className="activity-pulse-dot"></div>}
+                        </div>
                         <span className="stage-label">{stageLabels[stage]}</span>
                     </div>
                     {activeFilePath && stage === 'editing' && (
