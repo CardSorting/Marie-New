@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { AIProvider, AIRequestParams, AIResponse, AIStreamEvent } from "./AIProvider";
 import { ConfigService } from "../config/ConfigService";
+import { JsonUtils } from "../../plumbing/utils/JsonUtils";
 
 export class AnthropicProvider implements AIProvider {
     private client: Anthropic;
@@ -118,7 +119,7 @@ export class AnthropicProvider implements AIProvider {
                     tool_use: {
                         id: toolUse.id,
                         name: toolUse.name,
-                        input: JSON.parse(toolUse.input),
+                        input: JSON.parse(JsonUtils.repairJson(toolUse.input)),
                     },
                 };
             } catch (e) {

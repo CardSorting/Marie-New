@@ -1,0 +1,134 @@
+import { StreamTagDetector } from "./plumbing/utils/StreamTagDetector";
+import { OpenRouterStreamParser } from "./infrastructure/ai/OpenRouterStreamParser";
+
+async function runTests() {
+    console.log("Starting Streaming Tests...\n");
+
+    // --- Suite 1: StreamTagDetector ---
+    console.log("Suite 1: StreamTagDetector (Component Level)");
+    const tests = [
+        {
+            name: "Normal Content (No Tags)",
+            chunks: ["Hello ", "world", "!"],
+            expectedTags: []
+        },
+        {
+            name: "Complete Tag in One Chunk",
+            chunks: ["Hello <tool>"],
+            expectedTags: ["<tool>"]
+        },
+        {
+            name: "Split Tag (<t + ool>)",
+            chunks: ["Hello <t", "ool>"],
+            expectedTags: ["<tool>"]
+        },
+        {
+            name: "Llama 3 Split Tag",
+            chunks: ["Start <|tool_", "call_", "begin|> End"],
+            expectedTags: ["<|tool_call_begin|>"]
+        }
+    ];
+
+    let passed = 0;
+    for (const test of tests) {
+        console.log(`Test: ${test.name}`);
+        const detector = new StreamTagDetector();
+        const detectedTags: string[] = [];
+        let outputText = "";
+
+        for (const chunk of test.chunks) {
+            const result = detector.process(chunk);
+            if (result.type === 'tag') detectedTags.push(result.tag!);
+            if (result.text) outputText += result.text;
+        }
+
+        // Verification
+        const expected = test.expectedTags;
+        const actual = detectedTags;
+        let p = true;
+        if (expected.length !== actual.length) p = false;
+        else {
+            for (let i = 0; i < expected.length; i++) {
+                if (expected[i] !== actual[i]) p = false;
+            }
+        }
+
+        if (p) {
+            console.log("  PASS");
+            passed++;
+        } else {
+            console.log(`  FAIL. Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+        }
+    }
+    console.log(`Suite 1 Results: ${passed}/${tests.length} Passed\n`);
+
+    // --- Suite 2: OpenRouterStreamParser ---
+    console.log("Suite 2: OpenRouterStreamParser (Integration Level)");
+
+    // Test Llama 3 Tool Call Parsing
+    // Llama 3 format: <|tool_call_begin|> function_name <|tool_call_argument_begin|> {args} <|tool_call_end|>
+
+    const parserTests = [
+        {
+            name: "Llama 3 Full Tool Call",
+            chunks: [
+                "Some text ",
+                "<|tool_call_begin|> functions.weather_lookup <|tool_call_argument_begin|> ",
+                "{\"city\": \"Paris\"}",
+                " <|tool_call_end|>"
+            ],
+            expectTool: "weather_lookup"
+        },
+        {
+            name: "Llama 3 Split Across Chunks",
+            chunks: [
+                "Text <|tool_call_", "begin|> functions.calculator ",
+                "<|tool_call_argument_", "begin|> {\"expression\": \"2+", "2\"} <|tool_call_end|>"
+            ],
+            expectTool: "calculator"
+        },
+        {
+            name: "Standard Content (No Tools)",
+            chunks: ["Just text"],
+            expectTool: null
+        }
+    ];
+
+    passed = 0;
+    for (const test of parserTests) {
+        console.log(`Test: ${test.name}`);
+        const parser = new OpenRouterStreamParser();
+        let foundTool: string | null = null;
+        let capturedArgs = "";
+
+        for (const chunk of test.chunks) {
+            const events = parser.processContent(chunk);
+            for (const event of events) {
+                if (event.type === 'tool_call_delta') {
+                    foundTool = event.name || foundTool;
+                    if (event.argumentsDelta) capturedArgs = event.argumentsDelta;
+                    // Note: Parser emits full args in delta for Llama
+                }
+            }
+        }
+
+        if (test.expectTool) {
+            if (foundTool === test.expectTool) {
+                console.log(`  PASS: Detected tool '${foundTool}'`);
+                passed++;
+            } else {
+                console.log(`  FAIL: Expected '${test.expectTool}', got '${foundTool}'`);
+            }
+        } else {
+            if (!foundTool) {
+                console.log("  PASS: No tool detected");
+                passed++;
+            } else {
+                console.log(`  FAIL: Unexpected tool '${foundTool}'`);
+            }
+        }
+    }
+    console.log(`Suite 2 Results: ${passed}/${parserTests.length} Passed\n`);
+}
+
+runTests();

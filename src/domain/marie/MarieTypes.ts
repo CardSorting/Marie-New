@@ -29,6 +29,7 @@ export type MarieStreamEvent =
         input?: any;
         diff?: { old: string, new: string };
         message?: string;
+        heuristicFix?: string;
         elapsedMs: number;
     }
     | {
@@ -58,6 +59,7 @@ export type MarieStreamEvent =
         isResuming?: boolean;
         passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
         metrics?: { cherishedFiles: string[], releasedDebtCount: number };
+        heuristicFixes?: string[];
     }
     | {
         type: 'checkpoint';
@@ -105,6 +107,7 @@ export interface RunTelemetry {
     isResuming?: boolean;
     passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
     metrics?: { cherishedFiles: string[], releasedDebtCount: number };
+    heuristicFixes?: string[];
 }
 
 export interface MarieCallbacks {
@@ -128,4 +131,5 @@ export interface ProgressUpdate {
     isResuming?: boolean;
     passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
     metrics?: { cherishedFiles: string[], releasedDebtCount: number };
+    heuristicFixes?: string[];
 }

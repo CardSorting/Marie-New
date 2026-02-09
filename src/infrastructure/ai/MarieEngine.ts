@@ -42,6 +42,13 @@ export class MarieEngine {
                 const toolCall = content.find(c => c.type === 'tool_use');
                 if (toolCall) {
                     const toolResult = await processor.process(toolCall);
+
+                    // Check for HALT signal
+                    if (typeof toolResult === 'string' && toolResult.startsWith('HALT:')) {
+                        tracker.emitProgressUpdate('Agent halted due to critical failure.');
+                        return toolResult;
+                    }
+
                     messages.push({
                         role: "user",
                         content: [{ type: "tool_result", tool_use_id: toolCall.id, content: toolResult }]

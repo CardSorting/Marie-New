@@ -27,6 +27,15 @@ export class MarieProgressTracker {
         }
     }
 
+    public recordHeuristicFix(toolName: string) {
+        if (!this.run.heuristicFixes) this.run.heuristicFixes = [];
+        const msg = `Heuristic repair for ${toolName} ✨`;
+        if (!this.run.heuristicFixes.includes(msg)) {
+            this.run.heuristicFixes.push(msg);
+            this.emitProgressUpdate(msg);
+        }
+    }
+
     public emitStream(chunk: string) {
         this.callbacks?.onStream?.(chunk);
     }
@@ -57,6 +66,7 @@ export class MarieProgressTracker {
             isResuming: this.run.isResuming,
             passHistory: this.run.passHistory ? [...this.run.passHistory] : undefined,
             metrics: this.run.metrics ? { ...this.run.metrics } : undefined,
+            heuristicFixes: this.run.heuristicFixes ? [...this.run.heuristicFixes] : undefined,
             elapsedMs: Date.now() - this.run.startedAt,
         });
     }

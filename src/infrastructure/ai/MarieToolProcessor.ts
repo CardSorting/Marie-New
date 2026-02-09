@@ -16,9 +16,14 @@ export class MarieToolProcessor {
         private approvalRequester: (name: string, input: any) => Promise<boolean>
     ) { }
 
-    public async process(toolCall: { id: string, name: string, input: any }): Promise<string> {
-        const { name, start_line, end_line } = toolCall as any; // Handle strict type checking if needed
+    public async process(toolCall: { id: string, name: string, input: any, repaired?: boolean }): Promise<string> {
+        const { name, start_line, end_line, repaired } = toolCall as any;
         const input = toolCall.input;
+
+        if (repaired) {
+            this.tracker.recordHeuristicFix(toolCall.name);
+        }
+
         const tool = this.toolRegistry.getTool(toolCall.name);
 
         if (!tool) {
@@ -88,9 +93,24 @@ export class MarieToolProcessor {
 
         } catch (error) {
             const msg = getErrorMessage(error);
-            this.recordError(toolCall.name, msg);
-            return `Error executing ${toolCall.name}: ${msg}`;
+            const isTerminal = this.isTerminalError(name, msg);
+            this.recordError(name, msg, isTerminal);
+
+            if (isTerminal) {
+                return `HALT: Critical protocol or parsing failure in ${name}: ${msg}`;
+            }
+            return `Error executing ${name}: ${msg}`;
         }
+    }
+
+    private isTerminalError(toolName: string, message: string): boolean {
+        // Critical ritual failures are terminal
+        if (toolName === 'checkpoint_pass' && message.includes('failed')) return true;
+
+        // Repeated parsing failures (marked by provider) are terminal
+        if (message.includes('Failed to parse tool arguments')) return true;
+
+        return false;
     }
 
     private validate(name: string, input: any): string | null {
@@ -146,13 +166,13 @@ export class MarieToolProcessor {
         }
     }
 
-    private recordError(name: string, message: string) {
+    private recordError(name: string, message: string, isTerminal: boolean = false) {
         this.tracker.emitEvent({
             type: 'tool',
             runId: this.tracker.getRun().runId,
             phase: 'error',
             name,
-            message,
+            message: (isTerminal ? "[TERMINAL] " : "") + message,
             elapsedMs: this.tracker.elapsedMs()
         });
     }

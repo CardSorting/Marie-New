@@ -1,6 +1,9 @@
 import { AIProvider, AIRequestParams, AIResponse, AIStreamEvent } from "./AIProvider";
 import { ConfigService } from "../config/ConfigService";
 import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
+import { JsonUtils } from "../../plumbing/utils/JsonUtils";
+import { StreamTagDetector } from "../../plumbing/utils/StreamTagDetector";
+import { OpenRouterStreamParser } from "./OpenRouterStreamParser";
 
 interface OpenRouterMessage {
     role: string;
@@ -96,7 +99,7 @@ export class OpenRouterProvider implements AIProvider {
                     tool_use: {
                         id: toolCall.id,
                         name: toolCall.function.name,
-                        input: JSON.parse(toolCall.function.arguments),
+                        input: JSON.parse(JsonUtils.repairJson(toolCall.function.arguments)),
                     },
                 };
             } catch (error: unknown) {
@@ -165,7 +168,7 @@ export class OpenRouterProvider implements AIProvider {
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
             let fullContent = "";
-            let toolCalls: Record<number, { id: string; name: string; arguments: string }> = {};
+            let toolCalls: Record<number, { id: string; name: string; arguments: string; repaired?: boolean }> = {};
             const startTime = Date.now();
             let hasStartedContent = false;
             let buffer = ""; // Buffer for handling split chunks
@@ -173,10 +176,10 @@ export class OpenRouterProvider implements AIProvider {
             onUpdate({ type: "run_started", timestamp: startTime });
             onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
 
-            let llamaToolMode = false;
-            let llamaBuffer = "";
-
+            let streamParser: OpenRouterStreamParser;
             try {
+                streamParser = new OpenRouterStreamParser();
+
                 while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
@@ -208,83 +211,16 @@ export class OpenRouterProvider implements AIProvider {
                                 // Safety check for null delta (shouldn't happen but be safe)
                                 if (!delta) continue;
 
-                                // --- Handle Content & Llama 3 Tool Fallback ---
-                                if (delta.content) {
-                                    const content = delta.content;
+                                const content = delta.content || "";
 
-                                    // Check for start of tool section
-                                    if (content.includes('<|tool_calls_section_begin|>')) {
-                                        llamaToolMode = true;
-                                        onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
-                                    }
+                                // === STREAM PARSING WITH OpenRouterStreamParser ===
+                                const events = streamParser.processContent(content);
 
-                                    if (llamaToolMode) {
-                                        llamaBuffer += content;
-
-                                        // Process tokens in buffer
-                                        // Simple regex-based extraction for now since it usually comes in one or few chunks
-                                        // We want to extract: function name and arguments
-
-                                        // Check for end
-                                        if (content.includes('<|tool_calls_section_end|>')) {
-                                            llamaToolMode = false;
-
-                                            // Parse the accumulated buffer
-                                            // Format: <|tool_call_begin|> function_name <|tool_call_argument_begin|> {args} <|tool_call_end|>
-
-                                            const toolCallsRegex = /<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?\s*<\|tool_call_argument_begin\|>\s*({[\s\S]*?})\s*<\|tool_call_end\|>/g;
-                                            let match;
-                                            let index = 0;
-
-                                            while ((match = toolCallsRegex.exec(llamaBuffer)) !== null) {
-                                                const rawName = match[1];
-                                                // Strip 'functions.' prefix if present (common in Llama 3)
-                                                const name = rawName.replace(/^functions\./, '');
-                                                const args = match[2];
-
-                                                // Emit tool call
-                                                onUpdate({
-                                                    type: "tool_call_delta",
-                                                    index: index,
-                                                    id: `call_${Date.now()}_${index}`,
-                                                    name: name,
-                                                    argumentsDelta: args
-                                                });
-
-                                                // Store for final return
-                                                toolCalls[index] = {
-                                                    id: `call_${Date.now()}_${index}`,
-                                                    name: name,
-                                                    arguments: args
-                                                };
-
-                                                index++;
-                                            }
-
-                                            // Clear buffer after processing
-                                            llamaBuffer = "";
-                                        }
-
-                                        // In tool mode, we do NOT emit content delta
-                                        continue;
-                                    }
-
-                                    if (!hasStartedContent) {
-                                        hasStartedContent = true;
-                                        onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
-                                    }
-                                    fullContent += content;
-                                    onUpdate({ type: "content_delta", text: content });
+                                for (const event of events) {
+                                    onUpdate(event);
                                 }
 
-                                // --- Handle Reasoning (Thinking Tokens) ---
-                                // Different Providers might use different fields, we check standard ones
-                                const reasoningText = delta.reasoning || delta.reasoning_content || (data.usage?.reasoning_tokens ? "" : null);
-                                if (typeof reasoningText === 'string' && reasoningText.length > 0) {
-                                    onUpdate({ type: "reasoning_delta", text: reasoningText });
-                                }
-
-                                // --- Handle Standard Tool Calls ---
+                                // --- Handle Standard Tool Calls (from delta) ---
                                 if (delta.tool_calls) {
                                     onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
                                     for (const toolCall of delta.tool_calls) {
@@ -351,10 +287,23 @@ export class OpenRouterProvider implements AIProvider {
             const endTime = Date.now();
             onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
 
+            // Merge Llama tool calls from parser
+            if (streamParser!) {
+                const llamaCalls = streamParser.getCollectedToolCalls();
+                for (const idx in llamaCalls) {
+                    // Use a unique index offset or just assume they don't overlap with standard calls
+                    // OpenRouter standard calls usually start at 0. Llama calls in parser also start at 0.
+                    // We should offset them.
+                    const newIdx = parseInt(idx) + 1000; // Offset by 1000 to avoid collision
+                    toolCalls[newIdx] = llamaCalls[idx];
+                }
+            }
+
             // Check for tool use
             const toolCallIndexes = Object.keys(toolCalls);
             if (toolCallIndexes.length > 0) {
                 // For now, only support single tool call as per interface
+                // We pick the first one found.
                 const firstTool = toolCalls[parseInt(toolCallIndexes[0])];
                 try {
                     return {
@@ -363,11 +312,24 @@ export class OpenRouterProvider implements AIProvider {
                         tool_use: {
                             id: firstTool.id,
                             name: firstTool.name,
-                            input: JSON.parse(firstTool.arguments)
+                            input: JSON.parse(JsonUtils.repairJson(firstTool.arguments))
                         }
                     };
                 } catch (e) {
                     console.error("Failed to parse tool arguments", e);
+                    // TRY FALLBACK EXTRACTION FROM FULL CONTENT if arguments failed
+                    const fallback = JsonUtils.extractToolCall(fullContent);
+                    if (fallback) {
+                        return {
+                            role: "assistant",
+                            content: fullContent,
+                            tool_use: {
+                                id: fallback.id || firstTool.id,
+                                name: fallback.name,
+                                input: fallback.input
+                            }
+                        };
+                    }
                     // Propagate error to let the system know tool execution failed
                     throw new Error(`Failed to parse tool arguments for ${firstTool.name}: ${firstTool.arguments} - ${getErrorMessage(e)}`);
                 }
