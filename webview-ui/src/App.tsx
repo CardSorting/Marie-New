@@ -112,6 +112,8 @@ function App() {
         runError={stream.runError}
         activeObjectiveId={stream.activeObjectiveId}
         achievements={stream.achievements}
+        passHistory={stream.passHistory}
+        gardenMetrics={stream.gardenMetrics}
         onToggleDetails={() => stream.setShowProgressDetails(!stream.showProgressDetails)}
         onApprovalRespond={stream.handleApprovalRespond}
       />

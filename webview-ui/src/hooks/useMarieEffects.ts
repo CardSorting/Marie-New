@@ -41,6 +41,8 @@ export interface MarieSetters {
     setLifecycleStage: React.Dispatch<React.SetStateAction<'sprout' | 'bloom' | 'compost' | undefined>>;
     setRitualComplete: React.Dispatch<React.SetStateAction<boolean>>;
     setActiveFilePath: React.Dispatch<React.SetStateAction<string | undefined>>;
+    setPassHistory: React.Dispatch<React.SetStateAction<Array<{ pass: number, summary: string, reflection: string }>>>;
+    setGardenMetrics: React.Dispatch<React.SetStateAction<{ cherishedFiles: string[], releasedDebtCount: number }>>;
     setApprovalRequest: React.Dispatch<React.SetStateAction<ApprovalRequestPayload | null>>;
     setAvailableModels: React.Dispatch<React.SetStateAction<{ id: string, name: string }[]>>;
     setIsLoadingModels: React.Dispatch<React.SetStateAction<boolean>>;
@@ -85,6 +87,8 @@ export function useMarieEffects(setters: MarieSetters, actions: MarieActions) {
         setLifecycleStage,
         setRitualComplete,
         setActiveFilePath,
+        setPassHistory,
+        setGardenMetrics,
         setApprovalRequest,
         setAvailableModels,
         setIsLoadingModels
@@ -241,6 +245,8 @@ export function useMarieEffects(setters: MarieSetters, actions: MarieActions) {
                 setCheckpoint(null);
                 setLifecycleStage(undefined);
                 setRitualComplete(false);
+                setPassHistory([]);
+                setGardenMetrics({ cherishedFiles: [], releasedDebtCount: 0 });
             } else if (message.type === 'onRunComplete') {
                 setStreamStage('done');
                 setCurrentStepLabel('Completed');
@@ -327,6 +333,8 @@ export function useMarieEffects(setters: MarieSetters, actions: MarieActions) {
                             setProgressContext(buffered.context || '');
                             setAchievements(buffered.achieved || []);
                             setActiveFilePath(buffered.activeFilePath);
+                            if (buffered.passHistory) setPassHistory(buffered.passHistory);
+                            if (buffered.metrics) setGardenMetrics(buffered.metrics);
                         }
                         progressTimerRef.current = null;
                     }, 100); // 100ms throttle for visual stability

@@ -103,6 +103,13 @@
     width: 100%;
 }
 
+.stream-status.mode-inline {
+    background: transparent;
+    border-color: transparent;
+    padding: 0;
+}
+
+
 .mini-progress-line {
     position: absolute;
     top: 0;
@@ -144,6 +151,17 @@
     box-shadow: 0 0 8px rgba(168, 85, 247, 0.6);
     animation: streamingDotPulse 1.5s infinite ease-in-out;
     border: 1px solid var(--vscode-editor-background);
+}
+
+.mode-inline .mini-stats {
+    margin-left: 8px;
+}
+
+.mode-inline .stage-indicator.mini {
+    background: rgba(168, 85, 247, 0.1);
+    padding: 2px 8px;
+    border-radius: 12px;
+    border: 1px solid rgba(168, 85, 247, 0.2);
 }
 
 .mini-stats {

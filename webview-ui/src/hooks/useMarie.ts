@@ -79,6 +79,8 @@ export function useMarie() {
     const [lifecycleStage, setLifecycleStage] = useState<'sprout' | 'bloom' | 'compost' | undefined>();
     const [ritualComplete, setRitualComplete] = useState<boolean>(false);
     const [activeFilePath, setActiveFilePath] = useState<string | undefined>(undefined);
+    const [passHistory, setPassHistory] = useState<Array<{ pass: number, summary: string, reflection: string }>>([]);
+    const [gardenMetrics, setGardenMetrics] = useState<{ cherishedFiles: string[], releasedDebtCount: number }>({ cherishedFiles: [], releasedDebtCount: 0 });
     const [showProgressDetails, setShowProgressDetails] = useState(false);
     const [approvalRequest, setApprovalRequest] = useState<ApprovalRequestPayload | null>(null);
     const [availableModels, setAvailableModels] = useState<{ id: string, name: string }[]>([]);
@@ -169,6 +171,8 @@ export function useMarie() {
         setLifecycleStage,
         setRitualComplete,
         setActiveFilePath,
+        setPassHistory,
+        setGardenMetrics,
         setApprovalRequest,
         setAvailableModels,
         setIsLoadingModels
@@ -356,6 +360,8 @@ export function useMarie() {
             lifecycleStage,
             ritualComplete,
             activeFilePath,
+            passHistory,
+            gardenMetrics,
             showProgressDetails,
             approvalRequest,
             setShowProgressDetails,

@@ -24,6 +24,7 @@ interface StreamStatusProps {
     passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
     metrics?: { cherishedFiles: string[], releasedDebtCount: number };
     compact?: boolean;
+    mode?: 'global' | 'inline';
 }
 
 const stageLabels: Record<StreamStage, string> = {
@@ -89,7 +90,8 @@ export function StreamStatus({
     isResuming,
     passHistory,
     metrics,
-    compact = false
+    compact = false,
+    mode = 'global'
 }: StreamStatusProps) {
     const [elapsed, setElapsed] = useState(0);
     const [stepHistory, setStepHistory] = useState<string[]>([]);
@@ -162,7 +164,7 @@ export function StreamStatus({
                         </div>
                     )}
                     <div className="mini-stats">
-                        {metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
+                        {mode === 'global' && metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
                             <div className="mini-garden-growth">
                                 {metrics.cherishedFiles.length > 0 && (
                                     <span className="mini-stat cherished" title={`Cherished: ${metrics.cherishedFiles.length}`}>🌱{metrics.cherishedFiles.length}</span>
@@ -172,12 +174,12 @@ export function StreamStatus({
                                 )}
                             </div>
                         )}
-                        {currentPass && totalPasses && (
+                        {mode === 'global' && currentPass && totalPasses && (
                             <span className="mini-stat pass" title={passFocus}>P:{currentPass}/{totalPasses}</span>
                         )}
-                        {stepCount > 0 && <span className="mini-stat">S:{stepCount}</span>}
-                        {toolCount > 0 && <span className="mini-stat">T:{toolCount}</span>}
-                        <span className="mini-timer">{formatElapsed(elapsed)}</span>
+                        {mode === 'global' && stepCount > 0 && <span className="mini-stat">S:{stepCount}</span>}
+                        {mode === 'global' && toolCount > 0 && <span className="mini-stat">T:{toolCount}</span>}
+                        {mode === 'global' && <span className="mini-timer">{formatElapsed(elapsed)}</span>}
                         {completionPercent > 0 && completionPercent < 100 && (
                             <span className="mini-percent">{completionPercent}%</span>
                         )}
@@ -188,18 +190,20 @@ export function StreamStatus({
     }
 
     return (
-        <div className={`stream-status ${isActive ? 'active' : 'completed'}`}>
+        <div className={`stream-status ${isActive ? 'active' : 'completed'} mode-${mode}`}>
             <div className="stream-status-header">
                 <div className={`stage-indicator ${stage}`}>
                     <span className="stage-emoji">{stageEmojis[stage]}</span>
                     <span className="stage-label">{stageLabels[stage]}</span>
                     {isActive && <span className="stage-pulse" />}
                 </div>
-                <div className="stream-timer">
-                    <span className="timer-icon">⏱️</span>
-                    <span className="timer-value">{formatElapsed(elapsed)}</span>
-                </div>
-                {ritualComplete && (
+                {mode === 'global' && (
+                    <div className="stream-timer">
+                        <span className="timer-icon">⏱️</span>
+                        <span className="timer-value">{formatElapsed(elapsed)}</span>
+                    </div>
+                )}
+                {mode === 'global' && ritualComplete && (
                     <div className="ritual-badge" title="Mindfulness Ritual Complete">
                         <span className="ritual-icon">🧘‍♂️</span>
                         <span className="ritual-text">Aligned</span>
@@ -243,17 +247,19 @@ export function StreamStatus({
                 </div>
             )}
 
-            <div className="stream-step-history">
-                {stepHistory.map((step, i) => (
-                    <div key={`${step}-${i}`} className={`step-history-item i-${i}`}>
-                        <span className="step-arrow">{i === 0 ? '→' : '·'}</span>
-                        <span className="step-text">{step}</span>
-                    </div>
-                ))}
-            </div>
+            {mode === 'global' && (
+                <div className="stream-step-history">
+                    {stepHistory.map((step, i) => (
+                        <div key={`${step}-${i}`} className={`step-history-item i-${i}`}>
+                            <span className="step-arrow">{i === 0 ? '→' : '·'}</span>
+                            <span className="step-text">{step}</span>
+                        </div>
+                    ))}
+                </div>
+            )}
 
             <div className="stream-stats">
-                {metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
+                {mode === 'global' && metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
                     <div className="garden-growth-stats">
                         {metrics.cherishedFiles.length > 0 && (
                             <div className="stat-chip cherished" title={`Cherished: ${metrics.cherishedFiles.join(', ')}`}>
@@ -269,25 +275,25 @@ export function StreamStatus({
                         )}
                     </div>
                 )}
-                {stepCount > 0 && (
+                {mode === 'global' && stepCount > 0 && (
                     <div className="stat-chip">
                         <span className="stat-label">Steps</span>
                         <span className="stat-value">{stepCount}</span>
                     </div>
                 )}
-                {toolCount > 0 && (
+                {mode === 'global' && toolCount > 0 && (
                     <div className="stat-chip">
                         <span className="stat-label">Tools</span>
                         <span className="stat-value">{toolCount}</span>
                     </div>
                 )}
-                {usage?.totalTokens && (
+                {mode === 'global' && usage?.totalTokens && (
                     <div className="stat-chip tokens">
                         <span className="stat-label">Tokens</span>
                         <span className="stat-value">{formatTokens(usage.totalTokens)}</span>
                     </div>
                 )}
-                {usage?.reasoningTokens && (
+                {mode === 'global' && usage?.reasoningTokens && (
                     <div className="stat-chip reasoning">
                         <span className="stat-label">Reasoning</span>
                         <span className="stat-value">{formatTokens(usage.reasoningTokens)}</span>

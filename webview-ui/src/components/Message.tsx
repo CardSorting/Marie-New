@@ -16,13 +16,44 @@ interface MessageProps {
     toolInput?: any
     diff?: { old: string, new: string }
     hideMetadata?: boolean
+    stream?: {
+        stage: any;
+        completionPercent?: number;
+        activeFilePath?: string;
+        currentStepLabel?: string;
+        reasoning?: string;
+        activeObjective?: string;
+        objectives?: any[];
+        elapsedMs?: number;
+        waitingForApproval?: boolean;
+    }
 }
 
 import { extractCodeFromInput } from '../utils/parsing'
+import { ReasoningTrace } from './ReasoningTrace'
+import { ObjectiveRoadmap } from './ObjectiveRoadmap'
+import { WalkthroughCard } from './WalkthroughCard'
+import { ClockIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 
-export function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff, hideMetadata }: MessageProps) {
+export function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff, hideMetadata, stream }: MessageProps) {
     const senderName = role === 'marie' ? 'Marie' : 'You';
     const [copied, setCopied] = useState(false);
+
+    const [showRoadmap, setShowRoadmap] = useState(false);
+
+    const isCurrentStreaming = !!stream && variant !== 'default' && role === 'marie';
+    const completionPercent = stream?.completionPercent ?? 0;
+
+    // Semantic Context derivation
+    const semanticContext = stream?.currentStepLabel || stream?.activeFilePath || stream?.stage?.replace('_', ' ');
+    const activeObjective = stream?.activeObjective;
+
+    const formatTime = (ms: number) => {
+        const seconds = Math.floor(ms / 1000);
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}:${secs.toString().padStart(2, '0')}`;
+    };
 
     const handleCopy = async () => {
         if (!text) return;
@@ -56,6 +87,12 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                     <div className={`message-meta ${role}`}>
                         <span className="sender-name">{senderName}</span>
                         {timestamp && <span className="timestamp">• {timestamp}</span>}
+                        {isCurrentStreaming && stream?.elapsedMs !== undefined && (
+                            <span className="intelligence-snapshot">
+                                <ClockIcon size={10} />
+                                {formatTime(stream.elapsedMs)}
+                            </span>
+                        )}
                         {text && variant !== 'tool-call' && (
                             <button
                                 className={`message-copy-button ${copied ? 'copied' : ''}`}
@@ -67,9 +104,36 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                         )}
                     </div>
                 )}
-                <div className={`message-bubble ${role} ${variant === 'thinking' ? 'thinking-bubble' : ''} ${variant === 'tool-call' ? 'tool-call-bubble' : ''}`}>
+                <div className={`message-bubble ${role} ${variant === 'thinking' ? 'thinking-bubble' : ''} ${variant === 'tool-call' ? 'tool-call-bubble' : ''} ${isCurrentStreaming ? 'is-streaming' : ''} ${stream?.waitingForApproval ? 'blocked-pulse' : ''}`}>
+                    {isCurrentStreaming && (
+                        <div className="message-progress-rail" style={{ width: `${completionPercent}%` }} />
+                    )}
+                    {isCurrentStreaming && stream.stage !== 'thinking' && (
+                        <div key={stream.stage} className="message-status-badge-container">
+                            <div className="message-status-badge stage-flash">
+                                <span className="badge-orbit"></span>
+                                <span className="badge-text">{semanticContext}</span>
+                            </div>
+                            {activeObjective && (
+                                <div className="active-objective-label fade-in-out">
+                                    Target: {activeObjective}
+                                </div>
+                            )}
+                            {stream.objectives && stream.objectives.length > 0 && (
+                                <button className="roadmap-toggle-pill" onClick={() => setShowRoadmap(!showRoadmap)}>
+                                    {showRoadmap ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />}
+                                    Roadmap
+                                </button>
+                            )}
+                        </div>
+                    )}
                     {variant === 'thinking' ? (
-                        <ThinkingIndicator />
+                        <>
+                            <ThinkingIndicator stage={stream?.stage} context={stream?.activeFilePath || stream?.currentStepLabel} />
+                            {showRoadmap && stream?.objectives && (
+                                <ObjectiveRoadmap objectives={stream.objectives} />
+                            )}
+                        </>
                     ) : variant === 'tool-call' ? (
                         <div className="tool-call-card">
                             <div className="tool-header">
@@ -82,6 +146,14 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                                             : `Executing: ${toolName}`}
                                 </span>
                             </div>
+
+                            {stream?.reasoning && (
+                                <ReasoningTrace reasoning={stream.reasoning} isStreaming={isCurrentStreaming} />
+                            )}
+
+                            {showRoadmap && stream?.objectives && (
+                                <ObjectiveRoadmap objectives={stream.objectives} />
+                            )}
 
                             {/* File Operation Preview (Smart) */}
                             {toolPreview && toolPreview.code && (
@@ -113,63 +185,87 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                             )}
                         </div>
                     ) : (
-                        <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            components={{
-                                code({ node, inline, className, children, ...props }: any) {
-                                    const match = /language-(\w+)/.exec(className || '')
-                                    return !inline && match ? (
-                                        <CodeBlock
-                                            language={match[1]}
-                                            value={String(children).replace(/\n$/, '')}
+                        <>
+                            <ReactMarkdown
+                                remarkPlugins={[remarkGfm]}
+                                components={{
+                                    code({ node, inline, className, children, ...props }: any) {
+                                        const match = /language-(\w+)/.exec(className || '')
+                                        return !inline && match ? (
+                                            <CodeBlock
+                                                language={match[1]}
+                                                value={String(children).replace(/\n$/, '')}
+                                            />
+                                        ) : (
+                                            <code className={className} {...props}>
+                                                {children}
+                                            </code>
+                                        )
+                                    },
+                                    a({ node, children, href, ...props }: any) {
+                                        const isFileLink = href?.startsWith('/') || href?.includes('.');
+                                        const handleLinkClick = (e: React.MouseEvent) => {
+                                            if (isFileLink) {
+                                                e.preventDefault();
+                                                vscode.postMessage({ type: 'openFile', value: href });
+                                            }
+                                        };
+                                        return (
+                                            <a
+                                                href={href}
+                                                onClick={handleLinkClick}
+                                                className={isFileLink ? 'file-link' : ''}
+                                                {...props}
+                                            >
+                                                {children}
+                                            </a>
+                                        );
+                                    },
+                                    table({ children }) {
+                                        return <table className="markdown-table">{children}</table>
+                                    },
+                                    thead({ children }) {
+                                        return <thead className="markdown-thead">{children}</thead>
+                                    },
+                                    tbody({ children }) {
+                                        return <tbody className="markdown-tbody">{children}</tbody>
+                                    },
+                                    tr({ children }) {
+                                        return <tr className="markdown-tr">{children}</tr>
+                                    },
+                                    th({ children }) {
+                                        return <th className="markdown-th">{children}</th>
+                                    },
+                                    td({ children }) {
+                                        return <td className="markdown-td">{children}</td>
+                                    }
+                                }}
+                            >
+                                {text || ''}
+                            </ReactMarkdown>
+
+                            {/* Smart Narrative Cards */}
+                            {role === 'marie' && text && text.includes('walkthrough.md') && (
+                                <div className="narrative-cards-section">
+                                    {/* Detect Walkthrough Link Pattern: [link label](file:///path/to/walkthrough.md) */}
+                                    {Array.from(text.matchAll(/\[(.*?)\]\((.*?walkthrough\.md)\)/g)).map((match, idx) => (
+                                        <WalkthroughCard
+                                            key={idx}
+                                            title={match[1].replace('walkthrough.md', 'Phase Completion')}
+                                            description="Review the narrative of progress, reasoning traces, and impact reflections for this phase."
+                                            filePath={match[2]}
                                         />
-                                    ) : (
-                                        <code className={className} {...props}>
-                                            {children}
-                                        </code>
-                                    )
-                                },
-                                a({ node, children, href, ...props }: any) {
-                                    const isFileLink = href?.startsWith('/') || href?.includes('.');
-                                    const handleLinkClick = (e: React.MouseEvent) => {
-                                        if (isFileLink) {
-                                            e.preventDefault();
-                                            vscode.postMessage({ type: 'openFile', value: href });
-                                        }
-                                    };
-                                    return (
-                                        <a
-                                            href={href}
-                                            onClick={handleLinkClick}
-                                            className={isFileLink ? 'file-link' : ''}
-                                            {...props}
-                                        >
-                                            {children}
-                                        </a>
-                                    );
-                                },
-                                table({ children }) {
-                                    return <table className="markdown-table">{children}</table>
-                                },
-                                thead({ children }) {
-                                    return <thead className="markdown-thead">{children}</thead>
-                                },
-                                tbody({ children }) {
-                                    return <tbody className="markdown-tbody">{children}</tbody>
-                                },
-                                tr({ children }) {
-                                    return <tr className="markdown-tr">{children}</tr>
-                                },
-                                th({ children }) {
-                                    return <th className="markdown-th">{children}</th>
-                                },
-                                td({ children }) {
-                                    return <td className="markdown-td">{children}</td>
-                                }
-                            }}
-                        >
-                            {text || ''}
-                        </ReactMarkdown>
+                                    ))}
+                                </div>
+                            )}
+
+                            {stream?.reasoning && (
+                                <ReasoningTrace reasoning={stream.reasoning} isStreaming={isCurrentStreaming} />
+                            )}
+                            {showRoadmap && stream?.objectives && (
+                                <ObjectiveRoadmap objectives={stream.objectives} />
+                            )}
+                        </>
                     )}
                 </div>
             </div>

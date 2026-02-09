@@ -104,6 +104,181 @@
     max-width: 100%;
 }
 
+.message-status-badge-container {
+    position: absolute;
+    top: -10px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    z-index: 10;
+}
+
+/* Status Badge inside Bubble */
+.message-status-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    background: var(--vscode-editor-background);
+    border: 1px solid rgba(168, 85, 247, 0.4);
+    border-radius: 10px;
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #a78bfa;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    pointer-events: none;
+    max-width: 200px;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.active-objective-label {
+    font-size: 9px;
+    color: var(--vscode-descriptionForeground);
+    font-style: italic;
+    background: rgba(0, 0, 0, 0.2);
+    padding: 1px 6px;
+    border-radius: 4px;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.badge-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Reasoning Trace Styles */
+.reasoning-trace-container {
+    margin-top: 8px;
+    border-top: 1px solid rgba(168, 85, 247, 0.1);
+    width: 100%;
+}
+
+.reasoning-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: transparent;
+    border: none;
+    padding: 6px 0;
+    color: var(--vscode-descriptionForeground);
+    font-size: 10px;
+    cursor: pointer;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+}
+
+.reasoning-toggle:hover {
+    opacity: 1;
+}
+
+.toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.brain-icon {
+    color: #a78bfa;
+}
+
+.streaming-pulse-dot {
+    width: 6px;
+    height: 6px;
+    background: #a78bfa;
+    border-radius: 50%;
+    animation: beaconPulse 1s infinite;
+}
+
+.reasoning-content-wrapper {
+    background: rgba(0, 0, 0, 0.15);
+    border-radius: 6px;
+    padding: 10px;
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid rgba(168, 85, 247, 0.05);
+}
+
+.reasoning-content {
+    font-family: var(--vscode-editor-font-family, monospace);
+    font-size: 11px;
+    line-height: 1.4;
+    color: #94a3b8;
+}
+
+.reasoning-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #6366f1;
+    font-weight: bold;
+    margin-bottom: 8px;
+    font-size: 9px;
+    opacity: 0.8;
+}
+
+.reasoning-text {
+    white-space: pre-wrap;
+}
+
+.reasoning-cursor {
+    display: inline-block;
+    width: 6px;
+    animation: cursorBlink 1s infinite;
+    color: #a78bfa;
+    margin-left: 2px;
+}
+
+.message-progress-rail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #a855f7, #6366f1);
+    transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 5;
+    border-top-left-radius: 4px;
+    border-top-right-radius: 4px;
+    opacity: 0.8;
+}
+
+.message-status-badge.stage-flash {
+    animation: slideDownIn 0.3s cubic-bezier(0.4, 0, 0.2, 1), stage-change-flash 0.5s ease-out;
+}
+
+.thinking-text.fade-in-out {
+    animation: cross-fade-in 0.4s ease-out;
+}
+
+.message-bubble.is-streaming {
+    border-left: 3px solid transparent;
+    border-image: linear-gradient(to bottom, #a855f7, #6366f1, #a855f7) 1;
+    background-clip: padding-box;
+    position: relative;
+    transition: all 0.3s ease;
+}
+
+.message-bubble.is-streaming::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -3px;
+    bottom: 0;
+    width: 3px;
+    background: linear-gradient(to bottom, transparent, #a855f7, transparent);
+    background-size: 100% 200%;
+    animation: streaming-border-flow 1.5s infinite linear;
+    z-index: 11;
+}
+
 .message-meta {
     display: flex;
     align-items: center;

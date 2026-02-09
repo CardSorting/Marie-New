@@ -1,6 +1,7 @@
 import { StreamStatus } from './StreamStatus';
 import { ReasoningStream } from './ReasoningStream';
 import { ApprovalRequest } from './ApprovalRequest';
+import { PassHistory } from './PassHistory';
 import { useActivityResize } from '../hooks/useActivityResize';
 import type {
     StreamStage,
@@ -37,6 +38,8 @@ interface LiveActivityAreaProps {
     runError: string | null;
     activeObjectiveId?: string;
     achievements: string[];
+    passHistory: Array<{ pass: number, summary: string, reflection: string }>;
+    gardenMetrics: { cherishedFiles: string[], releasedDebtCount: number };
     onToggleDetails: () => void;
     onApprovalRespond: (requestId: string, approved: boolean) => void;
 }
@@ -64,6 +67,8 @@ export function LiveActivityArea({
     runError,
     activeObjectiveId,
     achievements,
+    passHistory,
+    gardenMetrics,
     onToggleDetails,
     onApprovalRespond
 }: LiveActivityAreaProps) {
@@ -95,6 +100,7 @@ export function LiveActivityArea({
                             totalPasses={totalPasses}
                             passFocus={passFocus}
                             compact={true}
+                            mode="global"
                         />
                         {reasoning && !showProgressDetails && (
                             <span className="inline-thinking-label">Marie is thinking...</span>
@@ -180,6 +186,12 @@ export function LiveActivityArea({
                         isStreaming={isStreaming}
                     />
                 )}
+
+                {/* Retrospective History & Garden Growth */}
+                <PassHistory
+                    history={passHistory}
+                    metrics={gardenMetrics}
+                />
             </div>
         </div>
     );
