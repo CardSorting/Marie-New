@@ -1,6 +1,6 @@
 # Rituals & Strategic Memory ⚓
 
-This document dives into the "Intimate Machinery" of Marie-New—the rituals that govern its behavior and the memory that grounds its technical decisions.
+This document dives into the "Intimate Machinery" of MarieCoder—the rituals that govern its behavior and the memory that grounds its technical decisions.
 
 ---
 
@@ -14,7 +14,7 @@ The system maintains a **Gratitude Journal** (`GRATITUDE.md`) to honor the lifec
 ---
 
 ## ⚓ Anchored Strategic Context (Memory)
-Marie-New uses a persistent, surgical memory system called **Anchored Context**, managed by the `ContextArchiveService`.
+MarieCoder uses a persistent, surgical memory system called **Anchored Context**, managed by the `ContextArchiveService`.
 
 ### How it Works
 Unlike traditional "long-term memory" which can become noisy, anchors are **intentional**.

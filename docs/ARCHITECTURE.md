@@ -1,6 +1,6 @@
-# System Architecture: Marie-New 🏗️
+# System Architecture: MarieCoder 🏗️
 
-Marie-New is designed with a strict emphasis on structural clarity and emotional alignment. The core architectural pattern is **Joy Zoning**, which protects the high-level intent from low-level mechanical noise.
+MarieCoder is designed with a strict emphasis on structural clarity and emotional alignment. The core architectural pattern is **Joy Zoning**, which protects the high-level intent from low-level mechanical noise.
 
 ---
 

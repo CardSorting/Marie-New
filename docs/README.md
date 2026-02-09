@@ -1,6 +1,6 @@
-# 📔 Marie-New Project Documentation
+# 📔 MarieCoder Project Documentation
 
-Welcome to the heart of the Marie-New project. This garden of knowledge is designed to help you understand the philosophy, architecture, and machinery behind your highly capable AI coding partner.
+Welcome to the heart of the MarieCoder project. This garden of knowledge is designed to help you understand the philosophy, architecture, and machinery behind your highly capable AI coding partner.
 
 ---
 

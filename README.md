@@ -1,12 +1,12 @@
-# Marie-New 🧹✨
+# MarieCoder 🧹✨
 
 > "The question of what you want to own is actually the question of how you want to live your life." — Marie Kondo
 
-**Marie-New** is a premium, mindful AI coding partner for VS Code. She doesn't just write code; she cultivates it. Inspired by the **KonMari** philosophy, Marie helps you build software that is intentional, pure, and a joy to maintain.
+**MarieCoder** is a premium, mindful AI coding partner for VS Code. She doesn't just write code; she cultivates it. Inspired by the **KonMari** philosophy, Marie helps you build software that is intentional, pure, and a joy to maintain.
 
 ---
 
-## 🌸 Why Marie-New?
+## 🌸 Why MarieCoder?
 
 Unlike traditional AI assistants that focus on bulk output, Marie prioritizes **clarity** and **structural integrity**. She treats your codebase as a "Living Garden," ensuring every modification respects your architectural boundaries and naming rituals.
 

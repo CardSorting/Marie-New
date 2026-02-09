@@ -53,8 +53,8 @@ export class OpenRouterProvider implements AIProvider {
             method: "POST",
             headers: {
                 "Authorization": `Bearer ${this.apiKey}`,
-                "HTTP-Referer": "https://github.com/bozoegg/Marie-New",
-                "X-Title": "Marie-New VS Code Extension",
+                "HTTP-Referer": "https://github.com/bozoegg/MarieCoder",
+                "X-Title": "MarieCoder VS Code Extension",
                 "Content-Type": "application/json",
                 // Explicitly request JSON response for non-streaming
                 "Accept": "application/json"
@@ -132,8 +132,8 @@ export class OpenRouterProvider implements AIProvider {
                 method: "POST",
                 headers: {
                     "Authorization": `Bearer ${this.apiKey}`,
-                    "HTTP-Referer": "https://github.com/bozoegg/Marie-New",
-                    "X-Title": "Marie-New VS Code Extension",
+                    "HTTP-Referer": "https://github.com/bozoegg/MarieCoder",
+                    "X-Title": "MarieCoder VS Code Extension",
                     "Content-Type": "application/json",
                     // Explicitly request event stream
                     "Accept": "text/event-stream",

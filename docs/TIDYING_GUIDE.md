@@ -1,6 +1,6 @@
 # Tidying & Health Guide 🧹
 
-This document details how Marie-New perceives the "Cleanliness" and "Joy" of the workspace, using sophisticated heuristics inspired by the KonMari categories.
+This document details how MarieCoder perceives the "Cleanliness" and "Joy" of the workspace, using sophisticated heuristics inspired by the KonMari categories.
 
 ---
 

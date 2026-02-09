@@ -1,6 +1,6 @@
 # Resilience & Recovery Strategies 🩹
 
-Marie-New is designed to be a resilient partner. When the technical path becomes obscured by failures, lints, or architectural complexity, the agent follows a set of **Mindful Recovery Protocols**.
+MarieCoder is designed to be a resilient partner. When the technical path becomes obscured by failures, lints, or architectural complexity, the agent follows a set of **Mindful Recovery Protocols**.
 
 ---
 

@@ -40,7 +40,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Marie Status Bar Companion
     const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
-    statusBarItem.command = 'marie-new.focusMarie';
+    statusBarItem.command = 'mariecoder.focusMarie';
     statusBarItem.text = "$(sparkle) Marie";
     statusBarItem.tooltip = "Click to focus Marie chat";
     statusBarItem.show();
@@ -51,37 +51,37 @@ export function activate(context: vscode.ExtensionContext) {
 
     context.subscriptions.push(
         vscode.window.registerWebviewViewProvider(
-            "marie-new.SidebarProvider",
+            "mariecoder.SidebarProvider",
             sidebarProvider
         )
     )
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("marie-new.helloWorld", () => {
-            vscode.window.showInformationMessage("Hello World from Marie-New!")
+        vscode.commands.registerCommand("mariecoder.helloWorld", () => {
+            vscode.window.showInformationMessage("Hello World from MarieCoder!")
         })
     )
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("marie-new.clearChat", () => {
+        vscode.commands.registerCommand("mariecoder.clearChat", () => {
             sidebarProvider.clearChat();
         })
     )
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("marie-new.focusMarie", () => {
-            vscode.commands.executeCommand('marie-new.SidebarProvider.focus');
+        vscode.commands.registerCommand("mariecoder.focusMarie", () => {
+            vscode.commands.executeCommand('mariecoder.SidebarProvider.focus');
         })
     );
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("marie-new.approveEdits", () => {
+        vscode.commands.registerCommand("mariecoder.approveEdits", () => {
             vscode.window.showInformationMessage("Marie: Edits can be approved in the sidebar. ✨");
         })
     );
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("marie-new.discardEdits", () => {
+        vscode.commands.registerCommand("mariecoder.discardEdits", () => {
             MarieGhostService.clearAll();
             vscode.window.showInformationMessage("Marie: Previews cleared. 🧘‍♂️");
         })

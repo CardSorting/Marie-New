@@ -1,6 +1,6 @@
 # Setup & Installation 🛠️
 
-Follow these steps to set up Marie-New for local development.
+Follow these steps to set up MarieCoder for local development.
 
 ## 📋 Prerequisites
 - **Node.js**: v18 or higher.
@@ -11,8 +11,8 @@ Follow these steps to set up Marie-New for local development.
 
 1. **Clone the Repository**:
    ```bash
-   git clone https://github.com/bozoegg/Marie-New.git
-   cd Marie-New
+   git clone https://github.com/bozoegg/MarieCoder.git
+   cd MarieCoder
    ```
 
 2. **Install Dependencies**:

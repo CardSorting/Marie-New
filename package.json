@@ -1,6 +1,6 @@
 {
-  "name": "marie-new",
-  "displayName": "Marie-New",
+  "name": "mariecoder",
+  "displayName": "MarieCoder",
   "description": "Clean-slate AI coding agent.",
   "version": "0.0.1",
   "license": "Apache-2.0",
@@ -8,7 +8,7 @@
   "icon": "assets/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bozoegg/Marie-New"
+    "url": "https://github.com/bozoegg/MarieCoder"
   },
   "engines": {
     "vscode": "^1.84.0"
@@ -67,29 +67,29 @@
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "marie-new-ActivityBar",
-          "title": "Marie-New",
+          "id": "mariecoder-ActivityBar",
+          "title": "MarieCoder",
           "icon": "assets/icon.png"
         }
       ]
     },
     "commands": [
       {
-        "command": "marie-new.clearChat",
+        "command": "mariecoder.clearChat",
         "title": "Marie: Clear Chat",
         "category": "Marie"
       },
       {
-        "command": "marie-new.focusMarie",
+        "command": "mariecoder.focusMarie",
         "title": "Marie: Focus Marie Chat",
         "category": "Marie"
       }
     ],
     "views": {
-      "marie-new-ActivityBar": [
+      "mariecoder-ActivityBar": [
         {
           "type": "webview",
-          "id": "marie-new.SidebarProvider",
+          "id": "mariecoder.SidebarProvider",
           "name": "Marie Chat",
           "icon": "assets/icon.png"
         }

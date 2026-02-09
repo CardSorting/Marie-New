@@ -1,4 +1,4 @@
-# Marie-New Development Standards (KonMari)
+# MarieCoder Development Standards (KonMari)
 
 > *Guidance, not gospel. Pause, reflect, and choose with intention. Continuous evolution over perfection.*
 
