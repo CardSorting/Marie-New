@@ -1,6 +1,8 @@
 # System Architecture: Marie-New 🏗️
 
-Marie-New is designed with a strict emphasis on structural clarity and emotional alignment. The core architectural pattern is **Joy Zoning**.
+Marie-New is designed with a strict emphasis on structural clarity and emotional alignment. The core architectural pattern is **Joy Zoning**, which protects the high-level intent from low-level mechanical noise.
+
+---
 
 ## 🏗️ Joy Zoning Protocol
 
@@ -8,46 +10,87 @@ The system is partitioned into three distinct zones, each with its own purpose, 
 
 ### 1. Joyful (Domain) ✨
 - **Location**: `src/domain/`
-- **Purpose**: High-level application intent, project philosophy, and human-centric logic.
-- **Rules**: Must not know about the environment (VS Code) or specific AI providers. It works on abstract concepts.
-- **Key Components**: `JoyTools.ts` (Logic for restructuring, health checks, and dashboard generation).
+- **Purpose**: Core application logic, project philosophy, and human-centric rituals.
+- **Constraints**: Must remain "Environmentally Blind"—it must not depend on VS Code APIs or specific AI providers.
+- **Key Components**:
+  - `joy/RitualService.ts`: Manages the emotional state and rituals of the project.
+  - `marie/MarieTypes.ts`: Definitions for the project's living history and objectives.
 
 ### 2. Infrastructure 🏗️
 - **Location**: `src/infrastructure/`
-- **Purpose**: Coordination and stability. It bridges the gap between mechanical execution and high-level intent.
+- **Purpose**: Adapters and Orchestration. This layer implements the interfaces defined by the Domain using specific technologies.
 - **Key Components**:
-  - `ai/`: Providers for Anthropic and OpenRouter.
-  - `config/`: Management of VS Code settings and secrets.
-  - `tools/`: Registry and argument handling for Marie's autonomous capabilities.
+  - `ai/MarieEngine.ts`: The central orchestrator that coordinates sessions, tools, and progress.
+  - `ai/ContextArchiveService.ts`: **Strategic Memory Anchor**. Persists critical snippets to `.marie_memory.json` to ground agent decisions across sessions.
+  - `ai/AIProvider.ts`: Abstract interface for AI models (Anthropic, OpenRouter, etc.).
+  - `tools/ToolRegistry.ts`: Manages the discovery and execution of Marie's autonomous tools.
+
+### 2.5 Cross-Cutting Services 👻
+- **`services/MarieGhostService.ts`**: Provides real-time "Ghost Text" previews. It intercepts tool deltas (like `replace_in_file`) and renders them in the editor as italicized previews with a `$(sync~spin)` status icon before they are committed to disk.
+- **`services/MarieSCMProvider.ts`**: Coordinates with the VS Code source control view to provide gutter markers for AI-proposed changes.
 
 ### 3. Plumbing 🔧
 - **Location**: `src/plumbing/`
-- **Purpose**: Mechanical execution. Pure utility, boring but necessary.
-- **Rules**: Minimal surface area. No knowledge of the system's "mission."
+- **Purpose**: The Mechanical Foundation. Low-level utilities for files, shell, and parsing.
 - **Key Components**:
-  - `filesystem/`: File system wrappers.
-  - `system/`: Terminal and command execution.
-  - `analysis/`: Primitives for code parsing and health scoring.
+  - `filesystem/FileService.ts`: Mindful file operations.
+  - `git/GitService.ts`: "Consulting the Echos" (reading git history).
+  - `lsp/SymbolService.ts`: Strategic navigation via VS Code's language servers.
 
 ---
 
 ## 📐 The Downward Flow Law
+
 Dependencies must strictly flow in one direction: **Joyful -> Infrastructure -> Plumbing**.
 
-| From \ To | Joyful | Infrastructure | Plumbing |
-| :--- | :---: | :---: | :---: |
-| **Joyful** | ✅ | ✅ | ❌ |
-| **Infrastructure** | ❌ | ✅ | ✅ |
-| **Plumbing** | ❌ | ❌ | ✅ |
+```mermaid
+graph TD
+    subgraph "src/domain (Joyful)"
+        D[Rituals & Intent]
+    end
+    subgraph "src/infrastructure"
+        I[Engine & Adapters]
+    end
+    subgraph "src/plumbing"
+        P[OS & Mechanical Utilities]
+    end
+    D --> I
+    I --> P
+```
 
-*Violation of this law is considered "Conceptual Backflow" and is flagged by the `check_code_health` tool.*
+| From \ To | Joyful (Domain) | Infrastructure | Plumbing |
+| :--- | :---: | :---: | :---: |
+| **Joyful** | ✅ | ✅ | ✅ |
+| **Infrastructure** | ❌ (Backflow) | ✅ | ✅ |
+| **Plumbing** | ❌ (Backflow) | ❌ (Backflow) | ✅ |
+
+> [!IMPORTANT]
+> **Conceptual Backflow** occurs when a low-level module imports from a high-level one (e.g., Plumbing importing Domain). This is strictly forbidden and monitored via `audit_architectural_integrity`.
 
 ---
 
-## 🧠 Brain & Voice Pattern
-The UI follows a strict delegation pattern:
-- **App.tsx (The Brain)**: Owns state (`marieStatus`, `messages`). Orchestrates flow.
-- **Message.tsx (The Voice)**: Owns visual representation. Purely presentational.
+## ⚡ Reactive Event Flow
+
+The `MarieEngine` operates on a reactive stream. Events flow from the AI session through a dispatcher to keep the UI and telemetry in sync.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant E as MarieEngine
+    participant S as MarieSession
+    participant P as AIProvider
+    participant D as EventDispatcher
+    participant T as MarieProgressTracker
+
+    U->>E: User Request
+    E->>S: executeLoop()
+    S->>P: Stream Response
+    P-->>S: Chunk Received
+    S->>E: Event (content_delta/tool_use)
+    E->>D: dispatch(event)
+    D->>T: updateState()
+    T-->>U: Progress Update ✨
+```
 
 ---
 *Verified and Documented with Love. ✨*

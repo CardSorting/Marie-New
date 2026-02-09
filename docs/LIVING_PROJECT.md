@@ -30,16 +30,22 @@ We view our features in three stages:
 ### 2. Bloom (Active Code) 🌸
 *   **State**: Production, Stable, Polished.
 *   **Mindset**: Appreciation and Maintenance.
-*   **Action**: Ensure it has tests, documentation, and types. It should be a joy to read. It "sparks joy" immediately upon opening the file.
+*   **Action**: Ensure it has tests, documentation, and types. It should be a joy to read. 
+*   **Ritual (Cherishing)**: Use `cherish_file` to explicitly mark a module as vital and active, updating its modification metadata to reflect its continued relevance.
 
 ### 3. Compost (Deprecated Code) 🍂
 *   **State**: Legacy, Unused, Superseded.
 *   **Mindset**: Gratitude and Release.
 *   **Action**: We do not comment out large blocks of code "just in case." We trust version control.
-    *   **The Ritual**:
-        1.  Acknowledge the value it provided.
-        2.  Say "Thank you."
-        3.  Delete it. 🗑️
+*   **The Ritual**:
+    1.  Acknowledge the value it provided.
+    2.  Use `log_gratitude` to save a final reflection in `GRATITUDE.md`.
+    3.  Delete it via `discard_file` after the dependency audit clears. 🗑️
+
+---
+
+## 🏛️ Project Rebirth (Genesis)
+When the Garden grows beyond its current structure, the `execute_genesis_ritual` is invoked. It uses heuristics (Logic, API, Utils) to automatically transition "homeless" files into their rightful **Joy Zones**, restoring structural intent in one movement.
 
 ## 🤝 How to Spark Joy
 

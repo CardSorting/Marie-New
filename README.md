@@ -2,65 +2,61 @@
 
 > "The question of what you want to own is actually the question of how you want to live your life." — Marie Kondo
 
-**Marie-New** is a mindful AI coding partner for VS Code. She helps you write clean, intentional code, manage your project's clutter, and ensures every line sparks joy.
-
-[Read our Living Project Protocol](docs/LIVING_PROJECT.md) 🌿
-
-## Documentation 📚
-
-*   **[The Living Project Protocol](docs/LIVING_PROJECT.md)**: Our philosophy on code as a living entity, lifecycle (Sprout, Bloom, Compost), and maintaining joy.
-*   **[KonMari Standards](docs/konmari-standards.md)**: Technical guidelines for naming, typing, and code quality.
-*   **[Joy Zoning Protocol](JOY_ZONING.md)**: Our philosophy on containing non-joyful code.
-
-## Features
-
-### 🧠 Mindful AI Assistant
-Marie isn't just a chatbot. She embodies the **KonMari** philosophy:
-- **Intentionality**: She asks "Why?" before "How?".
-- **Clarity**: She enforces `snake_case` for files and strict type safety.
-- **Gratitude**: She refactors with compassion, not criticism.
-
-### 🛠️ Powerful Tools
-Marie can autonomously:
-- **Read & Write Files**: Create and modify code directly.
-- **Execute Commands**: Run tests, builds, and system checks.
-- **Search & Replace**: Find patterns and make precise edits.
-- **Check Code Health**: Analyze files for complexity and "clutter" (TODOs, `any` types) with `check_code_health`.
-
-### 🛡️ Safety First
-- **Human-in-the-Loop**: Marie asks for your permission before any destructive action (writing files, running commands).
-- **Tidy Protocol**: Automatically manages conversation history to prevent context overflow.
-
-## Configuration
-
-Marie creates a smooth experience with simple settings:
-
-- `marie.apiKey`: Your Anthropic API Key.
-- `marie.requireApproval`: Toggle permission checks (default: `true`).
-- `marie.maxContextTokens`: Set the memory limit for the "Tidy Protocol".
-
-## Getting Started
-
-1.  **Install**: (Coming soon to Marketplace)
-2.  **Set API Key**: Go to Settings (`Cmd+,`) -> `Marie` -> `Api Key`.
-3.  **Chat**: Open the Marie sidebar and say "Hello!".
-4.  **Spark Joy**: Ask Marie to "Check the health of this file" to see her magic in action.
-
-## Philosophy
-
-We believe code is a living thing. By treating it with respect and keeping it tidy, we create software that is a joy to maintain and use.
-
-## Code Structure & Philosophy
-
-Our codebase follows the **KonMari Method**:
-
-1.  **`App.tsx` (The Brain)**: Pure orchestration. It knows *what* is happening (e.g., `marieStatus` state) but delegates *how* it looks.
-2.  **`Message.tsx` (The Voice)**: Visual authority. It owns the representation of messages and the "thinking" state (`variant="thinking"`).
-3.  **`constants.ts` (The Rules)**: Declarative configuration for quick actions and other static data.
-4.  **`global.d.ts` (The Boundaries)**: Strict type definitions for external environments (VS Code API).
-
-Everything has a home. Neutral items (like CSS) wait their turn. Expressive items (like Logic) are cherished and organized.
+**Marie-New** is a premium, mindful AI coding partner for VS Code. She doesn't just write code; she cultivates it. Inspired by the **KonMari** philosophy, Marie helps you build software that is intentional, pure, and a joy to maintain.
 
 ---
 
-*Verified and Built with Love.* ✨
+## 🌸 Why Marie-New?
+
+Unlike traditional AI assistants that focus on bulk output, Marie prioritizes **clarity** and **structural integrity**. She treats your codebase as a "Living Garden," ensuring every modification respects your architectural boundaries and naming rituals.
+
+### 🧠 Core Philosophy
+- **Intent over Output**: Marie asks "Why?" before "How?".
+- **Joy Zoning**: Strict enforcement of the "Downward Flow Law" (Domain -> Infrastructure -> Plumbing).
+- **Gratitude & Letting Go**: A surgical approach to refactorings and "Composting" (safe deletion) of technical debt.
+
+---
+
+## 🛠️ Key Capabilities
+
+- **✨ Multi-Provider Intelligence**: Native support for **Anthropic**, **OpenRouter**, and **Cerebras** (Ultra-fast inference).
+- **🩹 Sovereign Recovery**: Advanced failure handling. If a tool fails, Marie uses high-order diagnostics to pivot strategies.
+- **👻 Ghost Text Previews**: Real-time Editor previews of proposed changes with live sync status icons.
+- **⚓ Strategic Memory**: Pin critical context (symbols, snippets, or files) to ensure a stable architectural memory across sessions.
+- **🏗️ Autonomous Structural Tools**: From mass project re-zoning to logical clustering and semantic refactoring.
+
+---
+
+## 📚 Deep Documentation
+
+Every aspect of Marie is documented with a focus on intent and mastery. Visit our [Documentation Portal](docs/README.md) for detailed guides:
+
+- **[Architectural Overview](docs/ARCHITECTURE.md)**: Deep dive into the reactive flow and joy zones.
+- **[Marie's Toolset](docs/TOOLS.md)**: A categorized guide to all 20+ autonomous capabilities.
+- **[Recovery Strategies](docs/RECOVERY_STRATEGIES.md)**: Understanding how Marie handles complexity and failures.
+- **[Tidying & Health](docs/TIDYING_GUIDE.md)**: How to interpret Joy Scores and Tidying Checklists.
+
+---
+
+## ⚙️ Configuration
+
+Marie provides a seamless setup via VS Code Settings (`Cmd+,`):
+
+| Setting | Description |
+| :--- | :--- |
+| `marie.aiProvider` | Choose between `anthropic`, `openrouter`, or `cerebras`. |
+| `marie.model` | Select your preferred model (e.g., `claude-3-5-sonnet-20241022`). |
+| `marie.requireApproval` | Toggle human-in-the-loop for destructive actions (Default: `true`). |
+| `marie.maxContextTokens` | Management of the "Tidy Protocol" context window. |
+
+---
+
+## 🚀 Getting Started
+
+1. **Install**: (Directly via VS Code Marketplace).
+2. **Setup Provider**: Add your API Key in Settings for your chosen provider.
+3. **Open the Garden**: Click the Marie icon in the Activity Bar.
+4. **Plant a Seed**: Ask Marie to "Generate a Joy Dashboard" to assess your project's health.
+
+---
+*Verified and Built with Love. Join us in cultivating a more joyful developer experience.* ✨
