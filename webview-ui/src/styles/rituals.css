@@ -1,51 +1,5 @@
 /* Rituals & Soul */
-.morning-report-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(8px);
-    z-index: 1000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-}
 
-.morning-report-card {
-    background: var(--vscode-sideBar-background);
-    border: 1px solid var(--vscode-widget-border);
-    border-radius: 16px;
-    padding: 24px;
-    width: 100%;
-    max-width: 280px;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-    text-align: center;
-    position: relative;
-    overflow: hidden;
-}
-
-.morning-report-card::before {
-    content: '';
-    position: absolute;
-    top: -50%;
-    left: -50%;
-    width: 200%;
-    height: 200%;
-    background: radial-gradient(circle at center, rgba(168, 85, 247, 0.1) 0%, transparent 70%);
-    animation: rotateGlow 10s linear infinite;
-    pointer-events: none;
-}
-
-.joy-log-preview {
-    background: rgba(0, 0, 0, 0.2);
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 20px;
-    text-align: left;
-}
 
 .achievement-feed {
     margin-top: 10px;

@@ -74,24 +74,7 @@ function App() {
         />
       )}
 
-      {/* Morning Report Overlay */}
-      {ui.showMorningReport && state.projectHealth && (
-        <div className="morning-report-overlay">
-          <div className="morning-report-card staggered-reveal">
-            <h2 className="reveal-item-1">Good Morning! ✨</h2>
-            <p className="reveal-item-2">Your project has a collective Joy Score of <strong>{state.projectHealth.average}%</strong>.</p>
-            <div className="joy-log-preview reveal-item-3">
-              <h3>Recent Tidying Achievements</h3>
-              {state.projectHealth.log.slice(0, 3).map((a: any) => (
-                <div key={a.id} className="achievement-item">
-                  <span>{a.description}</span>
-                </div>
-              ))}
-            </div>
-            <button className="reveal-item-4" onClick={() => ui.setShowMorningReport(false)}>Let's get started</button>
-          </div>
-        </div>
-      )}
+
 
       {/* Letting Go Ritual Modal */}
       {state.lettingGoFile && (
@@ -117,6 +100,9 @@ function App() {
         activeFile={state.activeFile}
         zone={state.currentZone}
         currentSessionTitle={currentSessionTitle}
+        settings={state.settings}
+        availableModels={state.availableModels}
+        onOpenSettings={() => ui.setIsSettingsOpen(true)}
       />
 
       <SessionList
@@ -231,6 +217,9 @@ function App() {
         initialSettings={state.settings}
         onSave={actions.handleSaveSettings}
         onCancel={() => ui.setIsSettingsOpen(false)}
+        availableModels={state.availableModels}
+        isLoadingModels={state.isLoadingModels}
+        onFetchModels={actions.fetchModels}
       />
 
       <div className="toast-container">

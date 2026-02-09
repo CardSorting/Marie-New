@@ -49,7 +49,7 @@ export function useMarie() {
         clusteringAlerts?: { zone: string, fileCount: number, suggestedClusters: string[], reason: string }[];
         isJoyful?: boolean;
     } | null>(null);
-    const [showMorningReport, setShowMorningReport] = useState(false);
+
     const [lettingGoFile, setLettingGoFile] = useState<{ fileName: string, lines: number, fullPath: string } | null>(null);
     const [currentZone, setCurrentZone] = useState<JoyZone>(null);
     const [sproutingFile, setSproutingFile] = useState<{ fileName: string, suggestedPath?: string } | null>(null);
@@ -80,6 +80,8 @@ export function useMarie() {
     const [activeFilePath, setActiveFilePath] = useState<string | undefined>(undefined);
     const [showProgressDetails, setShowProgressDetails] = useState(false);
     const [approvalRequest, setApprovalRequest] = useState<ApprovalRequestPayload | null>(null);
+    const [availableModels, setAvailableModels] = useState<{ id: string, name: string }[]>([]);
+    const [isLoadingModels, setIsLoadingModels] = useState(false);
 
     const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const progressBufferRef = useRef<ProgressUpdatePayload | null>(null);
@@ -265,11 +267,6 @@ export function useMarie() {
                 setJoyScore(message.value.score);
             } else if (message.type === 'onProjectHealth') {
                 setProjectHealth(message.value);
-                // Show report only if it's the first time in this session
-                if (!initialState.hasSeenMorningReport) {
-                    setShowMorningReport(true);
-                    vscode.setState({ ...initialState, hasSeenMorningReport: true });
-                }
             } else if (message.type === 'requestLettingGo') {
                 setLettingGoFile(message.value);
             } else if (message.type === 'onNewFile') {
@@ -397,6 +394,9 @@ export function useMarie() {
                 const event = message.value;
                 if (event.lifecycleStage) setLifecycleStage(event.lifecycleStage);
                 if (event.ritualComplete !== undefined) setRitualComplete(event.ritualComplete);
+            } else if (message.type === 'onModels') {
+                setAvailableModels(message.value);
+                setIsLoadingModels(false);
             }
 
             // Direct event handling from Marie.ts callbacks
@@ -412,7 +412,7 @@ export function useMarie() {
 
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);
-    }, [initialState.hasSeenMorningReport]);
+    }, []);
 
     const sendMessage = (text: string) => {
         const trimmedText = text.trim();
@@ -535,6 +535,11 @@ export function useMarie() {
         vscode.postMessage({ type: 'togglePinSession', value: id });
     };
 
+    const fetchModels = (provider: 'anthropic' | 'openrouter' | 'cerebras') => {
+        setIsLoadingModels(true);
+        vscode.postMessage({ type: 'fetchModels', provider });
+    };
+
     return {
         state: {
             messages,
@@ -549,15 +554,17 @@ export function useMarie() {
             toasts,
             sessions,
             currentSessionId,
+            availableModels,
+            isLoadingModels,
         },
         ui: {
-            showMorningReport,
+
             isVitalityOpen,
             isSettingsOpen,
             isClearModalOpen,
             isSessionListOpen,
             showSparkles,
-            setShowMorningReport,
+
             setIsVitalityOpen,
             setIsSettingsOpen,
             setIsClearModalOpen,
@@ -603,6 +610,7 @@ export function useMarie() {
             removeSession,
             renameSession,
             togglePinSession,
+            fetchModels,
         }
     };
 }

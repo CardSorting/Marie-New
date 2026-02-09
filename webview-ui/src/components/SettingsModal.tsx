@@ -14,6 +14,9 @@ interface SettingsModalProps {
     initialSettings: Settings;
     onSave: (settings: Settings) => void;
     onCancel: () => void;
+    availableModels: { id: string, name: string }[];
+    isLoadingModels: boolean;
+    onFetchModels: (provider: 'anthropic' | 'openrouter' | 'cerebras') => void;
 }
 
 interface VscodeInterface {
@@ -22,10 +25,10 @@ interface VscodeInterface {
 
 declare const vscode: VscodeInterface;
 
-export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: SettingsModalProps) {
+export function SettingsModal({ isOpen, initialSettings, onSave, onCancel, availableModels, isLoadingModels, onFetchModels }: SettingsModalProps) {
     const [settings, setSettings] = useState<Settings>(initialSettings);
-    const [availableModels, setAvailableModels] = useState<{ id: string, name: string }[]>([]);
-    const [isLoadingModels, setIsLoadingModels] = useState(false);
+    // const [availableModels, setAvailableModels] = useState<{ id: string, name: string }[]>([]); // Lifted
+    // const [isLoadingModels, setIsLoadingModels] = useState(false); // Lifted
     const [isSaving, setIsSaving] = useState(false);
     const [saveSuccess, setSaveSuccess] = useState(false);
     const [showApiKey, setShowApiKey] = useState(false);
@@ -36,7 +39,8 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: Set
     useEffect(() => {
         if (isOpen) {
             setSettings(initialSettings);
-            fetchModels(initialSettings.aiProvider);
+            // fetchModels(initialSettings.aiProvider); // Triggered by parent or useMarie
+            onFetchModels(initialSettings.aiProvider);
             dialogRef.current?.showModal();
         } else {
             dialogRef.current?.close();
@@ -45,29 +49,12 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: Set
     }, [isOpen, initialSettings]);
 
     useEffect(() => {
-        const handleMessage = (event: MessageEvent) => {
-            const message = event.data;
-            if (message.type === 'onModels') {
-                setAvailableModels(message.value);
-                setIsLoadingModels(false);
-
-                // If current model isn't in newly fetched models, mark as custom
-                const isPreset = (message.value as { id: string }[]).some(p => p.id === settings.model);
-                if (!isPreset && settings.model) {
-                    setCustomModel(settings.model);
-                }
-            }
-        };
-
-
-        window.addEventListener('message', handleMessage);
-        return () => window.removeEventListener('message', handleMessage);
-    }, [settings.model]);
-
-    const fetchModels = (provider: 'anthropic' | 'openrouter' | 'cerebras') => {
-        setIsLoadingModels(true);
-        vscode.postMessage({ type: 'fetchModels', provider });
-    };
+        // If current model isn't in newly fetched models, mark as custom
+        const isPreset = availableModels.some(p => p.id === settings.model);
+        if (!isPreset && settings.model) {
+            setCustomModel(settings.model);
+        }
+    }, [availableModels, settings.model]);
 
     const handleChange = (field: keyof Settings, value: string) => {
         setSettings(prev => ({ ...prev, [field]: value }));
@@ -128,7 +115,7 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: Set
                             onChange={(e) => {
                                 const provider = e.target.value as 'anthropic' | 'openrouter' | 'cerebras';
                                 setSettings(prev => ({ ...prev, aiProvider: provider }));
-                                fetchModels(provider);
+                                onFetchModels(provider);
                             }}
                         >
                             <option value="anthropic">Anthropic (Direct)</option>

@@ -1,4 +1,5 @@
 import { ClockIcon } from '../plumbing/ui/Icons'
+import type { Settings } from '../types';
 
 interface HeaderProps {
     onNewChat: () => void;
@@ -6,9 +7,12 @@ interface HeaderProps {
     activeFile?: string;
     zone?: 'joyful' | 'infrastructure' | 'plumbing' | null;
     currentSessionTitle?: string | null;
+    settings: Settings;
+    availableModels: { id: string, name: string }[];
+    onOpenSettings?: () => void;
 }
 
-export function Header({ onNewChat, onOpenHistory, activeFile, zone, currentSessionTitle }: HeaderProps) {
+export function Header({ onNewChat, onOpenHistory, activeFile, zone, currentSessionTitle, settings, availableModels, onOpenSettings }: HeaderProps) {
     return (
         <header className="app-header">
             <div className="header-title-container">
@@ -42,6 +46,14 @@ export function Header({ onNewChat, onOpenHistory, activeFile, zone, currentSess
                 <button className="icon-button" onClick={onOpenHistory} title="View Session History">
                     <ClockIcon width={18} height={18} />
                 </button>
+                <div
+                    className="provider-badge"
+                    onClick={() => onOpenSettings?.()}
+                    title="Click to change Provider/Model"
+                >
+                    <span className="provider-name">{settings.aiProvider}</span>
+                    <span className="model-name">{availableModels.find(m => m.id === settings.model)?.name || settings.model}</span>
+                </div>
             </div>
         </header>
     )

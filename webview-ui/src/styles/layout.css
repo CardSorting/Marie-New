@@ -191,3 +191,35 @@
         font-size: 20px;
     }
 }
+.provider-badge {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    margin-right: 8px;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: background-color 0.2s ease;
+}
+
+.provider-badge:hover {
+    background-color: rgba(168, 85, 247, 0.1);
+}
+
+.provider-badge .provider-name {
+    font-size: 9px;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--vscode-descriptionForeground);
+    letter-spacing: 0.5px;
+}
+
+.provider-badge .model-name {
+    font-size: 10px;
+    color: var(--vscode-foreground);
+    font-weight: 500;
+    max-width: 120px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
