@@ -88,6 +88,21 @@ async function runTests() {
             expectTool: "calculator"
         },
         {
+            name: "Multiple Tags in One Chunk",
+            chunks: [
+                "<|tool_call_begin|> tool1 <|tool_call_argument_begin|> {} <|tool_call_end|><|tool_call_begin|> tool2 <|tool_call_argument_begin|> {} <|tool_call_end|>"
+            ],
+            expectTool: "tool2" // The test loop picks the last one or we can check count
+        },
+        {
+            name: "Messy Llama 3 (Plural & Missing Argument Tag)",
+            chunks: [
+                "<|tool_call_begin|> functions.test_tool <|tool_call_arguments_begin|> {\"key\": \"value\"} <|tool_call_end|>",
+                "<|tool_call_begin|> direct_tool {\"foo\": \"bar\"} <|tool_call_end|>"
+            ],
+            expectTool: "direct_tool"
+        },
+        {
             name: "Standard Content (No Tools)",
             chunks: ["Just text"],
             expectTool: null

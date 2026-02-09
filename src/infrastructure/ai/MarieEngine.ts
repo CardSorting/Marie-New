@@ -40,19 +40,29 @@ export class MarieEngine {
             const content = lastMessage.content;
 
             if (Array.isArray(content)) {
-                const toolCall = content.find(c => c.type === 'tool_use');
-                if (toolCall) {
-                    const toolResult = await processor.process(toolCall);
+                const toolCalls = content.filter(c => c.type === 'tool_use');
+                if (toolCalls.length > 0) {
+                    const toolResultBlocks: any[] = [];
 
-                    // Check for HALT signal
-                    if (typeof toolResult === 'string' && toolResult.startsWith('HALT:')) {
-                        tracker.emitProgressUpdate('Agent halted due to critical failure.');
-                        return toolResult;
+                    for (const toolCall of toolCalls) {
+                        const toolResult = await processor.process(toolCall);
+
+                        // Check for HALT signal
+                        if (typeof toolResult === 'string' && toolResult.startsWith('HALT:')) {
+                            tracker.emitProgressUpdate('Agent halted due to critical failure.');
+                            return toolResult;
+                        }
+
+                        toolResultBlocks.push({
+                            type: "tool_result",
+                            tool_use_id: toolCall.id,
+                            content: toolResult
+                        });
                     }
 
                     messages.push({
                         role: "user",
-                        content: [{ type: "tool_result", tool_use_id: toolCall.id, content: toolResult }]
+                        content: toolResultBlocks
                     });
                     await saveHistory(tracker.getRun());
                     return await this.chatLoop(messages, tracker, saveHistory, signal);
@@ -61,15 +71,17 @@ export class MarieEngine {
 
             finalContent = typeof content === 'string' ? content : (content[0]?.text || "");
         } finally {
-            // Cleanup and finish
-            tracker.setObjectiveStatus('execute_plan', 'completed');
-            tracker.setObjectiveStatus('deliver_result', 'completed');
+            // Cleanup: clear ephemeral UI states but DON'T mark completed here
             MarieGhostService.clearAll();
             dispatcher.clear();
-            tracker.emitProgressUpdate('Final response delivered.');
-            // Clear structural memory on completion
-            await saveHistory(null);
         }
+
+        // Only mark as completed if we actually reached the end of the chain
+        tracker.setObjectiveStatus('execute_plan', 'completed');
+        tracker.setObjectiveStatus('deliver_result', 'completed');
+        tracker.emitProgressUpdate('Final response delivered.');
+        // Clear structural memory on completion
+        await saveHistory(null);
 
         return finalContent;
     }

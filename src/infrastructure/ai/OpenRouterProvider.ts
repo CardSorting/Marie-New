@@ -91,20 +91,19 @@ export class OpenRouterProvider implements AIProvider {
         const choice = data.choices[0].message;
 
         if (choice.tool_calls && choice.tool_calls.length > 0) {
-            const toolCall = choice.tool_calls[0];
             try {
+                const toolUses = choice.tool_calls.map(tc => ({
+                    id: tc.id,
+                    name: tc.function.name,
+                    input: JSON.parse(JsonUtils.repairJson(tc.function.arguments)),
+                }));
                 return {
                     role: "assistant",
                     content: choice.content || "",
-                    tool_use: {
-                        id: toolCall.id,
-                        name: toolCall.function.name,
-                        input: JSON.parse(JsonUtils.repairJson(toolCall.function.arguments)),
-                    },
+                    tool_uses: toolUses,
                 };
             } catch (error: unknown) {
                 console.error("Failed to parse tool arguments from OpenRouter:", getErrorMessage(error));
-                // Fallback to plain text if tool arguments are malformed
                 return {
                     role: "assistant",
                     content: choice.content || `(Message error: Malformed tool arguments - ${getErrorMessage(error)})`,
@@ -217,6 +216,7 @@ export class OpenRouterProvider implements AIProvider {
                                 if (!delta) continue;
 
                                 const content = delta.content || "";
+                                fullContent += content;
 
                                 // === STREAM PARSING WITH OpenRouterStreamParser ===
                                 const events = streamParser.processContent(content);
@@ -296,10 +296,7 @@ export class OpenRouterProvider implements AIProvider {
             if (streamParser!) {
                 const llamaCalls = streamParser.getCollectedToolCalls();
                 for (const idx in llamaCalls) {
-                    // Use a unique index offset or just assume they don't overlap with standard calls
-                    // OpenRouter standard calls usually start at 0. Llama calls in parser also start at 0.
-                    // We should offset them.
-                    const newIdx = parseInt(idx) + 1000; // Offset by 1000 to avoid collision
+                    const newIdx = parseInt(idx) + 1000;
                     toolCalls[newIdx] = llamaCalls[idx];
                 }
             }
@@ -307,37 +304,59 @@ export class OpenRouterProvider implements AIProvider {
             // Check for tool use
             const toolCallIndexes = Object.keys(toolCalls);
             if (toolCallIndexes.length > 0) {
-                // For now, only support single tool call as per interface
-                // We pick the first one found.
-                const firstTool = toolCalls[parseInt(toolCallIndexes[0])];
-                try {
+                const finalToolUses: any[] = [];
+                for (const idx of toolCallIndexes) {
+                    const tool = toolCalls[parseInt(idx)];
+                    try {
+                        finalToolUses.push({
+                            id: tool.id,
+                            name: tool.name,
+                            input: JSON.parse(JsonUtils.repairJson(tool.arguments))
+                        });
+                    } catch (e) {
+                        console.error(`[Marie] Failed to parse tool arguments for ${tool.name}`, e);
+                    }
+                }
+
+                if (finalToolUses.length > 0) {
                     return {
                         role: "assistant",
                         content: fullContent,
-                        tool_use: {
-                            id: firstTool.id,
-                            name: firstTool.name,
-                            input: JSON.parse(JsonUtils.repairJson(firstTool.arguments))
-                        }
+                        tool_uses: finalToolUses
                     };
-                } catch (e) {
-                    console.error("Failed to parse tool arguments", e);
-                    // TRY FALLBACK EXTRACTION FROM FULL CONTENT if arguments failed
-                    const fallback = JsonUtils.extractToolCall(fullContent);
-                    if (fallback) {
-                        return {
-                            role: "assistant",
-                            content: fullContent,
-                            tool_use: {
-                                id: fallback.id || firstTool.id,
-                                name: fallback.name,
-                                input: fallback.input
-                            }
-                        };
-                    }
-                    // Propagate error to let the system know tool execution failed
-                    throw new Error(`Failed to parse tool arguments for ${firstTool.name}: ${firstTool.arguments} - ${getErrorMessage(e)}`);
                 }
+
+                // TRY FALLBACK EXTRACTION FROM FULL CONTENT if all indexed parsing failed
+                const fallback = JsonUtils.extractToolCall(fullContent);
+                if (fallback) {
+                    return {
+                        role: "assistant",
+                        content: fullContent,
+                        tool_uses: [{
+                            id: fallback.id || `call_${Date.now()}`,
+                            name: fallback.name,
+                            input: fallback.input
+                        }]
+                    };
+                }
+                throw new Error("AI attempted tool call(s) but they were all malformed or failed to parse. 🧘‍♂️");
+            }
+
+            // Defensive: If parser says it was in tool mode but we found no calls in indexed toolCalls
+            if (streamParser!.getLlamaToolMode()) {
+                const fallback = JsonUtils.extractToolCall(fullContent);
+                if (fallback) {
+                    return {
+                        role: "assistant",
+                        content: fullContent,
+                        tool_uses: [{
+                            id: fallback.id || `call_${Date.now()}`,
+                            name: fallback.name,
+                            input: fallback.input
+                        }]
+                    };
+                }
+                throw new Error("AI attempted a tool call but it was malformed or failed to parse. 🧘‍♂️");
             }
 
             return {

@@ -21,108 +21,87 @@ export class OpenRouterStreamParser {
      */
     public processContent(content: string): AIStreamEvent[] {
         const events: AIStreamEvent[] = [];
-        const detection = this.tagDetector.process(content);
+        let currentChunk = content;
 
-        // 1. Handle safe text (content or incomplete tag prefix)
-        if (detection.text) {
-            if (this.llamaToolMode) {
-                this.llamaBuffer += detection.text;
-            } else {
-                if (!this.hasStartedContent) {
-                    this.hasStartedContent = true;
-                    events.push({ type: "stage_change", stage: "responding", label: "Generating response..." });
+        while (true) {
+            const detection = this.tagDetector.process(currentChunk);
+            currentChunk = ""; // Clear chunk so subsequent loops pull from detector buffer
+
+            // 1. Handle safe text (content or incomplete tag prefix)
+            if (detection.text) {
+                if (this.llamaToolMode) {
+                    this.llamaBuffer += detection.text;
+                } else {
+                    if (!this.hasStartedContent) {
+                        this.hasStartedContent = true;
+                        events.push({ type: "stage_change", stage: "responding", label: "Generating response..." });
+                    }
+                    events.push({ type: "content_delta", text: detection.text });
                 }
-                events.push({ type: "content_delta", text: detection.text });
-            }
-        }
-
-        // 2. Handle Tag Boundaries
-        if (detection.type === 'tag') {
-            const tag = detection.tag!;
-
-            // --- Start of Tool Section ---
-            if (tag === '<tool>' || tag === '<|tool_call_begin|>') {
-                this.llamaToolMode = true;
-                events.push({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
-                // We append the tag to buffer so that standard extractors (if used later) can see it,
-                // or just to maintain context for Llama 3 regex which expects the tags.
-                this.llamaBuffer += tag;
             }
 
-            // --- End of Tool Section ---
-            else if (tag === '</tool>' || tag === '<|tool_call_end|>') {
-                this.llamaBuffer += tag;
-
-                // Attempt Extraction (Llama 3 Style)
-                // We use a regex that matches the specific Llama 3 format
-                const llamaRegex = /<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?\s*<\|tool_call_argument_begin\|>\s*({[\s\S]*?})\s*<\|tool_call_end\|>/g;
-                let match;
-                let foundTool = false;
-
-                while ((match = llamaRegex.exec(this.llamaBuffer)) !== null) {
-                    foundTool = true;
-                    const name = match[1].replace(/^functions\./, '');
-                    let args = {};
-                    try {
-                        args = JSON.parse(JsonUtils.repairJson(match[2]));
-                    } catch (e) {
-                        console.error("Failed to parse Llama args:", e);
-                    }
-
-                    const id = `call_${Date.now()}_${this.indexCount}`;
-
-                    events.push({
-                        type: "tool_call_delta",
-                        index: this.indexCount,
-                        id: id,
-                        name: name,
-                        argumentsDelta: JSON.stringify(args)
-                    });
-
-                    // Store for final reconstruction if needed (though we emit full args here)
-                    this.toolCalls[this.indexCount] = {
-                        id: id,
-                        name: name,
-                        arguments: JSON.stringify(args)
-                    };
-
-                    this.indexCount++;
-                }
-
-                // Fallback for strict <tool> tags which might just contain JSON
-                if (!foundTool && tag === '</tool>') {
-                    // Try extracting generic JSON from the buffer
-                    const possibleJson = this.llamaBuffer.replace(/<\/?tool>/g, '').trim();
-                    if (possibleJson) {
-                        try {
-                            const parsed = JSON.parse(JsonUtils.repairJson(possibleJson));
-                            const name = parsed.tool_name || parsed.name || "unknown_tool";
-                            const id = `call_${Date.now()}_${this.indexCount}`;
-
-                            events.push({
-                                type: "tool_call_delta",
-                                index: this.indexCount,
-                                id: id,
-                                name: name,
-                                argumentsDelta: JSON.stringify(parsed)
-                            });
-
-                            this.toolCalls[this.indexCount] = {
-                                id: id,
-                                name: name,
-                                arguments: JSON.stringify(parsed)
-                            };
-                            this.indexCount++;
-                        } catch (e) {
-                            // Ignore non-json content in tags
-                        }
-                    }
-                }
-
-                // Reset
+            // --- Buffer Growth Safety ---
+            if (this.llamaBuffer.length > 50000) { // 50k chars is a sane upper limit for a tool call
+                console.error("[Marie] Tool buffer exceeded safety limit (50k chars). Resetting.");
                 this.llamaBuffer = "";
                 this.llamaToolMode = false;
+                break;
             }
+
+            // 2. Handle Tag Boundaries
+            if (detection.type === 'tag') {
+                const tag = detection.tag!;
+
+                // --- Start of Tool Section ---
+                if (tag === '<tool>' || tag === '<|tool_call_begin|>') {
+                    this.llamaToolMode = true;
+                    events.push({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
+                    this.llamaBuffer += tag;
+                }
+
+                // --- End of Tool Section ---
+                else if (tag === '</tool>' || tag === '<|tool_call_end|>') {
+                    this.llamaBuffer += tag;
+
+                    // Use robust extraction from JsonUtils
+                    const extracted = JsonUtils.extractToolCall(this.llamaBuffer);
+
+                    if (extracted) {
+                        const id = extracted.id || `call_${Date.now()}_${this.indexCount}`;
+
+                        events.push({
+                            type: "tool_call_delta",
+                            index: this.indexCount,
+                            id: id,
+                            name: extracted.name,
+                            argumentsDelta: JSON.stringify(extracted.input)
+                        });
+
+                        this.toolCalls[this.indexCount] = {
+                            id: id,
+                            name: extracted.name,
+                            arguments: JSON.stringify(extracted.input)
+                        };
+
+                        this.indexCount++;
+                    } else {
+                        console.warn("[Marie] Saw tool tags but failed to extract tool call. Buffer:", this.llamaBuffer);
+                    }
+
+                    // Reset llamaBuffer but keep llamaToolMode true if extraction failed
+                    // (The provider will report an error based on llamaToolMode at the end)
+                    this.llamaBuffer = "";
+                    if (extracted) {
+                        this.llamaToolMode = false;
+                    }
+                }
+
+                // Continue loop to see if there are more tags in the detector buffer
+                continue;
+            }
+
+            // If we didn't find a tag (type is 'content' or 'incomplete'), we are done with this chunk
+            break;
         }
 
         return events;
@@ -130,5 +109,9 @@ export class OpenRouterStreamParser {
 
     public getCollectedToolCalls(): Record<number, { id: string; name: string; arguments: string }> {
         return this.toolCalls;
+    }
+
+    public getLlamaToolMode(): boolean {
+        return this.llamaToolMode;
     }
 }

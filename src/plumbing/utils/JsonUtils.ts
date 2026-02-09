@@ -83,8 +83,11 @@ export class JsonUtils {
         let toolName = "";
 
         // 1. Check for Llama 3 style tags first (more specific)
-        const llamaMatch = text.match(/<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?\s*<\|tool_call_argument_begin\|>\s*([\s\S]*?)(?:\s*<\|tool_call_end\|>|$)/);
-        if (llamaMatch) {
+        // We look for tool_call_begin, then a name, then optional argument tag, then JSON content.
+        // Some models use 'tool_call_argument_begin', others might use 'tool_call_arguments_begin' or just start JSON.
+        const llamaMatch = text.match(/<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?(?:\s*<\|tool_call_arguments?_begin\|>)?\s*([\s\S]*?)(?:\s*<\|tool_call_end\|>|$)/);
+
+        if (llamaMatch && llamaMatch[2].trim()) {
             toolName = llamaMatch[1].replace(/^functions\./, '');
             contentToParse = llamaMatch[2];
             isLlama = true;

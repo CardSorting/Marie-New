@@ -413,16 +413,25 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
             <head>
                 <meta charset="UTF-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https:; script-src 'nonce-${nonce}' ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline';">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https:; script-src 'nonce-${nonce}' ${webview.cspSource} 'unsafe-eval'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; connect-src ${webview.cspSource} https:;">
+                <base href="${webview.asWebviewUri(vscode.Uri.joinPath(this._extensionUri, 'webview-ui', 'build', '/'))}">
                 <link href="${styleUri}" rel="stylesheet">
                 <title>Marie Chat</title>
             </head>
-            <body>
-                <div id="root"></div>
+             <body>
+                <div id="root">
+                    <div style="padding: 20px; text-align: center;">
+                        <div style="font-size: 24px; margin-bottom: 10px;">✨ Marie is tidying the interface...</div>
+                        <div style="opacity: 0.7;">If this persists, there might be a script resolution issue.</div>
+                    </div>
+                </div>
                 <script nonce="${nonce}">
-                    const vscode = acquireVsCodeApi();
+                    console.log("[Marie] Webview carrier HTML loaded.");
+                    window.addEventListener('error', (e) => {
+                        console.error("[Marie] Webview Error:", e.message, "at", e.filename, ":", e.lineno);
+                    });
                 </script>
-                <script nonce="${nonce}" type="module" src="${scriptUri}"></script>
+                <script nonce="${nonce}" type="module" crossorigin src="${scriptUri}"></script>
             </body>
             </html>`;
     }

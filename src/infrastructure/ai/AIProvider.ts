@@ -35,7 +35,7 @@ export interface AIRequestParams {
 export interface AIResponse {
     content: string;
     role: "assistant";
-    tool_use?: ToolUse;
+    tool_uses?: ToolUse[];
 }
 
 export interface ToolUse {

@@ -23,28 +23,24 @@ export class AnthropicProvider implements AIProvider {
             throw new Error("Anthropic API returned an empty content array.");
         }
 
-        const content = response.content[0];
+        const toolUses = response.content
+            .filter(c => c.type === "tool_use")
+            .map(c => ({
+                id: c.id,
+                name: c.name,
+                input: c.input as Record<string, unknown>,
+            }));
 
-        if (content.type === "tool_use") {
-            return {
-                role: "assistant",
-                content: "",
-                tool_use: {
-                    id: content.id,
-                    name: content.name,
-                    input: content.input as Record<string, unknown>,
-                },
-            };
-        }
+        const textContent = response.content
+            .filter(c => c.type === "text")
+            .map(c => c.text)
+            .join("\n");
 
-        if (content.type === "text") {
-            return {
-                role: "assistant",
-                content: content.text,
-            };
-        }
-
-        throw new Error("Unexpected response type from Anthropic");
+        return {
+            role: "assistant",
+            content: textContent,
+            tool_uses: toolUses.length > 0 ? toolUses : undefined,
+        };
     }
 
     async createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void): Promise<AIResponse> {
@@ -62,7 +58,7 @@ export class AnthropicProvider implements AIProvider {
         });
 
         let fullContent = "";
-        let toolUse: { id: string; name: string; input: string } | undefined;
+        const toolCalls: Record<number, { id: string; name: string; input: string }> = {};
         let hasStartedContent = false;
 
         for await (const chunk of stream) {
@@ -76,7 +72,7 @@ export class AnthropicProvider implements AIProvider {
                 onUpdate({ type: "content_delta", text });
             } else if (chunk.type === "content_block_start" && chunk.content_block.type === "tool_use") {
                 onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
-                toolUse = {
+                toolCalls[chunk.index] = {
                     id: chunk.content_block.id,
                     name: chunk.content_block.name,
                     input: "",
@@ -88,8 +84,9 @@ export class AnthropicProvider implements AIProvider {
                     name: chunk.content_block.name,
                 });
             } else if (chunk.type === "content_block_delta" && chunk.delta.type === "input_json_delta") {
-                if (toolUse) {
-                    toolUse.input += chunk.delta.partial_json;
+                const toolCall = toolCalls[chunk.index];
+                if (toolCall) {
+                    toolCall.input += chunk.delta.partial_json;
                     onUpdate({
                         type: "tool_call_delta",
                         index: chunk.index,
@@ -111,26 +108,16 @@ export class AnthropicProvider implements AIProvider {
         const endTime = Date.now();
         onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
 
-        if (toolUse) {
-            try {
-                return {
-                    role: "assistant",
-                    content: fullContent,
-                    tool_use: {
-                        id: toolUse.id,
-                        name: toolUse.name,
-                        input: JSON.parse(JsonUtils.repairJson(toolUse.input)),
-                    },
-                };
-            } catch (e) {
-                console.error("Failed to parse tool input json", e);
-                throw e;
-            }
-        }
+        const finalToolUses = Object.values(toolCalls).map(tc => ({
+            id: tc.id,
+            name: tc.name,
+            input: JSON.parse(JsonUtils.repairJson(tc.input))
+        }));
 
         return {
             role: "assistant",
             content: fullContent,
+            tool_uses: finalToolUses.length > 0 ? finalToolUses : undefined,
         };
     }
 

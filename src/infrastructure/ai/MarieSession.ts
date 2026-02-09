@@ -55,12 +55,14 @@ export class MarieSession {
         const response = await streamPromise;
 
         let finalContent: any = response.content;
-        if (response.tool_use) {
+        if (response.tool_uses && response.tool_uses.length > 0) {
             const blocks: any[] = [];
             if (response.content) {
                 blocks.push({ type: 'text', text: response.content });
             }
-            blocks.push({ type: 'tool_use', ...response.tool_use });
+            for (const tool of response.tool_uses) {
+                blocks.push({ type: 'tool_use', ...tool });
+            }
             finalContent = blocks;
         }
 

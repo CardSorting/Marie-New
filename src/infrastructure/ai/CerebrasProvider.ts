@@ -24,15 +24,14 @@ export class CerebrasProvider implements AIProvider {
             const choice = completion.choices[0].message;
 
             if (choice.tool_calls && choice.tool_calls.length > 0) {
-                const toolCall = choice.tool_calls[0];
                 return {
                     role: "assistant",
                     content: choice.content || "",
-                    tool_use: {
-                        id: toolCall.id,
-                        name: toolCall.function.name,
-                        input: JSON.parse(toolCall.function.arguments),
-                    },
+                    tool_uses: choice.tool_calls.map((tc: any) => ({
+                        id: tc.id,
+                        name: tc.function.name,
+                        input: JSON.parse(tc.function.arguments),
+                    })),
                 };
             }
 
@@ -62,7 +61,7 @@ export class CerebrasProvider implements AIProvider {
             });
 
             let fullContent = "";
-            let toolUse: { id: string; name: string; input: string } | undefined;
+            const toolCalls: Record<number, { id: string; name: string; input: string }> = {};
             let hasStartedContent = false;
 
             for await (const chunk of stream) {
@@ -85,31 +84,32 @@ export class CerebrasProvider implements AIProvider {
 
                 if (delta.tool_calls) {
                     onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
-                    const toolCall = delta.tool_calls[0];
-
-                    if (toolCall.id) {
-                        toolUse = {
-                            id: toolCall.id,
-                            name: toolCall.function?.name || "",
-                            input: "",
-                        };
-                        onUpdate({
-                            type: "tool_call_delta",
-                            index: 0,
-                            id: toolCall.id,
-                            name: toolCall.function?.name,
-                        });
-                    }
-
-                    if (toolCall.function?.arguments) {
-                        if (toolUse) {
-                            toolUse.input += toolCall.function.arguments;
+                    for (const tc of delta.tool_calls) {
+                        const index = tc.index;
+                        if (tc.id) {
+                            toolCalls[index] = {
+                                id: tc.id,
+                                name: tc.function?.name || "",
+                                input: "",
+                            };
+                            onUpdate({
+                                type: "tool_call_delta",
+                                index: index,
+                                id: tc.id,
+                                name: tc.function?.name,
+                            });
                         }
-                        onUpdate({
-                            type: "tool_call_delta",
-                            index: 0,
-                            argumentsDelta: toolCall.function.arguments,
-                        });
+
+                        if (tc.function?.arguments) {
+                            if (toolCalls[index]) {
+                                toolCalls[index].input += tc.function.arguments;
+                            }
+                            onUpdate({
+                                type: "tool_call_delta",
+                                index: index,
+                                argumentsDelta: tc.function.arguments,
+                            });
+                        }
                     }
                 }
 
@@ -129,21 +129,16 @@ export class CerebrasProvider implements AIProvider {
             const endTime = Date.now();
             onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
 
-            if (toolUse) {
-                return {
-                    role: "assistant",
-                    content: fullContent,
-                    tool_use: {
-                        id: toolUse.id,
-                        name: toolUse.name,
-                        input: JSON.parse(JsonUtils.repairJson(toolUse.input)),
-                    },
-                };
-            }
+            const finalToolUses = Object.values(toolCalls).map(tc => ({
+                id: tc.id,
+                name: tc.name,
+                input: JSON.parse(JsonUtils.repairJson(tc.input))
+            }));
 
             return {
                 role: "assistant",
                 content: fullContent,
+                tool_uses: finalToolUses.length > 0 ? finalToolUses : undefined,
             };
 
         } catch (error) {
