@@ -32,7 +32,9 @@ export class OpenRouterStreamParser {
                 if (this.llamaToolMode) {
                     this.llamaBuffer += detection.text;
                 } else {
-                    if (!this.hasStartedContent) {
+                    // Check if this looks like a JSON block start even if not in llamaToolMode
+                    // (Some models emit JSON directly without tags)
+                    if (!this.hasStartedContent && detection.text.trim()) {
                         this.hasStartedContent = true;
                         events.push({ type: "stage_change", stage: "responding", label: "Generating response..." });
                     }
@@ -52,15 +54,24 @@ export class OpenRouterStreamParser {
             if (detection.type === 'tag') {
                 const tag = detection.tag!;
 
-                // --- Start of Tool Section ---
-                if (tag === '<tool>' || tag === '<|tool_call_begin|>') {
+                // --- 2a. Thought Transitions ---
+                if (tag === '<thought>') {
+                    events.push({ type: "stage_change", stage: "thinking", label: "Thinking..." });
+                    continue; // Thought content is stripped in Content Phase (detection.text)
+                } else if (tag === '</thought>') {
+                    events.push({ type: "stage_change", stage: "responding", label: "Generating response..." });
+                    continue;
+                }
+
+                // --- 2b. Tool Transitions ---
+                const isStartTag = tag === '<tool>' || tag === '<|tool_call_begin|>' || tag === '<function_calls>' || tag === '<invoke' || tag === '<tool_code>' || tag === '<tool_call>';
+                const isEndTag = tag === '</tool>' || tag === '<|tool_call_end|>' || tag === '</invoke>' || tag === '</function_calls>' || tag === '</tool_code>' || tag === '</tool_call>';
+
+                if (isStartTag) {
                     this.llamaToolMode = true;
                     events.push({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
                     this.llamaBuffer += tag;
-                }
-
-                // --- End of Tool Section ---
-                else if (tag === '</tool>' || tag === '<|tool_call_end|>') {
+                } else if (isEndTag) {
                     this.llamaBuffer += tag;
 
                     // Use robust extraction from JsonUtils
@@ -85,16 +96,17 @@ export class OpenRouterStreamParser {
                         };
 
                         this.indexCount++;
+                        this.llamaToolMode = false; // Successfully extracted
                     } else {
                         console.warn("[Marie] Saw tool tags but failed to extract tool call. Buffer:", this.llamaBuffer.substring(0, 200));
+                        // Stay in llamaToolMode to catch next end tag if this was just a nested tag or malformed
                     }
 
-                    // Reset llamaBuffer but keep llamaToolMode true if extraction failed
-                    // (The provider will report an error based on llamaToolMode at the end)
                     this.llamaBuffer = "";
-                    if (extracted) {
-                        this.llamaToolMode = false;
-                    }
+                } else if (this.llamaToolMode) {
+                    // Preservation: If we are in tool mode, ANY detected tag that isn't a transition
+                    // must be preserved in the buffer (e.g. <parameter>)
+                    this.llamaBuffer += tag;
                 }
 
                 // Continue loop to see if there are more tags in the detector buffer
@@ -114,5 +126,45 @@ export class OpenRouterStreamParser {
 
     public getLlamaToolMode(): boolean {
         return this.llamaToolMode;
+    }
+
+    /**
+     * Finalizes the stream and returns any last-minute tool calls that were in progress.
+     * Useful for truncated responses.
+     */
+    public finalize(fullContent: string): AIStreamEvent[] {
+        const events: AIStreamEvent[] = [];
+        if (this.llamaToolMode || this.llamaBuffer.trim()) {
+            // Attempt extraction from buffer first
+            let extracted = JsonUtils.extractToolCall(this.llamaBuffer);
+
+            // If buffer fails, attempt extraction from full content as a last resort
+            if (!extracted) {
+                extracted = JsonUtils.extractToolCall(fullContent);
+            }
+
+            if (extracted) {
+                const id = extracted.id || `call_${Date.now()}_${this.indexCount}_final`;
+                if (!Object.values(this.toolCalls).some(tc => tc.name === extracted!.name && tc.arguments === JSON.stringify(extracted!.input))) {
+                    events.push({
+                        type: "tool_call_delta",
+                        index: this.indexCount,
+                        id: id,
+                        name: extracted.name,
+                        argumentsDelta: JSON.stringify(extracted.input)
+                    });
+
+                    this.toolCalls[this.indexCount] = {
+                        id: id,
+                        name: extracted.name,
+                        arguments: JSON.stringify(extracted.input)
+                    };
+                    this.indexCount++;
+                }
+                this.llamaToolMode = false;
+                this.llamaBuffer = "";
+            }
+        }
+        return events;
     }
 }

@@ -60,6 +60,9 @@ export class JsonUtils {
             else if (last === '[') repaired += ']';
         }
 
+        // Extreme: Fix unquoted property names: { name: "val" } -> { "name": "val" }
+        repaired = repaired.replace(/([{,]\s*)([a-zA-Z0-9_$]+)(\s*):/g, '$1"$2"$3:');
+
         // Trailing commas
         const hadTrailing = /,\s*[}\]]/.test(repaired);
         repaired = repaired.replace(/,\s*([}\]])/g, '$1');
@@ -82,20 +85,90 @@ export class JsonUtils {
         let isLlama = false;
         let toolName = "";
 
+        // 0. Handle <thought> tags (some models emit reasoning before tools)
+        // We strip them to avoid regex confusion if they contain XML-like text
+        contentToParse = contentToParse.replace(/<thought>[\s\S]*?<\/thought>/g, '');
+
         // 1. Check for Llama 3 style tags first (more specific)
-        // We look for tool_call_begin, then a name, then optional argument tag, then JSON content.
-        // Some models use 'tool_call_argument_begin', others might use 'tool_call_arguments_begin' or just start JSON.
-        const llamaMatch = text.match(/<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?(?:\s*<\|tool_call_arguments?_begin\|>)?\s*([\s\S]*?)(?:\s*<\|tool_call_end\|>|$)/);
+        const llamaMatch = contentToParse.match(/<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?(?:\s*<\|tool_call_arguments?_begin\|>)?\s*([\s\S]*?)(?:\s*<\|tool_call_end\|>|$)/);
 
         if (llamaMatch && llamaMatch[2].trim()) {
             toolName = llamaMatch[1].replace(/^functions\./, '');
             contentToParse = llamaMatch[2];
             isLlama = true;
         } else {
-            // 2. Check for <tool>...</tool>
-            const toolTagMatch = text.match(/<tool>([\s\S]*?)(?:<\/tool>|$)/);
-            if (toolTagMatch) {
-                contentToParse = toolTagMatch[1];
+            // 2. Check for DeepSeek style <tool_code>...</tool_code>
+            const toolCodeMatch = contentToParse.match(/<tool_code>([\s\S]*?)(?:<\/tool_code>|$)/);
+            if (toolCodeMatch) {
+                contentToParse = toolCodeMatch[1];
+            } else {
+                // 3. Check for Qwen style <tool_call>...</tool_call>
+                const toolCallTagMatch = contentToParse.match(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/);
+                if (toolCallTagMatch) {
+                    contentToParse = toolCallTagMatch[1];
+                } else {
+                    // 4. Check for <tool>...</tool>
+                    const toolTagMatch = contentToParse.match(/<tool>([\s\S]*?)(?:<\/tool>|$)/);
+                    if (toolTagMatch) {
+                        contentToParse = toolTagMatch[1];
+                    } else {
+                        // 5. Check for XML style <invoke name="...">...</invoke>
+                        const invokeStartMatch = contentToParse.match(/<invoke\s+([^>]*?name=["']?([^"'\s>]+)["']?[^>]*?)>/i);
+                        if (invokeStartMatch) {
+                            toolName = invokeStartMatch[2];
+                            const invokeStartIdx = invokeStartMatch.index!;
+                            const contentAfterStart = contentToParse.substring(invokeStartIdx + invokeStartMatch[0].length);
+
+                            // Find closing </invoke> (handling potential nesting)
+                            const invokeEndIdx = contentAfterStart.lastIndexOf('</invoke>');
+                            const innerContent = invokeEndIdx !== -1
+                                ? contentAfterStart.substring(0, invokeEndIdx)
+                                : contentAfterStart; // Auto-close if missing
+
+                            // Robust Parameter Extraction (Nesting-Aware)
+                            const params: Record<string, any> = {};
+                            const paramStartRegex = /<parameter\s+[^>]*?name=["']?([^"'\s>]+)["']?[^>]*?>/gi;
+                            let pMatch;
+
+                            while ((pMatch = paramStartRegex.exec(innerContent)) !== null) {
+                                const pName = pMatch[1];
+                                const pStartIdx = pMatch.index + pMatch[0].length;
+
+                                // Find corresponding </parameter>
+                                const nextEndIdx = innerContent.indexOf('</parameter>', pStartIdx);
+                                const pValueRaw = nextEndIdx !== -1
+                                    ? innerContent.substring(pStartIdx, nextEndIdx)
+                                    : innerContent.substring(pStartIdx); // Auto-close
+
+                                const pValue = pValueRaw.trim();
+
+                                // Basic level-1 JSON / Type parsing
+                                if (pValue.startsWith('{') || pValue.startsWith('[')) {
+                                    try {
+                                        // Attempt to repair and parse any block starting with { or [
+                                        params[pName] = JSON.parse(this.repairJson(pValue));
+                                    } catch (e) {
+                                        params[pName] = pValue;
+                                    }
+                                } else if (pValue.toLowerCase() === 'true') {
+                                    params[pName] = true;
+                                } else if (pValue.toLowerCase() === 'false') {
+                                    params[pName] = false;
+                                } else if (!isNaN(Number(pValue)) && pValue !== '') {
+                                    params[pName] = Number(pValue);
+                                } else {
+                                    params[pName] = pValue;
+                                }
+                            }
+
+                            if (Object.keys(params).length > 0) {
+                                return { name: toolName, input: params, repaired: true };
+                            }
+
+                            contentToParse = innerContent;
+                        }
+                    }
+                }
             }
         }
 
@@ -112,12 +185,6 @@ export class JsonUtils {
         if (firstBrace === -1) return null; // No JSON object found
 
         let jsonCandidate = contentToParse.substring(firstBrace);
-        if (lastBrace > firstBrace) {
-            // If we have a closing brace, we might want to slice up to it?
-            // Actually repairJson handles trailing junk pretty well if we construct it right.
-            // But stripping text after the last } is good if it exists and is guaranteed to be the end.
-            // For truncated JSON, lastBrace might not be the *logical* end.
-        }
 
         try {
             const { repaired, wasFixed } = this.repairJsonDetailed(jsonCandidate);
