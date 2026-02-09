@@ -1,3 +1,5 @@
+import { PrefixTree } from "./PrefixTree";
+
 export class StreamTagDetector {
     private buffer: string = "";
     private static readonly MAX_BUFFER_SIZE = 100000; // 100k chars safety limit
@@ -18,6 +20,12 @@ export class StreamTagDetector {
         "<|end_header_id|>"           // Header end marker
     ];
 
+    private prefixTree: PrefixTree;
+
+    constructor() {
+        this.prefixTree = new PrefixTree(this.tags);
+    }
+
     /**
      * Processes a chunk of text and returns a status indicating what happened.
      * 
@@ -27,7 +35,7 @@ export class StreamTagDetector {
      *                 The buffer holds the partial tag.
      * - 'content': No tags found. `text` Is the full content. Buffer is empty.
      */
-    public process(chunk: string): { type: 'content' | 'incomplete' | 'tag', text: string, tag?: string } {
+    public process(chunk: string): { type: 'content' | 'incomplete' | 'tag', text: string, tag?: string, fuzzyMatch?: boolean } {
         this.buffer += chunk;
 
         // --- Buffer Growth Safety ---
@@ -38,53 +46,59 @@ export class StreamTagDetector {
             return { type: 'content', text: flushed };
         }
 
-        // 1. Check if we have any FULL tags
-        let earliestTagIndex = Infinity;
-        let detectedTag = "";
+        // 1. Check if we have any FULL tags using prefix tree (O(k) complexity)
+        const tagMatch = this.prefixTree.findEarliestTag(this.buffer);
 
-        for (const tag of this.tags) {
-            const idx = this.buffer.indexOf(tag);
-            if (idx !== -1 && idx < earliestTagIndex) {
-                earliestTagIndex = idx;
-                detectedTag = tag;
-            }
-        }
-
-        if (detectedTag) {
+        if (tagMatch) {
             // Found a tag!
             // Emit content up to tag
-            const content = this.buffer.substring(0, earliestTagIndex);
+            const content = this.buffer.substring(0, tagMatch.index);
             // Remove content + tag from buffer, keep remainder
-            this.buffer = this.buffer.substring(earliestTagIndex + detectedTag.length);
+            this.buffer = this.buffer.substring(tagMatch.index + tagMatch.tag.length);
 
-            return { type: 'tag', text: content, tag: detectedTag };
+            console.log(`[Marie] Tag detected: ${tagMatch.tag} at index ${tagMatch.index}`);
+            return { type: 'tag', text: content, tag: tagMatch.tag };
         }
 
-        // 2. Check for partial tags at the end
-        // Only if no full tag was found
-        let bestPartialLength = 0;
+        // 2. Check for partial tags at the end using prefix tree
+        const partialLength = this.prefixTree.findLongestPartialAtEnd(this.buffer);
 
-        for (const tag of this.tags) {
-            for (let i = 1; i < tag.length; i++) {
-                const partial = tag.slice(0, i);
-                if (this.buffer.endsWith(partial)) {
-                    if (partial.length > bestPartialLength) {
-                        bestPartialLength = partial.length;
-                    }
-                }
-            }
-        }
-
-        if (bestPartialLength > 0) {
+        if (partialLength > 0) {
             // We have a partial tag at the end.
             // Emit everything before it.
-            const unsafeStart = this.buffer.length - bestPartialLength;
+            const unsafeStart = this.buffer.length - partialLength;
             const content = this.buffer.substring(0, unsafeStart);
             this.buffer = this.buffer.substring(unsafeStart); // Keep the partial
             return { type: 'incomplete', text: content };
         }
 
-        // 3. No tags, no partials. Emit all.
+        // 3. Fuzzy matching for malformed tags (last resort)
+        // Only check the last 50 chars to avoid performance hit
+        const fuzzyCheckLength = Math.min(50, this.buffer.length);
+        const recentBuffer = this.buffer.substring(this.buffer.length - fuzzyCheckLength);
+
+        // Look for something that looks like a tag pattern but might be malformed
+        const malformedTagPattern = /<\|[\w_]{3,}[|>]?|<\/?[\w]{3,}>?/g;
+        const matches = Array.from(recentBuffer.matchAll(malformedTagPattern));
+
+        if (matches.length > 0) {
+            const lastMatch = matches[matches.length - 1];
+            const potentialTag = lastMatch[0];
+            const similarTags = this.prefixTree.findSimilarTags(potentialTag, 2);
+
+            if (similarTags.length > 0) {
+                // Found a fuzzy match - treat it as if it were the correct tag
+                const correctedTag = similarTags[0];
+                const matchIndex = this.buffer.length - fuzzyCheckLength + lastMatch.index!;
+                const content = this.buffer.substring(0, matchIndex);
+                this.buffer = this.buffer.substring(matchIndex + potentialTag.length);
+
+                console.warn(`[Marie] Fuzzy tag match: "${potentialTag}" → "${correctedTag}"`);
+                return { type: 'tag', text: content, tag: correctedTag, fuzzyMatch: true };
+            }
+        }
+
+        // 4. No tags, no partials, no fuzzy matches. Emit all.
         const allContent = this.buffer;
         this.buffer = "";
         return { type: 'content', text: allContent };

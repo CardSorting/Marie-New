@@ -58,7 +58,15 @@ export class MarieToolProcessor {
                 elapsedMs: this.tracker.elapsedMs()
             });
 
-            const result = await tool.execute(input);
+            // Execute with retry logic for transient errors
+            const { withRetry, RetryConfig } = await import("../../plumbing/utils/RetryUtils.js");
+            const retryConfig = new RetryConfig();
+
+            const result = await withRetry(
+                () => tool.execute(input),
+                retryConfig,
+                `Tool: ${toolCall.name}`
+            );
 
             const toolDurationMs = Date.now() - toolStartTime;
             console.log(`[Marie] Tool ${toolCall.name} completed in ${toolDurationMs}ms.`);
