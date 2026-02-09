@@ -40,6 +40,19 @@ export async function getUnstagedDiff(cwd: string): Promise<string> {
     }
 }
 
+export async function getFileHistory(cwd: string, filePath: string): Promise<string> {
+    try {
+        // Get last 5 commits for the file
+        const { stdout } = await execAsync(`git log -n 5 --pretty=format:"%h | %as | %an | %s" -- "${filePath}"`, { cwd });
+        if (!stdout.trim()) {
+            return "No git history found for this file.";
+        }
+        return `# File History: ${path.basename(filePath)}\n\n\`\`\`\n${stdout}\n\`\`\``;
+    } catch (error: unknown) {
+        return `Error getting file history: ${getErrorMessage(error)}`;
+    }
+}
+
 export async function logReflection(message: string): Promise<void> {
     const workspaceFolders = vscode.workspace.workspaceFolders;
     if (!workspaceFolders) return;

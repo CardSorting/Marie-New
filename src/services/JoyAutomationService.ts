@@ -2,12 +2,23 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import { proposeReorganization, executeRestoration, synthesizeZoneManuals, scaffoldZoneAbstractions, sowFeature, proposeClustering, executeGenesisRitual, isProjectJoyful } from '../domain/joy/JoyTools';
 import { JoyService } from './JoyService';
+import { RunTelemetry } from '../domain/marie/MarieTypes';
 
 export class JoyAutomationService {
+    private currentRun: RunTelemetry | undefined;
+
     constructor(
         private readonly context: vscode.ExtensionContext,
         private readonly joyService: JoyService
     ) { }
+
+    public setCurrentRun(run: RunTelemetry | undefined) {
+        this.currentRun = run;
+    }
+
+    public getCurrentRun(): RunTelemetry | undefined {
+        return this.currentRun;
+    }
 
     public async triggerGenesis(): Promise<string> {
         const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;

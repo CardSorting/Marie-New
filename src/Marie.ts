@@ -192,6 +192,7 @@ export class Marie {
         };
 
         const tracker = new MarieProgressTracker(callbacks, run);
+        this.automationService.setCurrentRun(run);
 
         // Custom approval requester that bridges to the frontend
         const approvalRequester = async (name: string, input: any): Promise<boolean> => {

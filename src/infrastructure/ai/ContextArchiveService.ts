@@ -1,0 +1,95 @@
+import * as vscode from 'vscode';
+import * as fs from 'fs/promises';
+import * as path from 'path';
+
+export interface AnchoredContext {
+    id: string;
+    label: string;
+    content: string;
+    type: 'snippet' | 'symbol' | 'file_ref';
+    timestamp: number;
+}
+
+/**
+ * Manages "anchored" context for Marie, providing a stable memory for critical information.
+ */
+export class ContextArchiveService {
+    private static instance: ContextArchiveService;
+    private anchors: Map<string, AnchoredContext> = new Map();
+
+    private constructor() {
+        this.loadFromDisk();
+    }
+
+    public static getInstance(): ContextArchiveService {
+        if (!ContextArchiveService.instance) {
+            ContextArchiveService.instance = new ContextArchiveService();
+        }
+        return ContextArchiveService.instance;
+    }
+
+    private async loadFromDisk(): Promise<void> {
+        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        if (!root) return;
+        const memoryPath = path.join(root, '.marie_memory.json');
+        try {
+            const data = await fs.readFile(memoryPath, 'utf-8');
+            const parsed = JSON.parse(data);
+            this.anchors = new Map(Object.entries(parsed));
+        } catch (e) {
+            // No memory file yet, starting fresh
+        }
+    }
+
+    private async saveToDisk(): Promise<void> {
+        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        if (!root) return;
+        const memoryPath = path.join(root, '.marie_memory.json');
+        try {
+            const data = JSON.stringify(Object.fromEntries(this.anchors.entries()), null, 2);
+            await fs.writeFile(memoryPath, data);
+        } catch (e) {
+            console.error("Failed to save strategic memory", e);
+        }
+    }
+
+    /**
+     * Anchors a new piece of context.
+     */
+    public anchor(anchor: Omit<AnchoredContext, 'timestamp'>): void {
+        this.anchors.set(anchor.id, {
+            ...anchor,
+            timestamp: Date.now()
+        });
+        this.saveToDisk();
+    }
+
+    /**
+     * Retrieves all anchored context as a formatted string for the AI.
+     */
+    public getAllAnchors(): string {
+        if (this.anchors.size === 0) {
+            return "No context is currently anchored.";
+        }
+
+        let result = "# ⚓ Anchored Strategic Context\n\n";
+        const sortedAnchors = Array.from(this.anchors.values()).sort((a, b) => b.timestamp - a.timestamp);
+
+        for (const anchor of sortedAnchors) {
+            result += `### ${anchor.label} (${anchor.type})\n`;
+            result += `ID: \`${anchor.id}\` | Time: ${new Date(anchor.timestamp).toLocaleTimeString()}\n`;
+            result += `\`\`\`\n${anchor.content}\n\`\`\`\n\n`;
+        }
+
+        return result;
+    }
+
+    /**
+     * Removes an anchor by ID.
+     */
+    public release(id: string): boolean {
+        const deleted = this.anchors.delete(id);
+        if (deleted) this.saveToDisk();
+        return deleted;
+    }
+}
