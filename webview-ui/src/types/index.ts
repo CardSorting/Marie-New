@@ -12,7 +12,7 @@ export interface ToastType {
     type?: string;
 }
 
-export type MarieStatus = 'idle' | 'thinking' | 'responding';
+export type MarieStatus = 'idle' | 'thinking' | 'responding' | 'error';
 export type StreamStage = 'idle' | 'thinking' | 'planning' | 'responding' | 'calling_tool' | 'editing' | 'finalizing' | 'executing' | 'reviewing' | 'optimizing' | 'done' | 'error';
 export type JoyZone = 'joyful' | 'infrastructure' | 'plumbing' | null;
 

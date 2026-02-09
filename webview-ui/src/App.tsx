@@ -103,6 +103,10 @@ function App() {
         settings={state.settings}
         availableModels={state.availableModels}
         onOpenSettings={() => ui.setIsSettingsOpen(true)}
+        marieStatus={state.marieStatus}
+        isLoadingModels={state.isLoadingModels}
+        streamStage={stream.streamStage}
+        completionPercent={stream.completionPercent}
       />
 
       <SessionList

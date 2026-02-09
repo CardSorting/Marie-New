@@ -1,5 +1,5 @@
 import { ClockIcon, ChevronDownIcon, SparkleIcon } from '../plumbing/ui/Icons'
-import type { Settings } from '../types';
+import type { Settings, MarieStatus, StreamStage } from '../types';
 
 interface HeaderProps {
     onNewChat: () => void;
@@ -10,9 +10,54 @@ interface HeaderProps {
     settings: Settings;
     availableModels: { id: string, name: string }[];
     onOpenSettings?: () => void;
+    marieStatus: MarieStatus;
+    streamStage?: StreamStage;
+    completionPercent?: number;
+    isLoadingModels: boolean;
 }
 
-export function Header({ onNewChat, onOpenHistory, activeFile, zone, currentSessionTitle, settings, availableModels, onOpenSettings }: HeaderProps) {
+export function Header({
+    onNewChat,
+    onOpenHistory,
+    activeFile,
+    zone,
+    currentSessionTitle,
+    settings,
+    availableModels,
+    onOpenSettings,
+    marieStatus,
+    streamStage,
+    completionPercent,
+    isLoadingModels
+}: HeaderProps) {
+
+    const getStatusClass = () => {
+        if (isLoadingModels) return 'loading';
+        if (marieStatus === 'responding' && streamStage) {
+            return `responding ${streamStage}`;
+        }
+        return marieStatus;
+    };
+
+    const getStatusTitle = () => {
+        if (isLoadingModels) return 'Loading models...';
+        if (marieStatus === 'responding' && streamStage) {
+            const percent = completionPercent ? ` (${Math.round(completionPercent)}%)` : '';
+            return `Marie is ${streamStage.replace('_', ' ')}${percent}`;
+        }
+        switch (marieStatus) {
+            case 'thinking': return 'Marie is thinking...';
+            case 'error': return 'An error occurred';
+            default: return 'Marie is ready';
+        }
+    };
+
+    // Calculate progress circle properties
+    const radius = 9;
+    const circumference = 2 * Math.PI * radius;
+    const progressOffset = circumference - ((completionPercent || 0) / 100) * circumference;
+    const showProgress = marieStatus === 'responding' && (completionPercent || 0) > 0;
+
     return (
         <header className="app-header">
             <div className="header-title-container">
@@ -52,8 +97,25 @@ export function Header({ onNewChat, onOpenHistory, activeFile, zone, currentSess
                     title="Click to change Provider/Model"
                 >
                     <div className="provider-icon-container">
-                        <SparkleIcon width={14} height={14} />
-                        <span className="status-dot"></span>
+                        {showProgress && (
+                            <svg className="progress-ring" width="20" height="20">
+                                <circle
+                                    className="progress-ring-circle"
+                                    stroke="currentColor"
+                                    strokeWidth="1.5"
+                                    fill="transparent"
+                                    r={radius}
+                                    cx="10"
+                                    cy="10"
+                                    style={{
+                                        strokeDasharray: `${circumference} ${circumference}`,
+                                        strokeDashoffset: progressOffset
+                                    }}
+                                />
+                            </svg>
+                        )}
+                        <SparkleIcon width={14} height={14} className={showProgress ? 'icon-pulse' : ''} />
+                        <span className={`status-dot ${getStatusClass()}`} title={getStatusTitle()}></span>
                     </div>
                     <div className="provider-info">
                         <span className="provider-name">{settings.aiProvider}</span>

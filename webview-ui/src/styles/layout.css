@@ -241,24 +241,145 @@
     width: 6px;
     height: 6px;
     background-color: #4ade80;
-    /* Green success */
+    /* Green success/idle */
     border-radius: 50%;
     border: 1.5px solid var(--vscode-editor-background);
+    transition: all 0.3s ease;
+}
+
+.status-dot.idle {
+    background-color: #4ade80;
     box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.2);
+}
+
+.status-dot.thinking {
+    background-color: #60a5fa;
+    /* Blue */
+    box-shadow: 0 0 0 1px rgba(96, 165, 250, 0.3);
+    animation: statusPulseFast 1s infinite;
+}
+
+.status-dot.responding {
+    background-color: #a78bfa;
+    /* Purple */
+    box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.3);
     animation: statusPulse 2s infinite;
+}
+
+/* Strategic Status Visualization */
+.status-dot.responding.planning,
+.status-dot.responding.thinking {
+    background-color: #60a5fa;
+    /* Blue for thought */
+    animation: statusBreathe 3s infinite ease-in-out;
+}
+
+.status-dot.responding.executing,
+.status-dot.responding.editing {
+    background-color: #f472b6;
+    /* Pink for action */
+    animation: statusPulseFast 0.8s infinite;
+}
+
+.status-dot.loading {
+    background-color: #fbbf24;
+    /* Amber */
+    animation: statusPulse 1.5s infinite;
+}
+
+.status-dot.error {
+    background-color: #f87171;
+    /* Red */
+    box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.3);
+}
+
+.progress-ring {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: rotate(-90deg);
+    pointer-events: none;
+}
+
+.progress-ring-circle {
+    transition: stroke-dashoffset 0.35s;
+    transform-origin: 50% 50%;
+    stroke: var(--vscode-activityBar-foreground);
+    opacity: 0.3;
+}
+
+.icon-pulse {
+    animation: iconPulse 2s infinite ease-in-out;
+}
+
+@keyframes iconPulse {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(0.85);
+        opacity: 0.8;
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+@keyframes statusBreathe {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(1.2);
+        opacity: 0.7;
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
 }
 
 @keyframes statusPulse {
     0% {
-        box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.4);
+        box-shadow: 0 0 0 0 currentColor;
+        opacity: 1;
     }
 
     70% {
-        box-shadow: 0 0 0 4px rgba(74, 222, 128, 0);
+        box-shadow: 0 0 0 4px transparent;
+        opacity: 1;
     }
 
     100% {
-        box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+        box-shadow: 0 0 0 0 transparent;
+        opacity: 1;
+    }
+}
+
+@keyframes statusPulseFast {
+    0% {
+        box-shadow: 0 0 0 0 currentColor;
+        opacity: 1;
+        transform: scale(1);
+    }
+
+    50% {
+        box-shadow: 0 0 0 3px transparent;
+        opacity: 0.8;
+        transform: scale(1.1);
+    }
+
+    100% {
+        box-shadow: 0 0 0 0 transparent;
+        opacity: 1;
+        transform: scale(1);
     }
 }
 
