@@ -60,7 +60,7 @@ export const ProjectVitality: React.FC<ProjectVitalityProps> = ({ health, onClos
                             style={{ width: '100%', marginTop: '10px', background: 'rgba(255, 255, 255, 0.2)', backdropFilter: 'blur(5px)' }}
                             onClick={() => {
                                 if (confirm("Proceed with the Genesis Ritual? This will move files into designated JOY zones. It is a powerful restoration effort.")) {
-                                    window.parent.postMessage({ command: 'executeTool', tool: 'execute_genesis_ritual', args: {} }, '*');
+                                    vscode.postMessage({ command: 'executeTool', tool: 'execute_genesis_ritual', args: {} });
                                 }
                             }}
                         >

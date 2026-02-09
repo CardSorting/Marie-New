@@ -69,3 +69,25 @@ export interface ApprovalRequestPayload {
     toolName: string;
     toolInput: any;
 }
+
+export type WebviewToExtensionMessage =
+    | { type: 'onMessage'; value: string }
+    | { type: 'stop' }
+    | { type: 'getProjectHealth' }
+    | { type: 'plantIntent'; value: { fileName: string; intent: string; finalPath: string } }
+    | { type: 'confirmDelete'; value: string }
+    | { type: 'toolApprovalResponse'; value: { requestId: string; approved: boolean } }
+    | { type: 'updateSettings'; value: Settings }
+    | { type: 'newSession' }
+    | { type: 'loadSession'; value: string }
+    | { type: 'deleteSession'; value: string }
+    | { type: 'renameSession'; value: { id: string; title: string } }
+    | { type: 'togglePinSession'; value: string }
+    | { type: 'requestClearSession' } // If used? useMarie uses confirmClearSession internaly, but actions.requestClearSession might trigger something? useMarie has requestClearSession but it just opens modal.
+    | { type: 'fetchModels'; provider: 'anthropic' | 'openrouter' | 'cerebras' }
+    | { type: 'requestTidy' }
+    | { type: 'insertCode'; value: string }
+    | { type: 'foldCode' }
+    | { type: 'openFile'; value: string }
+    | { type: 'showDiff'; value: { modified: string; fileName: string } }
+    | { command: 'executeTool'; tool: string; args: any }; // Legacy format support or standardization?

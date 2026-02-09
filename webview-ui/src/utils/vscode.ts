@@ -1,10 +1,12 @@
+import type { WebviewToExtensionMessage } from '../types';
+
 /**
  * Utility to manage VS Code API access.
  * Ensures acquireVsCodeApi is only called once.
  */
 
 interface VSCodeAPI {
-    postMessage(message: any): void;
+    postMessage(message: WebviewToExtensionMessage): void;
     getState(): any;
     setState(state: any): void;
 }
@@ -46,7 +48,7 @@ class VSCode implements VSCodeAPI {
         return VSCode.instance;
     }
 
-    public postMessage(message: any): void {
+    public postMessage(message: WebviewToExtensionMessage): void {
         this.api.postMessage(message);
     }
 

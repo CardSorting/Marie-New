@@ -19,12 +19,6 @@ interface SettingsModalProps {
     onFetchModels: (provider: 'anthropic' | 'openrouter' | 'cerebras') => void;
 }
 
-interface VscodeInterface {
-    postMessage(message: any): void;
-}
-
-declare const vscode: VscodeInterface;
-
 export function SettingsModal({ isOpen, initialSettings, onSave, onCancel, availableModels, isLoadingModels, onFetchModels }: SettingsModalProps) {
     const [settings, setSettings] = useState<Settings>(initialSettings);
     // const [availableModels, setAvailableModels] = useState<{ id: string, name: string }[]>([]); // Lifted
