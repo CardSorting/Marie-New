@@ -1,11 +1,12 @@
 import { QUICK_ACTIONS, type QuickActionKey } from '../constants';
-import { SparkleIcon, HeartIcon, FoldIcon, ChecklistIcon, DashboardIcon, IntentionIcon } from '../plumbing/ui/Icons';
+import { PlusIcon, SparkleIcon, FoldIcon, MarieMascot } from '../plumbing/ui/Icons';
 
 interface WelcomeScreenProps {
     onAction: (text: string) => void;
+    onNewSession: () => void;
 }
 
-export function WelcomeScreen({ onAction }: WelcomeScreenProps) {
+export function WelcomeScreen({ onAction, onNewSession }: WelcomeScreenProps) {
     const getSoulfulGreeting = () => {
         const hour = new Date().getHours();
         const greetings = {
@@ -33,11 +34,9 @@ export function WelcomeScreen({ onAction }: WelcomeScreenProps) {
 
     const getIconComponent = (iconName: string) => {
         switch (iconName) {
-            case 'HeartIcon': return <HeartIcon width={24} height={24} />;
+            case 'MarieMascot': return <MarieMascot width={24} height={24} />;
+            case 'PlusIcon': return <PlusIcon width={24} height={24} />;
             case 'FoldIcon': return <FoldIcon width={24} height={24} />;
-            case 'ChecklistIcon': return <ChecklistIcon width={24} height={24} />;
-            case 'DashboardIcon': return <DashboardIcon width={24} height={24} />;
-            case 'IntentionIcon': return <IntentionIcon width={24} height={24} />;
             default: return <SparkleIcon width={24} height={24} />;
         }
     }
@@ -46,7 +45,7 @@ export function WelcomeScreen({ onAction }: WelcomeScreenProps) {
         <div className="welcome-screen">
             <div className="welcome-content staggered-reveal">
                 <div className="welcome-logo reveal-item-1">
-                    <SparkleIcon width={64} height={64} />
+                    <MarieMascot width={64} height={64} />
                 </div>
                 <h1 className="reveal-item-2">{getSoulfulGreeting()}</h1>
                 <p className="reveal-item-3">I am Marie, your partner in building a joyful codebase.</p>
@@ -56,7 +55,13 @@ export function WelcomeScreen({ onAction }: WelcomeScreenProps) {
                         <button
                             key={key}
                             className="action-card"
-                            onClick={() => onAction(QUICK_ACTIONS[key].prompt)}
+                            onClick={() => {
+                                if (key === 'newSession') {
+                                    onNewSession();
+                                } else {
+                                    onAction(QUICK_ACTIONS[key].prompt);
+                                }
+                            }}
                         >
                             <div className="action-card-icon">
                                 {getIconComponent(QUICK_ACTIONS[key].icon)}

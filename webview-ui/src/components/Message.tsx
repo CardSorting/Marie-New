@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { SparkleIcon, UserIcon, CopyIcon, CheckIcon } from '../plumbing/ui/Icons'
+import { MarieMascot, UserIcon, CopyIcon, CheckIcon } from '../plumbing/ui/Icons'
 import { CodeBlock } from './CodeBlock'
 import { ThinkingIndicator } from './ThinkingIndicator'
 import { DiffViewer } from './DiffViewer'
@@ -180,7 +180,7 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
         <div className={`message-row ${role} ${hideMetadata ? 'consecutive' : ''}`}>
             {!hideMetadata && (
                 <div className="avatar">
-                    {role === 'marie' ? <SparkleIcon /> : <UserIcon />}
+                    {role === 'marie' ? <MarieMascot /> : <UserIcon />}
                 </div>
             )}
             {hideMetadata && <div className="avatar-ghost" />}

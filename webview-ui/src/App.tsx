@@ -150,7 +150,7 @@ function App() {
         onScroll={handleScroll}
       >
         {state.messages.length === 0 ? (
-          <WelcomeScreen onAction={actions.sendMessage} />
+          <WelcomeScreen onAction={actions.sendMessage} onNewSession={actions.createNewSession} />
         ) : (
           <>
             {state.messages.map((msg, i) => {
