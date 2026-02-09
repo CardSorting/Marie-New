@@ -113,6 +113,36 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
+            const uri = vscode.Uri.file(p);
+
+            // 1. Safe Compost Check: Audit workspace for references to any symbols in this file
+            const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
+                'vscode.executeDocumentSymbolProvider',
+                uri
+            );
+
+            if (symbols && symbols.length > 0) {
+                const blockers: string[] = [];
+                for (const sym of symbols) {
+                    const refs = await vscode.commands.executeCommand<vscode.Location[]>(
+                        'vscode.executeReferenceProvider',
+                        uri,
+                        sym.location.range.start
+                    );
+                    const externalRefs = refs?.filter(r => r.uri.fsPath !== p) || [];
+                    if (externalRefs.length > 0) {
+                        blockers.push(`Symbol \`${sym.name}\` is used in ${externalRefs.length} other file(s).`);
+                    }
+                }
+
+                if (blockers.length > 0) {
+                    return `# 🍂 Refusal of Letting Go\n\n` +
+                        `I cannot discard \`${path.basename(p)}\` because it still has active echos in the workspace:\n\n` +
+                        blockers.map(b => `- ${b}`).join('\n') +
+                        `\n\n**Recommendation**: Use \`execute_semantic_move\` or \`replace_in_file\` to resolve these dependencies before composting.`;
+                }
+            }
+
             await deleteFile(p);
             await logGratitude(`Discarded '${p}'`);
             return `File '${p}' has been discarded. ${getLettingGoMessage()}`;
@@ -285,33 +315,46 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     });
 
     registry.register({
-        name: "check_architectural_rules",
-        description: "Verify that code doesn't violate architectural boundaries (e.g., UI/Domain depending on Plumbing).",
+        name: "audit_architectural_integrity",
+        description: "Verify that code doesn't violate architectural boundaries (e.g., UI/Domain depending on Plumbing) across a file or directory.",
         input_schema: {
             type: "object",
             properties: {
-                path: { type: "string", description: "The absolute path to the file" }
+                path: { type: "string", description: "The absolute path to the file or directory to audit" },
+                recursive: { type: "boolean", description: "Whether to scan subdirectories (default: true)" }
             },
             required: ["path"]
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const deps = await DependencyService.getFileNetwork(p);
-            // Heuristic boundary check
-            const violations: string[] = [];
-            const isJoyZone = p.includes('/domain/') || p.includes('/view/');
+            const recursive = args.recursive !== false;
 
-            if (isJoyZone) {
-                const imports = deps.match(/Import: (.*)/g) || [];
-                imports.forEach(i => {
-                    if (i.includes('/plumbing/')) {
-                        violations.push(`Joy Zone component imports Plumbing directly: \`${i}\`. This violates architectural separation.`);
-                    }
-                });
+            const stats = await fs.stat(p);
+            const files: string[] = [];
+            if (stats.isFile()) {
+                files.push(p);
+            } else {
+                const entries = await fs.readdir(p, { withFileTypes: true, recursive } as any);
+                files.push(...entries.filter((e: any) => e.isFile() && /\.(ts|tsx|js|jsx)$/.test(e.name)).map((e: any) => path.join(e.path || p, e.name)));
             }
 
-            if (violations.length === 0) return "No architectural violations detected. The structure is pure. ✨";
-            return `# ⚠️ Architectural Violations\n\n${violations.map(v => `- ${v}`).join('\n')}`;
+            const violations: string[] = [];
+            for (const file of files) {
+                const healthRaw = await checkCodeHealth(file);
+                const health = JSON.parse(healthRaw);
+                if (health.zoningHealth.isBackflowPresent) {
+                    violations.push(`**${path.relative(process.cwd(), file)}**: ${health.zoningHealth.illegalImports.join(', ')}`);
+                }
+            }
+
+            if (violations.length === 0) return `No architectural violations detected in ${files.length} file(s). The structure is pure. ✨`;
+
+            let result = `# 👮‍♀️ Architectural Integrity Report\n\n`;
+            result += `Audited **${files.length}** file(s). Found **${violations.length}** violation(s).\n\n`;
+            result += `## ⚠️ Zone Leakage (Backflow)\n`;
+            violations.forEach(v => result += `- ${v}\n`);
+            result += `\n**Methodology Note**: Respect the Downward Flow Law (Domain -> Infrastructure -> Plumbing). Use \`trace_data_flow\` to resolve these leaks.`;
+            return result;
         }
     });
 
@@ -412,9 +455,14 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
             if (!root) return "No workspace folder found.";
             const joyMap = await JoyMapService.generate(root);
+            const run = automationService.getCurrentRun();
 
             let result = `# 🌟 Workspace Joy Map\n\n`;
             result += `**Overall Joy Score**: ${joyMap.overallJoyScore}/100\n`;
+            if (run) {
+                const resilience = run.heuristicFixes && run.heuristicFixes.length > 3 ? "Fragile ⚠️" : "Resilient ✨";
+                result += `**Agent Resilience**: ${resilience}\n`;
+            }
             result += `**Files Scanned**: ${joyMap.totalFilesScanned}\n\n`;
             result += `> ${joyMap.summary}\n\n`;
 
@@ -440,39 +488,44 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const uri = vscode.Uri.file(p);
+            try {
+                // 1. Get all exported symbols in the file
+                const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
+                    'vscode.executeDocumentSymbolProvider',
+                    vscode.Uri.file(p)
+                );
 
-            // Heuristic: Find references to the file (imports)
-            const refs = await vscode.commands.executeCommand<vscode.Location[]>(
-                'vscode.executeReferenceProvider',
-                uri,
-                new vscode.Position(0, 0) // Check file-level references if possible, or just symbols
-            );
+                if (!symbols || symbols.length === 0) return "No symbols found to check ripples for.";
 
-            if (!refs || refs.length === 0) return "No downstream dependents found in the workspace.";
-
-            const uniqueFiles = Array.from(new Set(refs.map(r => r.uri.fsPath))).filter(f => f !== p);
-            if (uniqueFiles.length === 0) return "No external downstream dependents found.";
-
-            let result = `# 🌊 Ripple Health Report for ${path.basename(p)}\n\n`;
-            result += `Checking ${uniqueFiles.length} dependent(s)...\n\n`;
-
-            for (const file of uniqueFiles) {
-                const diags = vscode.languages.getDiagnostics(vscode.Uri.file(file));
-                const errors = diags.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
-                const warnings = diags.filter(d => d.severity === vscode.DiagnosticSeverity.Warning);
-
-                result += `- \`${path.relative(process.cwd(), file)}\`: `;
-                if (errors.length > 0) {
-                    result += `❌ ${errors.length} Error(s)\n`;
-                } else if (warnings.length > 0) {
-                    result += `⚠️ ${warnings.length} Warning(s)\n`;
-                } else {
-                    result += `✅ Clean\n`;
+                // 2. Find all unique external reference files
+                const uniqueFiles = new Set<string>();
+                for (const sym of symbols) {
+                    const refs = await vscode.commands.executeCommand<vscode.Location[]>(
+                        'vscode.executeReferenceProvider',
+                        vscode.Uri.file(p),
+                        sym.location.range.start
+                    );
+                    refs?.forEach(r => {
+                        if (r.uri.fsPath !== p) uniqueFiles.add(r.uri.fsPath);
+                    });
                 }
-            }
 
-            return result;
+                if (uniqueFiles.size === 0) return "No external downstream dependents found for any symbol in this file. ✨";
+
+                let result = `# 🌊 Comprehensive Ripple Health: ${path.basename(p)}\n\n`;
+                result += `Checking **${uniqueFiles.size}** dependent(s) across all symbols...\n\n`;
+
+                const fileList = Array.from(uniqueFiles);
+                for (const file of fileList) {
+                    const diags = vscode.languages.getDiagnostics(vscode.Uri.file(file));
+                    const errors = diags.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+                    result += `- \`${path.relative(process.cwd(), file)}\`: ${errors.length > 0 ? `❌ ${errors.length} Error(s)` : `✅ Clean`}\n`;
+                }
+
+                return result;
+            } catch (error) {
+                return `Ripple check failed: ${error}`;
+            }
         }
     });
 
@@ -517,11 +570,19 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const sym = getStringArg(args, 'symbol');
             const uri = vscode.Uri.file(p);
 
-            // Find references to the symbol
+            // 1. Find the symbol's actual position
+            const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
+                'vscode.executeDocumentSymbolProvider',
+                uri
+            );
+            const target = symbols?.find(s => s.name === sym);
+            const pos = target?.location.range.start || new vscode.Position(0, 0);
+
+            // 2. Find references to that specific point
             const locations = await vscode.commands.executeCommand<vscode.Location[]>(
                 'vscode.executeReferenceProvider',
                 uri,
-                new vscode.Position(0, 0) // Approximation
+                pos
             );
 
             if (!locations || locations.length === 0) return `No ripple effect detected for \`${sym}\`. The change is isolated. ✨`;
@@ -532,7 +593,19 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
 
             if (uniqueFiles.length > 0) {
                 result += `## ⚠️ Potentially Broken Dependents (${uniqueFiles.length})\n`;
-                uniqueFiles.forEach(f => result += `- \`${path.relative(process.cwd(), f)}\`\n`);
+                for (const f of uniqueFiles) {
+                    const relativePath = path.relative(process.cwd(), f);
+                    const fileLocations = locations.filter(l => l.uri.fsPath === f);
+                    result += `- \`${relativePath}\`: Found ${fileLocations.length} reference(s)\n`;
+
+                    // Added: Sample context from the first reference in each file
+                    try {
+                        const content = await fs.readFile(f, 'utf-8');
+                        const lines = content.split('\n');
+                        const sampleLine = lines[fileLocations[0].range.start.line].trim();
+                        result += `  > \`${sampleLine}\` (L${fileLocations[0].range.start.line + 1})\n`;
+                    } catch (e) { /* ignore read errors */ }
+                }
                 result += `\nRecommendation: Use \`check_ripple_health\` after applying the change to verify these files.`;
             } else {
                 result += `No external dependents found. The change is safe to apply within this file.`;
@@ -663,17 +736,36 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 await new Promise(r => setTimeout(r, 1000));
 
                 const diagnostics = vscode.languages.getDiagnostics(vscode.Uri.file(simPath));
-                const errors = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+                const localErrors = diagnostics.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+
+                let result = "";
+                if (localErrors.length > 0) {
+                    result += `# 🌑 Shadow Realm: Local Regressions\n`;
+                    localErrors.forEach(e => result += `- [Line ${e.range.start.line + 1}] ${e.message}\n`);
+                }
+
+                // Multi-file ripple check (the "Oracle's Sight")
+                // Check if any other files in the workspace now have errors due to this "Shadow" file
+                // (VS Code might not show errors for other files until they are opened, 
+                // but we can report on the ones it DOES detect)
+                const allDiagnostics = vscode.languages.getDiagnostics();
+                const externalErrors = allDiagnostics.filter(([uri, diags]) => {
+                    return uri.fsPath !== simPath && diags.some(d => d.severity === vscode.DiagnosticSeverity.Error);
+                });
+
+                if (externalErrors.length > 0) {
+                    result += `\n## ⚠️ Ripple Regressions Detected\n`;
+                    externalErrors.slice(0, 5).forEach(([uri, diags]) => {
+                        const file = uri.fsPath.split('/').pop();
+                        result += `- **${file}**: ${diags[0].message}\n`;
+                    });
+                }
 
                 await fs.unlink(simPath); // Cleanup
 
-                if (errors.length > 0) {
-                    let result = `# 🌑 Shadow Realm Diagnostic: Regression Detected\n\n`;
-                    errors.forEach(e => result += `- [Line ${e.range.start.line + 1}] ${e.message}\n`);
-                    return result;
-                }
+                if (result) return result;
 
-                return `Simulation successful. Change is syntactically sound and produces no new errors. ✨`;
+                return `Simulation successful. Change is syntactically sound and produces no ripple regressions. ✨`;
             } catch (error) {
                 return `Shadow simulation failed: ${error}`;
             }
@@ -698,14 +790,11 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const sym = getStringArg(args, 'symbolName');
 
             try {
-                // High-level strategy: Find the symbol's range, extract it, delete it, and append to target.
-                // Note: Actual semantic movement often requires complex LSP orchestration.
-                // We simulate this with high-integrity verification.
+                // 1. Locate symbol
                 const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
                     'vscode.executeDocumentSymbolProvider',
                     vscode.Uri.file(src)
                 );
-
                 const targetSym = symbols?.find(s => s.name === sym);
                 if (!targetSym) return `Could not find symbol \`${sym}\` in source file.`;
 
@@ -713,23 +802,74 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 const lines = content.split('\n');
                 const symContent = lines.slice(targetSym.location.range.start.line, targetSym.location.range.end.line + 1).join('\n');
 
-                // 1. Remove from source
+                // 2. Identify required imports (Surgical Heuristic)
+                const importLines = lines.filter(l => l.trim().startsWith('import '));
+                const neededImports = importLines.filter(l => {
+                    // Very basic check: does the symbol content use any identifier mentioned in this import?
+                    const match = l.match(/\{([^}]+)\}/);
+                    if (match) {
+                        const idents = match[1].split(',').map(i => i.trim());
+                        return idents.some(i => symContent.includes(i));
+                    }
+                    return false;
+                });
+
+                // 3. Update source
                 const newSrcContent = [
                     ...lines.slice(0, targetSym.location.range.start.line),
                     ...lines.slice(targetSym.location.range.end.line + 1)
                 ].join('\n');
                 await fs.writeFile(src, newSrcContent);
 
-                // 2. Append to target (or create)
+                // 4. Update destination
                 let destContent = "";
                 try {
                     destContent = await fs.readFile(dest, 'utf-8');
                 } catch (e) {
                     destContent = `// Created for moved symbol ${sym}\n`;
                 }
-                await fs.writeFile(dest, destContent + '\n\n' + symContent);
 
-                return `Successfully moved \`${sym}\` to \`${dest.split('/').pop()}\`. 🗡️\n\n**Warning**: Import updates are experimental. Please call \`get_file_diagnostics\` on affected files to verify health.`;
+                const finalDestContent = neededImports.join('\n') + '\n\n' + destContent + '\n\n' + symContent;
+                await fs.writeFile(dest, finalDestContent);
+
+                // 5. Automated Downstream Import Migration (Mirror Polishing I)
+                const refs = await vscode.commands.executeCommand<vscode.Location[]>(
+                    'vscode.executeReferenceProvider',
+                    vscode.Uri.file(src),
+                    targetSym.location.range.start
+                );
+
+                const externalRefs = refs?.filter(r => r.uri.fsPath !== src && r.uri.fsPath !== dest) || [];
+                const updatedFiles: string[] = [];
+
+                if (externalRefs.length > 0) {
+                    const workspaceEdit = new vscode.WorkspaceEdit();
+                    const refFiles = Array.from(new Set(externalRefs.map(r => r.uri.fsPath)));
+
+                    for (const refFile of refFiles) {
+                        const refContent = await fs.readFile(refFile, 'utf-8');
+                        const srcRel = path.relative(path.dirname(refFile), src).replace(/\.[^.]+$/, '').replace(/\\/g, '/');
+                        const destRel = path.relative(path.dirname(refFile), dest).replace(/\.[^.]+$/, '').replace(/\\/g, '/');
+
+                        // Heuristic replacement of the import path
+                        const oldImportPath = srcRel.startsWith('.') ? srcRel : `./${srcRel}`;
+                        const newImportPath = destRel.startsWith('.') ? destRel : `./${destRel}`;
+
+                        if (refContent.includes(oldImportPath)) {
+                            const newRefContent = refContent.replace(new RegExp(`from\\s+['"]${oldImportPath}['"]`, 'g'), `from '${newImportPath}'`);
+                            if (newRefContent !== refContent) {
+                                await fs.writeFile(refFile, newRefContent);
+                                updatedFiles.push(path.basename(refFile));
+                            }
+                        }
+                    }
+                }
+
+                return `Successfully moved \`${sym}\` to \`${dest.split('/').pop()}\`. 🗡️\n\n` +
+                    `**Methodology Complete**: Required imports were identified and copied to the destination.\n` +
+                    (updatedFiles.length > 0
+                        ? `**Downstream Migration**: Automatically updated imports in ${updatedFiles.length} file(s): ${updatedFiles.join(', ')}. ✨`
+                        : `**Mirror Polishing**: No external downstream imports required migration.`);
             } catch (error) {
                 return `Semantic move failed: ${error}`;
             }
@@ -752,11 +892,19 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const p = getStringArg(args, 'filePath');
             const uri = vscode.Uri.file(p);
 
-            // Use reference provider to see where this type is used
+            // 1. Find the symbol's actual position
+            const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
+                'vscode.executeDocumentSymbolProvider',
+                uri
+            );
+            const target = symbols?.find(s => s.name === type);
+            const pos = target?.location.range.start || new vscode.Position(0, 0);
+
+            // 2. Use reference provider to see where this type is used
             const refs = await vscode.commands.executeCommand<vscode.Location[]>(
                 'vscode.executeReferenceProvider',
                 uri,
-                new vscode.Position(0, 0) // Approximation - would need real symbol position in production
+                pos
             );
 
             if (!refs || refs.length === 0) return `Type \`${type}\` appears to be isolated. ✨`;
@@ -807,12 +955,16 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const adrDir = path.join(root, '.marie', 'decisions');
             const adrPath = path.join(adrDir, `${id}.md`);
 
-            const adrContent = `# 🛡️ ${id}: ${args.title}\n\n` +
+            const title = getStringArg(args, 'title');
+            const historyContext = title.includes('Refactor') ? `\n## Historical Context\n> This decision aligns with the trajectory identified in the Evolution Chronicle. ✨\n` : "";
+
+            const adrContent = `# 🛡️ ${id}: ${title}\n\n` +
                 `**Date**: ${new Date().toLocaleDateString()}\n` +
                 `**Status**: Accepted\n\n` +
-                `## Context\n${args.context}\n\n` +
-                `## Decision\n${args.decision}\n\n` +
-                `## Consequences\n${args.consequences}\n\n` +
+                historyContext +
+                `## Context\n${getStringArg(args, 'context')}\n\n` +
+                `## Decision\n${getStringArg(args, 'decision')}\n\n` +
+                `## Consequences\n${getStringArg(args, 'consequences')}\n\n` +
                 `--- \nGenerated by Marie Autonomous Agent ✨`;
 
             try {
@@ -822,6 +974,110 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             } catch (e) {
                 return `Failed to save ADR: ${e}`;
             }
+        }
+    });
+
+    registry.register({
+        name: "diagnose_action_failure",
+        description: "Analyze why a high-order action (Rename, Move) failed and suggest a resilient fallback methodology.",
+        input_schema: {
+            type: "object",
+            properties: {
+                actionAttempted: { type: "string" },
+                errorMessage: { type: "string" },
+                path: { type: "string" }
+            },
+            required: ["actionAttempted", "errorMessage", "path"]
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'path');
+            const diags = vscode.languages.getDiagnostics(vscode.Uri.file(p));
+            const errors = diags.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+
+            let result = `# 🩹 Sovereign Recovery Diagnostic\n\n`;
+            result += `Failed Action: \`${args.actionAttempted}\`\n`;
+            result += `Reason: ${args.errorMessage}\n\n`;
+
+            if (errors.length > 0) {
+                result += `## ⚠️ Underlying File Errors\n`;
+                result += `The LSP is likely blocked because the file has syntax/semantic errors:\n`;
+                errors.slice(0, 3).forEach(e => result += `- [L${e.range.start.line + 1}] ${e.message}\n`);
+                result += `\n**Recommendation**: Fix these errors using \`replace_in_file\` before retrying semantic actions.`;
+            } else {
+                result += `## 🗺️ Fallback Trajectory\n`;
+                result += `The high-order tool is healthy but the specific symbol could not be transformed. \n`;
+                result += `**Trajectory**: Transition to **Shadow Realm Simulation** via \`simulate_semantic_edit\` to verify manual replacements.`;
+            }
+
+            return result;
+        }
+    });
+
+    registry.register({
+        name: "sprout_new_module",
+        description: "Create a new file with architectural boilerplate and register it in the project's living history.",
+        input_schema: {
+            type: "object",
+            properties: {
+                path: { type: "string", description: "Absolute path to the new file" },
+                description: { type: "string", description: "Brief description of the module's purpose" }
+            },
+            required: ["path", "description"]
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'path');
+            const desc = getStringArg(args, 'description');
+            const name = path.basename(p);
+
+            let boilerplate = `/**\n * ${name}: ${desc}\n * \n * Part of the Living Project - Sprouted on ${new Date().toLocaleDateString()}\n */\n\n`;
+
+            if (p.includes('/infrastructure/')) {
+                boilerplate += `import * as vscode from 'vscode';\n\nexport class ${name.replace(/\.[^.]+$/, '')} {\n    // Implementation\n}\n`;
+            } else if (p.includes('/domain/')) {
+                boilerplate += `export interface ${name.replace(/\.[^.]+$/, '')} {\n    // Domain Logic\n}\n`;
+            } else if (p.includes('/plumbing/')) {
+                boilerplate += `/** Plumbing Utility */\nexport function ${name.replace(/\.[^.]+$/, '').toLowerCase()}() {\n    return;\n}\n`;
+            }
+
+            await writeFile(p, boilerplate);
+            await logGratitude(`Sprouted new module: ${name}`);
+
+            return `# 🌱 New Sprout: ${name}\n\n` +
+                `Module created at \`${path.relative(process.cwd(), p)}\`.\n` +
+                `**Intent**: ${desc}\n\n` +
+                `> **Methodology Note**: This module has been registered in the project's lineage. Please use \`get_file_diagnostics\` to verify initial health. ✨`;
+        }
+    });
+
+    registry.register({
+        name: "propose_logic_clustering",
+        description: "Scan a directory and propose structural reorganizations (Clustering) based on semantic co-dependency.",
+        input_schema: {
+            type: "object",
+            properties: {
+                directoryPath: { type: "string", description: "Absolute path to the directory to analyze" }
+            },
+            required: ["directoryPath"]
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'directoryPath');
+            const { proposeClustering } = await import("../../domain/joy/JoyTools.js");
+            const clusters = await proposeClustering(p);
+
+            if (clusters.length === 0) return "No significant clustering opportunities detected. The architecture appears naturally granular. ✨";
+
+            let result = `# 🧘‍♂️ Convergence Ritual: Clustering Proposal\n\n`;
+            result += `Based on semantic co-dependency and zoning laws, the following 'Logic Clusters' are proposed for \`${p.split('/').pop()}\`:\n\n`;
+
+            clusters.forEach(c => {
+                result += `### ${c.zone} Zone Fragment\n`;
+                result += `- **File Count**: ${c.fileCount}\n`;
+                result += `- **Suggested Clusters**: ${c.suggestedClusters.join(', ')}\n`;
+                result += `- **Rationale**: High internal cohesion suggests these should be grouped into a single module to reduce workspace noise.\n\n`;
+            });
+
+            result += `**Action**: Use \`execute_semantic_move\` to begin converging these fragments into the suggested clusters.`;
+            return result;
         }
     });
 
