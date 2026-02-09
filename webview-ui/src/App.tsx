@@ -1,14 +1,9 @@
-import { Message } from './components/Message'
+import { MessageList } from './components/MessageList'
+import { ModalLayer } from './components/ModalLayer'
 import { Header } from './components/Header'
-import { LettingGoModal } from './components/LettingGoModal'
-import { WelcomeScreen } from './components/WelcomeScreen'
 import { InputArea } from './components/InputArea'
 import { ScrollToBottom } from './components/ScrollToBottom'
-import { ConfirmationModal } from './components/ConfirmationModal'
-import { SettingsModal } from './components/SettingsModal'
 import { SparkleEffect } from './components/SparkleEffect'
-import { SproutRitual } from './components/SproutRitual'
-import { ProjectVitality } from './components/ProjectVitality'
 import { LiveActivityArea } from './components/LiveActivityArea'
 import { SessionList } from './components/SessionList'
 import './App.css'
@@ -35,56 +30,7 @@ function App() {
     <div className={`app-container ${state.marieStatus === 'thinking' ? 'marie-pulse' : ''}`}>
       {ui.showSparkles && <SparkleEffect />}
 
-      {/* Sprout Ritual Modal */}
-      {state.sproutingFile && (
-        <SproutRitual
-          fileName={state.sproutingFile.fileName}
-          suggestedPath={state.sproutingFile.suggestedPath}
-          onConfirm={(intent, finalPath) => {
-            if (state.sproutingFile) {
-              vscode.postMessage({
-                type: 'plantIntent',
-                value: {
-                  fileName: state.sproutingFile.fileName,
-                  intent,
-                  finalPath: finalPath || state.sproutingFile.suggestedPath || state.sproutingFile.fileName
-                }
-              });
-            }
-            ui.setSproutingFile(null);
-            ui.triggerSparkles();
-          }}
-          onCancel={() => ui.setSproutingFile(null)}
-        />
-      )}
-
-      {/* Project Vitality Dashboard */}
-      {ui.isVitalityOpen && state.projectHealth && (
-        <ProjectVitality
-          health={{
-            ...state.projectHealth,
-            clutterCount: state.projectHealth.clutterCount || 0,
-            joyfulFiles: state.projectHealth.joyfulFiles || 0,
-            plumbingFiles: state.projectHealth.plumbingFiles || 0,
-            clusteringAlerts: state.projectHealth.clusteringAlerts || []
-          }}
-          onRestore={() => vscode.postMessage({ type: 'onMessage', value: 'Please restore project order. Reason: Manual vitality restoration pulse.' })}
-          onSynthesize={() => vscode.postMessage({ type: 'onMessage', value: 'Please synthesize zone manuals.' })}
-          onClose={() => ui.setIsVitalityOpen(false)}
-        />
-      )}
-
-
-
-      {/* Letting Go Ritual Modal */}
-      {state.lettingGoFile && (
-        <LettingGoModal
-          fileName={state.lettingGoFile.fileName}
-          lines={state.lettingGoFile.lines}
-          onConfirm={actions.handleLettingGoConfirm}
-          onCancel={() => ui.setLettingGoFile(null)}
-        />
-      )}
+      <ModalLayer ui={ui} state={state} actions={actions} />
 
       {state.marieStatus === 'thinking' && (
         <div className={`marie-brain-waves ${ui.getHealthClass()}`}>
@@ -134,37 +80,17 @@ function App() {
         </div>
       )}
 
-      <div
-        className={`messages-list ${hasUnreadMessages ? 'has-unread-pulse' : ''}`}
-        ref={messagesListRef}
-        onScroll={handleScroll}
-      >
-        {state.messages.length === 0 ? (
-          <WelcomeScreen onAction={actions.sendMessage} onNewSession={actions.createNewSession} />
-        ) : (
-          <>
-            {state.messages.map((msg, i) => {
-              const prevMsg = i > 0 ? state.messages[i - 1] : null;
-              const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && prevMsg.variant !== 'tool-call' && msg.variant !== 'tool-call');
-
-              return (
-                <Message
-                  key={i}
-                  role={msg.role}
-                  text={msg.text}
-                  timestamp={msg.timestamp}
-                  variant={msg.variant}
-                  toolName={msg.toolName}
-                  toolInput={msg.toolInput}
-                  diff={msg.diff}
-                  hideMetadata={hideMetadata}
-                />
-              );
-            })}
-            <div ref={messagesEndRef} />
-          </>
-        )}
-      </div>
+      <MessageList
+        messages={state.messages}
+        marieStatus={state.marieStatus}
+        stream={stream}
+        messagesListRef={messagesListRef}
+        messagesEndRef={messagesEndRef}
+        handleScroll={handleScroll}
+        hasUnreadMessages={hasUnreadMessages}
+        onSendMessage={actions.sendMessage}
+        onNewSession={actions.createNewSession}
+      />
 
       <LiveActivityArea
         streamStage={stream.streamStage}
@@ -206,24 +132,6 @@ function App() {
             state.marieStatus === 'responding' ? "Marie is responding..." :
               "Ask Marie... (/help for commands)"
         }
-      />
-
-      <ConfirmationModal
-        isOpen={ui.isClearModalOpen}
-        title="Clear Session History?"
-        message="This will remove all messages from the current session. This action cannot be undone."
-        onConfirm={actions.confirmClearSession}
-        onCancel={() => ui.setIsClearModalOpen(false)}
-      />
-
-      <SettingsModal
-        isOpen={ui.isSettingsOpen}
-        initialSettings={state.settings}
-        onSave={actions.handleSaveSettings}
-        onCancel={() => ui.setIsSettingsOpen(false)}
-        availableModels={state.availableModels}
-        isLoadingModels={state.isLoadingModels}
-        onFetchModels={actions.fetchModels}
       />
 
       <div className="toast-container">
