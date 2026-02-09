@@ -28,10 +28,8 @@ export function ApprovalRequest({ requestId, toolName, toolInput, onRespond }: A
             const path = toolInput.path || 'Unknown file';
             return (
                 <div className="approval-file-preview">
-                    <div className="file-path">{path}</div>
-                    {/* Content preview is handled by the Message component usually, 
-                        but here we might want a quick peek or just focus on the permission aspect. 
-                        For now, let's keep it simple and focused on the action. */}
+                    <span className="file-icon">📄</span>
+                    <div className="file-path" title={path}>{path}</div>
                 </div>
             );
         }
@@ -57,7 +55,7 @@ export function ApprovalRequest({ requestId, toolName, toolInput, onRespond }: A
     return (
         <div className="approval-request-card">
             <div className="approval-header">
-                <span className="approval-icon">🛡️</span>
+                <span className="approval-icon">⚡</span>
                 <span className="approval-title">Approval Required</span>
             </div>
             <div className="approval-body">
@@ -66,10 +64,10 @@ export function ApprovalRequest({ requestId, toolName, toolInput, onRespond }: A
             </div>
             <div className="approval-actions">
                 <button className="deny-btn" onClick={handleDeny}>
-                    <CrossIcon /> Deny
+                    Deny
                 </button>
                 <button className="approve-btn" onClick={handleApprove}>
-                    <CheckIcon /> Approve
+                    Approve
                 </button>
             </div>
         </div>

@@ -331,3 +331,33 @@
     font-style: italic;
     opacity: 0.9;
 }
+
+/* Urgent Action Overlay */
+.urgent-action-overlay {
+    position: absolute;
+    bottom: 40px; /* Above the status bar */
+    left: 6px;
+    right: 6px;
+    z-index: 200;
+    pointer-events: auto;
+    animation: slideUpFade 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.approval-overlay-wrapper {
+    background: rgba(20, 20, 25, 0.98);
+    border: 1px solid rgba(168, 85, 247, 0.4);
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(168, 85, 247, 0.2);
+    overflow: hidden;
+}
+
+@keyframes slideUpFade {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}

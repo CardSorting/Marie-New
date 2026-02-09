@@ -114,6 +114,20 @@ export function LiveActivityArea({
                 </div>
             )}
 
+            {/* Urgent Action Overlay - Always Visible */}
+            {approvalRequest && (
+                <div className="urgent-action-overlay urgent">
+                    <div className="approval-overlay-wrapper">
+                        <ApprovalRequest
+                            requestId={approvalRequest.requestId}
+                            toolName={approvalRequest.toolName}
+                            toolInput={approvalRequest.toolInput}
+                            onRespond={onApprovalRespond}
+                        />
+                    </div>
+                </div>
+            )}
+
             {/* Overlays - Absolute positioned to avoid pushing chat up */}
             <div className={`activity-overlay-container ${showProgressDetails ? 'visible' : 'hidden'}`}>
                 {/* Progress Overlay */}
@@ -124,18 +138,6 @@ export function LiveActivityArea({
                             <span className="progress-percent">{completionPercent}%</span>
                         </div>
                         {progressContext && <div className="progress-context">{progressContext}</div>}
-
-                        {/* Inline Approval Request */}
-                        {approvalRequest && (
-                            <div className="approval-overlay-wrapper">
-                                <ApprovalRequest
-                                    requestId={approvalRequest.requestId}
-                                    toolName={approvalRequest.toolName}
-                                    toolInput={approvalRequest.toolInput}
-                                    onRespond={onApprovalRespond}
-                                />
-                            </div>
-                        )}
 
                         {checkpoint && (
                             <div className={`checkpoint-banner ${checkpoint.status}`}>
