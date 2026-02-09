@@ -6,7 +6,9 @@ import { getStringArg, getArrayArg } from "./ToolUtils";
 import { writeFile, deleteFile } from "../../plumbing/filesystem/FileService";
 import { logGratitude, generateTidyChecklist, foldCode, cherishFile, generateJoyDashboard } from "../../domain/joy/JoyTools";
 import { getLettingGoMessage } from "../../prompts";
-import { getStagedDiff, logReflection } from "../../plumbing/git/GitService";
+import { gitStatus, getStagedDiff, getUnstagedDiff, logReflection } from "../../plumbing/git/GitService";
+import { SymbolService } from "../../plumbing/lsp/SymbolService";
+import { DependencyService } from "../../plumbing/analysis/DependencyService";
 import { checkCodeHealth } from "../../plumbing/analysis/CodeHealthService";
 import { ProgressObjective, ProgressUpdate } from "../../domain/marie/MarieTypes";
 import { JoyAutomationService } from "../../services/JoyAutomationService";
@@ -109,6 +111,73 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             await deleteFile(p);
             await logGratitude(`Discarded '${p}'`);
             return `File '${p}' has been discarded. ${getLettingGoMessage()}`;
+        }
+    });
+
+    registry.register({
+        name: "get_git_context",
+        description: "Get the current git status and diffs (staged and unstaged) for the project.",
+        input_schema: { type: "object", properties: {} },
+        execute: async () => {
+            const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+            if (!root) return "No workspace detected.";
+
+            const [status, staged, unstaged] = await Promise.all([
+                gitStatus(root),
+                getStagedDiff(root),
+                getUnstagedDiff(root)
+            ]);
+
+            return `# Git Context\n\n## Status\n\`\`\`\n${status}\n\`\`\`\n\n## Staged Changes\n\`\`\`\n${staged}\n\`\`\`\n\n## Unstaged Changes\n\`\`\`\n${unstaged}\n\`\`\``;
+        }
+    });
+
+    registry.register({
+        name: "get_symbol_definition",
+        description: "Find the definition of a symbol at the specified position. Helps navigate complex codebases.",
+        input_schema: {
+            type: "object",
+            properties: {
+                path: { type: "string", description: "The absolute path to the file" },
+                line: { type: "number", description: "The line number (1-indexed)" },
+                character: { type: "number", description: "The character position (1-indexed)" }
+            },
+            required: ["path", "line", "character"]
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'path');
+            const line = (args.line as number) - 1;
+            const char = (args.character as number) - 1;
+            const uri = vscode.Uri.file(p);
+            const pos = new vscode.Position(line, char);
+            return await SymbolService.getDefinitions(uri, pos);
+        }
+    });
+
+    registry.register({
+        name: "get_file_dependencies",
+        description: "Map the structural network of a file (imports/exports) to understand its dependencies and role.",
+        input_schema: {
+            type: "object",
+            properties: {
+                path: { type: "string", description: "The absolute path to the file" }
+            },
+            required: ["path"]
+        },
+        execute: async (args) => {
+            const p = getStringArg(args, 'path');
+            return await DependencyService.getFileNetwork(p);
+        }
+    });
+
+    registry.register({
+        name: "verify_workspace_health",
+        description: "Perform a non-destructive health check (build/lint) to ensure recent changes haven't introduced regressions.",
+        input_schema: { type: "object", properties: {} },
+        execute: async () => {
+            const mod = await import("../../plumbing/terminal/TerminalService.js");
+            // Heuristic health check: run 'npm run build' or 'tsc' if available
+            return await mod.TerminalService.runCommand("npm run build -- --noEmit || npx tsc --noEmit");
         }
     });
 

@@ -7,15 +7,36 @@ import { getErrorMessage } from "../utils/ErrorUtils";
 
 const execAsync = promisify(exec);
 
+export async function gitStatus(cwd: string): Promise<string> {
+    try {
+        const { stdout } = await execAsync("git status --short", { cwd });
+        return stdout || "Clean workspace (no modifications).";
+    } catch (error: unknown) {
+        return `Error getting git status: ${getErrorMessage(error)}`;
+    }
+}
+
 export async function getStagedDiff(cwd: string): Promise<string> {
     try {
         const { stdout } = await execAsync("git diff --cached", { cwd });
         if (!stdout.trim()) {
-            return "No staged changes found. Please stage your changes using 'git add' first.";
+            return "No staged changes found. Use 'git add' to stage files.";
         }
         return stdout;
     } catch (error: unknown) {
-        return `Error getting git diff: ${getErrorMessage(error)}. Are you in a git repository?`;
+        return `Error getting staged diff: ${getErrorMessage(error)}`;
+    }
+}
+
+export async function getUnstagedDiff(cwd: string): Promise<string> {
+    try {
+        const { stdout } = await execAsync("git diff", { cwd });
+        if (!stdout.trim()) {
+            return "No unstaged changes found.";
+        }
+        return stdout;
+    } catch (error: unknown) {
+        return `Error getting unstaged diff: ${getErrorMessage(error)}`;
     }
 }
 
