@@ -46,6 +46,9 @@ export class MarieToolProcessor {
                 }
             }
 
+            const toolStartTime = Date.now();
+            console.log(`[Marie] Tool ${toolCall.name} starting. ID: ${toolCall.id}`);
+
             this.tracker.emitEvent({
                 type: 'tool',
                 runId: this.tracker.getRun().runId,
@@ -56,6 +59,9 @@ export class MarieToolProcessor {
             });
 
             const result = await tool.execute(input);
+
+            const toolDurationMs = Date.now() - toolStartTime;
+            console.log(`[Marie] Tool ${toolCall.name} completed in ${toolDurationMs}ms.`);
 
             this.tracker.emitEvent({
                 type: 'tool',
@@ -95,6 +101,7 @@ export class MarieToolProcessor {
             const msg = getErrorMessage(error);
             const isTerminal = this.isTerminalError(name, msg);
             this.recordError(name, msg, isTerminal);
+            console.error(`[Marie] Tool ${name} failed: ${msg}`);
 
             if (isTerminal) {
                 return `HALT: Critical protocol or parsing failure in ${name}: ${msg}`;

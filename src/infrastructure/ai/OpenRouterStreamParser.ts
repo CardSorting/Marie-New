@@ -68,6 +68,7 @@ export class OpenRouterStreamParser {
 
                     if (extracted) {
                         const id = extracted.id || `call_${Date.now()}_${this.indexCount}`;
+                        console.log(`[Marie] Tool extracted: ${extracted.name} (ID: ${id})`);
 
                         events.push({
                             type: "tool_call_delta",
@@ -85,7 +86,7 @@ export class OpenRouterStreamParser {
 
                         this.indexCount++;
                     } else {
-                        console.warn("[Marie] Saw tool tags but failed to extract tool call. Buffer:", this.llamaBuffer);
+                        console.warn("[Marie] Saw tool tags but failed to extract tool call. Buffer:", this.llamaBuffer.substring(0, 200));
                     }
 
                     // Reset llamaBuffer but keep llamaToolMode true if extraction failed

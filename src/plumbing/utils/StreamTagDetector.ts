@@ -1,12 +1,21 @@
 export class StreamTagDetector {
     private buffer: string = "";
+    private static readonly MAX_BUFFER_SIZE = 100000; // 100k chars safety limit
+
     // Tags we want to detect.
     // We strictly look for the start of a tool block or the end of one.
+    // Also includes Llama 3 variations and control tokens.
     private tags: string[] = [
         "<|tool_call_begin|>",
         "<|tool_call_end|>",
+        "<|tool_call_id|>",           // Some models emit tool IDs separately
+        "<|tool_call_argument_begin|>",
+        "<|tool_call_arguments_begin|>", // Plural variant
         "<tool>",
-        "</tool>"
+        "</tool>",
+        "<|eot_id|>",                 // End of turn marker
+        "<|start_header_id|>",        // Header start marker
+        "<|end_header_id|>"           // Header end marker
     ];
 
     /**
@@ -20,6 +29,14 @@ export class StreamTagDetector {
      */
     public process(chunk: string): { type: 'content' | 'incomplete' | 'tag', text: string, tag?: string } {
         this.buffer += chunk;
+
+        // --- Buffer Growth Safety ---
+        if (this.buffer.length > StreamTagDetector.MAX_BUFFER_SIZE) {
+            console.error("[Marie] StreamTagDetector buffer exceeded safety limit. Flushing.");
+            const flushed = this.buffer;
+            this.buffer = "";
+            return { type: 'content', text: flushed };
+        }
 
         // 1. Check if we have any FULL tags
         let earliestTagIndex = Infinity;
@@ -71,5 +88,19 @@ export class StreamTagDetector {
         const allContent = this.buffer;
         this.buffer = "";
         return { type: 'content', text: allContent };
+    }
+
+    /**
+     * Resets the internal buffer. Useful for cleanup between sessions.
+     */
+    public reset(): void {
+        this.buffer = "";
+    }
+
+    /**
+     * Returns the current buffer size for monitoring.
+     */
+    public getBufferSize(): number {
+        return this.buffer.length;
     }
 }
