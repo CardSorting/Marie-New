@@ -17,6 +17,7 @@ export class Marie {
     private automationService: JoyAutomationService;
     private currentSessionId: string = 'default';
     private messages: any[] = [];
+    private abortController: AbortController | null = null;
 
     constructor(private context: vscode.ExtensionContext, public readonly joyService: JoyService) {
         this.toolRegistry = new ToolRegistry();
@@ -201,8 +202,14 @@ export class Marie {
         this.messages.push({ role: "user", content: text });
         await this.saveHistory();
 
+        // Create new controller for this run
+        if (this.abortController) {
+            this.abortController.abort();
+        }
+        this.abortController = new AbortController();
+
         try {
-            const response = await engine.chatLoop(this.messages, tracker, (t: any) => this.saveHistory(t));
+            const response = await engine.chatLoop(this.messages, tracker, (t: any) => this.saveHistory(t), this.abortController.signal);
 
             // Phase 3: AI-driven title summarization
             // After 3-5 messages, if title is still "New Chat", try to summarize
@@ -218,6 +225,8 @@ export class Marie {
         } catch (error) {
             tracker.emitEvent({ type: 'run_error', runId: run.runId, elapsedMs: tracker.elapsedMs(), message: String(error) });
             return `Error: ${error}`;
+        } finally {
+            this.abortController = null;
         }
     }
 
@@ -261,6 +270,13 @@ export class Marie {
     public async clearCurrentSession() {
         this.messages = [];
         await this.saveHistory();
+    }
+
+    public stopGeneration() {
+        if (this.abortController) {
+            this.abortController.abort();
+            this.abortController = null;
+        }
     }
 
     public async getModels() {

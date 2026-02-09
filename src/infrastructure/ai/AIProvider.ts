@@ -15,7 +15,7 @@ export interface AIProviderTool {
 
 export interface AIProvider {
     createMessage(params: AIRequestParams): Promise<AIResponse>;
-    createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void): Promise<AIResponse>;
+    createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void, signal?: AbortSignal): Promise<AIResponse>;
     /**
      * Quickly estimate tokens based on character count (heuristic).
      * Not as accurate as a true tokenizer but avoids heavy dependencies.

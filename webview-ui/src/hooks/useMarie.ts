@@ -202,15 +202,44 @@ export function useMarie() {
                 }
             } else if (message.type === 'onSessionLoaded') {
                 // Backend sends the full message list for the loaded session
-                const loadedMessages = message.value.map((m: any) => ({
-                    role: m.role,
-                    text: m.content || '',
-                    timestamp: getCurrentTime(), // Approximate or we could store it in Marie.ts
-                    variant: m.role === 'marie' && !m.content ? 'tool-call' : undefined,
-                    toolName: m.toolName,
-                    toolInput: m.toolInput,
-                    diff: m.diff
-                }));
+                const loadedMessages = message.value.map((m: any) => {
+                    let text = '';
+                    let variant: 'tool-call' | undefined = undefined;
+                    let toolName = m.toolName;
+                    let toolInput = m.toolInput;
+                    const diff = m.diff;
+
+                    if (Array.isArray(m.content)) {
+                        // Handle complex content blocks
+                        const textBlock = m.content.find((c: any) => c.type === 'text');
+                        if (textBlock) {
+                            text = textBlock.text;
+                        }
+
+                        const toolUseBlock = m.content.find((c: any) => c.type === 'tool_use');
+                        if (toolUseBlock) {
+                            variant = 'tool-call';
+                            toolName = toolUseBlock.name;
+                            toolInput = toolUseBlock.input;
+                        }
+                    } else {
+                        // Handle simple string content
+                        text = m.content || '';
+                        if (m.role === 'marie' && !text) {
+                            variant = 'tool-call';
+                        }
+                    }
+
+                    return {
+                        role: m.role,
+                        text,
+                        timestamp: getCurrentTime(), // Approximate or we could store it in Marie.ts
+                        variant,
+                        toolName,
+                        toolInput,
+                        diff
+                    };
+                });
                 setMessages(loadedMessages);
                 setMarieStatus('idle');
                 triggerSparkles();
@@ -451,6 +480,7 @@ export function useMarie() {
 
     const handleStop = () => {
         if (marieStatus !== 'idle') {
+            vscode.postMessage({ type: 'stop' });
             setMarieStatus('idle');
         }
     };

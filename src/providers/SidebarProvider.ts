@@ -65,6 +65,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
         webviewView.webview.onDidReceiveMessage(async (data) => {
             switch (data.type) {
+                case "stop": {
+                    this._marie.stopGeneration();
+                    break;
+                }
                 case "confirmDelete": {
                     try {
                         const fileUriToDelete = vscode.Uri.file(data.value);

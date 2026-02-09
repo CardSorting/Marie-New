@@ -19,7 +19,8 @@ export class MarieEngine {
     public async chatLoop(
         messages: any[],
         tracker: MarieProgressTracker,
-        saveHistory: (telemetry?: any) => Promise<void>
+        saveHistory: (telemetry?: any) => Promise<void>,
+        signal?: AbortSignal
     ): Promise<string> {
         const dispatcher = new MarieEventDispatcher(tracker);
         const session = new MarieSession(this.provider, saveHistory, tracker);
@@ -29,7 +30,7 @@ export class MarieEngine {
 
         try {
             // Reactive Event Flow
-            for await (const event of session.executeLoop(messages)) {
+            for await (const event of session.executeLoop(messages, signal)) {
                 dispatcher.dispatch(event);
             }
 
@@ -54,7 +55,7 @@ export class MarieEngine {
                         content: [{ type: "tool_result", tool_use_id: toolCall.id, content: toolResult }]
                     });
                     await saveHistory(tracker.getRun());
-                    return await this.chatLoop(messages, tracker, saveHistory);
+                    return await this.chatLoop(messages, tracker, saveHistory, signal);
                 }
             }
 

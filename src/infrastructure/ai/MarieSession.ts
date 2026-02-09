@@ -14,7 +14,7 @@ export class MarieSession {
         private tracker?: MarieProgressTracker
     ) { }
 
-    public async *executeLoop(messages: any[]): AsyncGenerator<AIStreamEvent> {
+    public async *executeLoop(messages: any[], signal?: AbortSignal): AsyncGenerator<AIStreamEvent> {
         const params = {
             model: ConfigService.getModel(),
             max_tokens: 2048,
@@ -34,7 +34,7 @@ export class MarieSession {
                 resolver({ value: eventQueue.shift(), done: false });
                 resolver = null;
             }
-        });
+        }, signal);
 
         while (true) {
             if (eventQueue.length > 0) {

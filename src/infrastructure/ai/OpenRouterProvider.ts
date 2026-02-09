@@ -119,9 +119,14 @@ export class OpenRouterProvider implements AIProvider {
 
     }
 
-    async createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void): Promise<AIResponse> {
+    async createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void, signal?: AbortSignal): Promise<AIResponse> {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 120000); // 120s timeout
+
+        // If parent signal aborts, abort our controller
+        if (signal) {
+            signal.addEventListener('abort', () => controller.abort());
+        }
 
         try {
             const response = await fetch(`${this.baseUrl}/chat/completions`, {
