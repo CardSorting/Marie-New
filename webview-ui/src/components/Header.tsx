@@ -1,4 +1,4 @@
-import { ClockIcon } from '../plumbing/ui/Icons'
+import { ClockIcon, ChevronDownIcon } from '../plumbing/ui/Icons'
 import type { Settings } from '../types';
 
 interface HeaderProps {
@@ -51,8 +51,11 @@ export function Header({ onNewChat, onOpenHistory, activeFile, zone, currentSess
                     onClick={() => onOpenSettings?.()}
                     title="Click to change Provider/Model"
                 >
-                    <span className="provider-name">{settings.aiProvider}</span>
-                    <span className="model-name">{availableModels.find(m => m.id === settings.model)?.name || settings.model}</span>
+                    <div className="provider-info">
+                        <span className="provider-name">{settings.aiProvider}</span>
+                        <span className="model-name">{availableModels.find(m => m.id === settings.model)?.name || settings.model}</span>
+                    </div>
+                    <ChevronDownIcon width={14} height={14} className="provider-chevron" />
                 </div>
             </div>
         </header>
