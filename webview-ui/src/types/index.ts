@@ -1,7 +1,8 @@
 export interface Settings {
     apiKey?: string;
     openrouterApiKey?: string;
-    aiProvider: 'anthropic' | 'openrouter';
+    cerebrasApiKey?: string;
+    aiProvider: 'anthropic' | 'openrouter' | 'cerebras';
     model: string;
 }
 

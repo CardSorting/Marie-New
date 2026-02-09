@@ -3,6 +3,7 @@ import { ToolRegistry } from "./infrastructure/tools/ToolRegistry";
 import { ConfigService } from "./infrastructure/config/ConfigService";
 import { AnthropicProvider } from "./infrastructure/ai/AnthropicProvider";
 import { OpenRouterProvider } from "./infrastructure/ai/OpenRouterProvider";
+import { CerebrasProvider } from "./infrastructure/ai/CerebrasProvider";
 import { AIProvider } from "./infrastructure/ai/AIProvider";
 import { MarieEngine } from "./infrastructure/ai/MarieEngine";
 import { MarieProgressTracker } from "./infrastructure/ai/MarieProgressTracker";
@@ -32,15 +33,31 @@ export class Marie {
     }
 
     private initializeProvider() {
-        const type = ConfigService.getAiProvider();
-        const apiKey = type === 'anthropic' ? ConfigService.getApiKey() : ConfigService.getOpenRouterApiKey();
+        const providerType = ConfigService.getAiProvider();
 
-        if (!apiKey) return;
-
-        if (type === 'anthropic') {
-            this.provider = new AnthropicProvider(apiKey);
+        if (providerType === 'openrouter') {
+            const key = ConfigService.getOpenRouterApiKey();
+            if (!key) {
+                // Fallback or error
+                this.provider = new OpenRouterProvider("");
+            } else {
+                this.provider = new OpenRouterProvider(key);
+            }
+        } else if (providerType === 'cerebras') {
+            const key = ConfigService.getCerebrasApiKey();
+            if (!key) {
+                // Fallback or error
+                this.provider = new CerebrasProvider("");
+            } else {
+                this.provider = new CerebrasProvider(key);
+            }
         } else {
-            this.provider = new OpenRouterProvider(apiKey);
+            const key = ConfigService.getApiKey();
+            if (!key) {
+                this.provider = new AnthropicProvider("");
+            } else {
+                this.provider = new AnthropicProvider(key);
+            }
         }
     }
 
@@ -277,6 +294,10 @@ export class Marie {
             this.abortController.abort();
             this.abortController = null;
         }
+    }
+
+    public updateSettings() {
+        this.initializeProvider();
     }
 
     public async getModels() {

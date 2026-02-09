@@ -4,7 +4,8 @@ import { EyeIcon, EyeOffIcon, ExternalLinkIcon } from '../plumbing/ui/Icons';
 interface Settings {
     apiKey?: string;
     openrouterApiKey?: string;
-    aiProvider: 'anthropic' | 'openrouter';
+    cerebrasApiKey?: string;
+    aiProvider: 'anthropic' | 'openrouter' | 'cerebras';
     model: string;
 }
 
@@ -63,7 +64,7 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: Set
         return () => window.removeEventListener('message', handleMessage);
     }, [settings.model]);
 
-    const fetchModels = (provider: 'anthropic' | 'openrouter') => {
+    const fetchModels = (provider: 'anthropic' | 'openrouter' | 'cerebras') => {
         setIsLoadingModels(true);
         vscode.postMessage({ type: 'fetchModels', provider });
     };
@@ -125,21 +126,26 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: Set
                         <select
                             value={settings.aiProvider}
                             onChange={(e) => {
-                                const provider = e.target.value as 'anthropic' | 'openrouter';
+                                const provider = e.target.value as 'anthropic' | 'openrouter' | 'cerebras';
                                 setSettings(prev => ({ ...prev, aiProvider: provider }));
                                 fetchModels(provider);
                             }}
                         >
                             <option value="anthropic">Anthropic (Direct)</option>
                             <option value="openrouter">OpenRouter (Dynamic)</option>
+                            <option value="cerebras">Cerebras (Fast Inference)</option>
                         </select>
                     </div>
 
                     <div className="settings-group">
                         <label>
-                            {settings.aiProvider === 'anthropic' ? 'Anthropic API Key' : 'OpenRouter API Key'}
+                            {settings.aiProvider === 'anthropic' ? 'Anthropic API Key' :
+                                settings.aiProvider === 'openrouter' ? 'OpenRouter API Key' :
+                                    'Cerebras API Key'}
                             <a
-                                href={settings.aiProvider === 'anthropic' ? 'https://console.anthropic.com/settings/keys' : 'https://openrouter.ai/keys'}
+                                href={settings.aiProvider === 'anthropic' ? 'https://console.anthropic.com/settings/keys' :
+                                    settings.aiProvider === 'openrouter' ? 'https://openrouter.ai/keys' :
+                                        'https://cloud.cerebras.ai/platform/'}
                                 target="_blank"
                                 className="external-link"
                                 title="Get API Key"
@@ -150,9 +156,16 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel }: Set
                         <div className="password-input-wrapper">
                             <input
                                 type={showApiKey ? "text" : "password"}
-                                value={settings.aiProvider === 'anthropic' ? (settings.apiKey || '') : (settings.openrouterApiKey || '')}
-                                onChange={(e) => handleChange(settings.aiProvider === 'anthropic' ? 'apiKey' : 'openrouterApiKey', e.target.value)}
-                                placeholder={settings.aiProvider === 'anthropic' ? "sk-ant-..." : "sk-or-..."}
+                                value={settings.aiProvider === 'anthropic' ? (settings.apiKey || '') :
+                                    settings.aiProvider === 'openrouter' ? (settings.openrouterApiKey || '') :
+                                        (settings.cerebrasApiKey || '')}
+                                onChange={(e) => handleChange(
+                                    settings.aiProvider === 'anthropic' ? 'apiKey' :
+                                        settings.aiProvider === 'openrouter' ? 'openrouterApiKey' : 'cerebrasApiKey',
+                                    e.target.value
+                                )}
+                                placeholder={settings.aiProvider === 'anthropic' ? "sk-ant-..." :
+                                    settings.aiProvider === 'openrouter' ? "sk-or-..." : "csk-..."}
                             />
                             <button
                                 className="visibility-toggle"

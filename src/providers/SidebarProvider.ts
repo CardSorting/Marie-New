@@ -2,6 +2,7 @@ import * as vscode from "vscode"
 import * as path from "path"
 import { Marie } from "../Marie"
 import { getErrorMessage } from "../plumbing/utils/ErrorUtils"
+import { ConfigService } from "../infrastructure/config/ConfigService"
 
 export interface WebviewMessage {
     type: string;
@@ -14,7 +15,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     constructor(
         private readonly _extensionUri: vscode.Uri,
-        private readonly _marie: Marie
+        private readonly _marie: Marie,
+        private readonly context: vscode.ExtensionContext
     ) { }
 
     public setStatusBar(item: vscode.StatusBarItem) {
@@ -46,10 +48,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         webviewView.webview.postMessage({
             type: 'onSettings',
             value: {
-                apiKey: config.get('apiKey'),
-                openrouterApiKey: config.get('openrouterApiKey'),
-                aiProvider: config.get('aiProvider'),
-                model: config.get('model'),
+                apiKey: this.context.globalState.get<string>("marie.apiKey"),
+                openrouterApiKey: this.context.globalState.get<string>("marie.openrouterApiKey"),
+                cerebrasApiKey: this.context.globalState.get<string>("marie.cerebrasApiKey"),
+                aiProvider: ConfigService.getAiProvider(),
+                model: ConfigService.getModel(),
                 sessions: []
             }
         });
@@ -210,13 +213,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                     break;
                 }
                 case "updateSettings": {
-                    const config = vscode.workspace.getConfiguration('marie');
-                    const { apiKey, openrouterApiKey, aiProvider, model } = data.value;
-                    await config.update('apiKey', apiKey, vscode.ConfigurationTarget.Global);
-                    await config.update('openrouterApiKey', openrouterApiKey, vscode.ConfigurationTarget.Global);
-                    await config.update('aiProvider', aiProvider, vscode.ConfigurationTarget.Global);
-                    await config.update('model', model, vscode.ConfigurationTarget.Global);
-                    vscode.window.showInformationMessage('Marie settings updated! ✨');
+                    await Promise.all([
+                        this.context.globalState.update("marie.apiKey", data.value.apiKey),
+                        this.context.globalState.update("marie.openrouterApiKey", data.value.openrouterApiKey),
+                        this.context.globalState.update("marie.cerebrasApiKey", data.value.cerebrasApiKey),
+                        vscode.workspace.getConfiguration("marie").update("aiProvider", data.value.aiProvider, vscode.ConfigurationTarget.Global),
+                        vscode.workspace.getConfiguration("marie").update("model", data.value.model, vscode.ConfigurationTarget.Global)
+                    ]);
+                    // Re-initialize Marie with new settings
+                    this._marie.updateSettings();
                     break;
                 }
                 case "openFile": {

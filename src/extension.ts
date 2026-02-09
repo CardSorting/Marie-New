@@ -13,7 +13,7 @@ export function activate(context: vscode.ExtensionContext) {
     const joyLogService = new JoyLogService(context);
     const joyService = new JoyService(context, joyLogService);
     const marie = new Marie(context, joyService)
-    const sidebarProvider = new SidebarProvider(context.extensionUri, marie)
+    const sidebarProvider = new SidebarProvider(context.extensionUri, marie, context)
 
     // Init stability-critical services
     MarieGhostService.init(context);

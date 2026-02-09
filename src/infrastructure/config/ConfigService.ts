@@ -13,8 +13,12 @@ export class ConfigService {
         return this.getConfig().get<string>("openrouterApiKey");
     }
 
-    static getAiProvider(): 'anthropic' | 'openrouter' {
-        return this.getConfig().get<'anthropic' | 'openrouter'>("aiProvider", "anthropic");
+    static getCerebrasApiKey(): string | undefined {
+        return this.getConfig().get<string>("cerebrasApiKey");
+    }
+
+    static getAiProvider(): 'anthropic' | 'openrouter' | 'cerebras' {
+        return this.getConfig().get<'anthropic' | 'openrouter' | 'cerebras'>("aiProvider", "anthropic");
     }
 
     static getModel(): string {
