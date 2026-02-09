@@ -31,13 +31,19 @@ export class PrefixTree {
     /**
      * Find the earliest complete tag in the text.
      * Returns { index: number, tag: string } if found, null otherwise.
+     * Optimized with early-exit for O(k) performance.
      */
     public findEarliestTag(text: string): { index: number; tag: string } | null {
         let earliestIndex = Infinity;
         let earliestTag = "";
 
-        // Try to match from each position in the text
+        // Try to match from each position in the text (with early-exit)
         for (let startIdx = 0; startIdx < text.length; startIdx++) {
+            // Early-exit: if we already found a tag at an earlier position, stop
+            if (startIdx >= earliestIndex) {
+                break;
+            }
+
             const result = this.matchFromPosition(text, startIdx);
             if (result && result.index < earliestIndex) {
                 earliestIndex = result.index;
@@ -50,19 +56,27 @@ export class PrefixTree {
 
     /**
      * Match a tag starting from a specific position.
+     * Returns the SHORTEST matching tag (to handle prefix overlaps correctly).
      */
     private matchFromPosition(text: string, startIdx: number): { index: number; tag: string } | null {
         let node = this.root;
+        let firstMatch: string | null = null;
+
         for (let i = startIdx; i < text.length; i++) {
             const char = text[i];
             if (!node.children.has(char)) {
-                return null;
+                // Can't continue matching
+                break;
             }
             node = node.children.get(char)!;
-            if (node.isEndOfTag) {
-                return { index: startIdx, tag: node.tag! };
+            if (node.isEndOfTag && !firstMatch) {
+                // Found first complete tag at this position
+                firstMatch = node.tag!;
+                // Return immediately to get the shortest match
+                return { index: startIdx, tag: firstMatch };
             }
         }
+
         return null;
     }
 
@@ -108,14 +122,25 @@ export class PrefixTree {
         return matchLength;
     }
 
+    private editDistanceCache: Map<string, number> = new Map();
+
     /**
      * Find similar tags using edit distance (Levenshtein).
      * Returns tags with edit distance <= maxDistance.
+     * Uses caching for improved performance.
      */
     public findSimilarTags(input: string, maxDistance: number = 2): string[] {
         const similar: string[] = [];
         for (const tag of this.tags) {
-            if (this.editDistance(input, tag) <= maxDistance) {
+            const cacheKey = `${input}:${tag}`;
+            let distance = this.editDistanceCache.get(cacheKey);
+
+            if (distance === undefined) {
+                distance = this.editDistance(input, tag);
+                this.editDistanceCache.set(cacheKey, distance);
+            }
+
+            if (distance <= maxDistance) {
                 similar.push(tag);
             }
         }
@@ -151,6 +176,13 @@ export class PrefixTree {
         }
 
         return matrix[b.length][a.length];
+    }
+
+    /**
+     * Clear the edit distance cache to free memory.
+     */
+    public clearCache(): void {
+        this.editDistanceCache.clear();
     }
 }
 
