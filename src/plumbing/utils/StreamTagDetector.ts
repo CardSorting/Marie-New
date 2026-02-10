@@ -70,45 +70,50 @@ export class StreamTagDetector {
             return { type: 'tag', text: content, tag: tagMatch.tag };
         }
 
-        // 2. Check for partial tags at the end using prefix tree
-        const partialLength = this.prefixTree.findLongestPartialAtEnd(this.buffer);
+        // 2. Check for dynamic/malformed tags using regex
+        const lookbackLength = Math.min(200, this.buffer.length);
+        const recentBuffer = this.buffer.substring(this.buffer.length - lookbackLength);
 
-        if (partialLength > 0) {
-            // We have a partial tag at the end.
-            // Emit everything before it.
-            const unsafeStart = this.buffer.length - partialLength;
-            const content = this.buffer.substring(0, unsafeStart);
-            this.buffer = this.buffer.substring(unsafeStart); // Keep the partial
-            return { type: 'incomplete', text: content };
-        }
-
-        // 3. Fuzzy matching for malformed tags (last resort)
-        // Only check the last 50 chars to avoid performance hit
-        const fuzzyCheckLength = Math.min(50, this.buffer.length);
-        const recentBuffer = this.buffer.substring(this.buffer.length - fuzzyCheckLength);
-
-        // Look for something that looks like a tag pattern but might be malformed
-        const malformedTagPattern = /<\|[\w_]{3,}[|>]?|<\/?[\w]{3,}>?/g;
-        const matches = Array.from(recentBuffer.matchAll(malformedTagPattern));
+        // Pattern: word:id> or <|tag|> or <tag>
+        // Use [^a-zA-Z0-9_] as a boundary instead of \b to be more explicit about what we consider a "word start"
+        const dynamicTagPattern = /<\|[\w_]{3,}[|>]?|<\/?[\w]{3,}>?|(?:^|[^a-zA-Z0-9_])([\w_]{3,}(?::\d+)?>)/g;
+        const matches = Array.from(recentBuffer.matchAll(dynamicTagPattern));
 
         if (matches.length > 0) {
             const lastMatch = matches[matches.length - 1];
-            const potentialTag = lastMatch[0];
-            const similarTags = this.prefixTree.findSimilarTags(potentialTag, 2);
+            // If we have a capture group (index 1), use it, otherwise use the full match
+            const potentialTag = lastMatch[1] || lastMatch[0];
 
-            if (similarTags.length > 0) {
-                // Found a fuzzy match - treat it as if it were the correct tag
-                const correctedTag = similarTags[0];
-                const matchIndex = this.buffer.length - fuzzyCheckLength + lastMatch.index!;
+            // If it's a perfect match for a known tag or matches our dynamic pattern
+            // If we used a capture group, we need to adjust the index to point to that group specifically
+            const matchIndex = this.buffer.length - lookbackLength + lastMatch.index! + (lastMatch[0].length - potentialTag.length);
+
+            // Check if this is a definite tag (ends with > or is a known tag)
+            if (potentialTag.endsWith('>') || this.tags.includes(potentialTag)) {
                 const content = this.buffer.substring(0, matchIndex);
                 this.buffer = this.buffer.substring(matchIndex + potentialTag.length);
-
-                console.warn(`[Marie] Fuzzy tag match: "${potentialTag}" → "${correctedTag}"`);
-                return { type: 'tag', text: content, tag: correctedTag, fuzzyMatch: true };
+                console.log(`[Marie] Dynamic tag detected: ${potentialTag}`);
+                return { type: 'tag', text: content, tag: potentialTag };
             }
         }
 
-        // 4. No tags, no partials, no fuzzy matches. Emit all.
+        // 3. Check for partials (both prefix tree and dynamic)
+        const partialLength = this.prefixTree.findLongestPartialAtEnd(this.buffer);
+
+        // Dynamic partial check: also look for any trailing word characters that might be a tool name or tag
+        const trailingWordMatch = this.buffer.match(/[\w_:|<]+$/);
+        const dynamicPartialLength = trailingWordMatch ? trailingWordMatch[0].length : 0;
+
+        const maxPartial = Math.max(partialLength, dynamicPartialLength);
+
+        if (maxPartial > 0) {
+            const unsafeStart = this.buffer.length - maxPartial;
+            const content = this.buffer.substring(0, unsafeStart);
+            this.buffer = this.buffer.substring(unsafeStart);
+            return { type: 'incomplete', text: content };
+        }
+
+        // 4. No tags, no partials. Emit all.
         const allContent = this.buffer;
         this.buffer = "";
         return { type: 'content', text: allContent };

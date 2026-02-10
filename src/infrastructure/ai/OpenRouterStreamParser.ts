@@ -64,7 +64,7 @@ export class OpenRouterStreamParser {
                 }
 
                 // --- 2b. Tool Transitions ---
-                const isStartTag = tag === '<tool>' || tag === '<|tool_call_begin|>' || tag === '<function_calls>' || tag === '<invoke' || tag === '<tool_code>' || tag === '<tool_call>';
+                const isStartTag = tag === '<tool>' || tag === '<|tool_call_begin|>' || tag === '<function_calls>' || tag === '<invoke' || tag === '<tool_code>' || tag === '<tool_call>' || /^[\w_]+(?::\d+)?>$/.test(tag);
                 const isEndTag = tag === '</tool>' || tag === '<|tool_call_end|>' || tag === '</invoke>' || tag === '</function_calls>' || tag === '</tool_code>' || tag === '</tool_call>';
 
                 if (isStartTag) {

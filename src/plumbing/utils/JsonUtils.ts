@@ -97,6 +97,23 @@ export class JsonUtils {
             contentToParse = llamaMatch[2];
             isLlama = true;
         } else {
+            // 1b. Check for compact Llama 3 / OpenRouter format: tool_name:id>JSON or tool_name>JSON
+            // This often appears in raw streams
+            const compactMatch = contentToParse.match(/([\w\.]+)(?::(\d+))?>(\{[\s\S]*?)(?:$)/);
+            if (compactMatch) {
+                toolName = compactMatch[1].replace(/^functions\./, '');
+                const toolId = compactMatch[2] ? `call_${compactMatch[2]}` : undefined;
+                contentToParse = compactMatch[3];
+
+                const { repaired, wasFixed } = this.repairJsonDetailed(contentToParse);
+                try {
+                    const parsed = JSON.parse(repaired);
+                    return { name: toolName, input: parsed, id: toolId, repaired: wasFixed };
+                } catch (e) {
+                    // Fall through if not valid JSON yet
+                }
+            }
+
             // 2. Check for DeepSeek style <tool_code>...</tool_code>
             const toolCodeMatch = contentToParse.match(/<tool_code>([\s\S]*?)(?:<\/tool_code>|$)/);
             if (toolCodeMatch) {
