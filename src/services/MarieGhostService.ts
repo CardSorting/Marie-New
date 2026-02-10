@@ -31,8 +31,41 @@ export class MarieGhostService {
         );
     }
 
+    private static thoughtDecoration = vscode.window.createTextEditorDecorationType({
+        after: {
+            color: new vscode.ThemeColor('editorCodeLens.foreground'),
+            fontStyle: 'italic',
+            margin: '0 0 0 2em'
+        },
+        isWholeLine: true
+    });
+
+    /**
+     * projects a "Thought" from the swarm into the editor as a ghost comment.
+     * These are ephemeral and clear on next run.
+     */
+    public static showThought(agent: string, text: string) {
+        const activeEditor = vscode.window.activeTextEditor;
+        if (!activeEditor) return;
+
+        const line = activeEditor.selection.active.line;
+        const decoration = {
+            range: new vscode.Range(line, 0, line, 0),
+            renderOptions: {
+                after: { contentText: ` // 🧠 ${agent}: ${text}` }
+            }
+        };
+
+        activeEditor.setDecorations(this.thoughtDecoration, [decoration]);
+
+        // Auto-clear after 4 seconds (thoughts are fleeting)
+        setTimeout(() => {
+            activeEditor.setDecorations(this.thoughtDecoration, []);
+        }, 4000);
+    }
+
     public static handleDelta(toolCallId: string, name: string, delta: string) {
-        if (!['write_file', 'replace_in_file', 'write_to_file'].includes(name)) return;
+        if (!['write_file', 'replace_in_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content'].includes(name)) return;
 
         const input = this.parser.append(toolCallId, delta);
         const hasContent = input.content !== undefined || input.replace !== undefined;

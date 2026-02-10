@@ -6,12 +6,14 @@ import { MarieToolProcessor } from "./MarieToolProcessor";
 import { MarieEventDispatcher } from "./MarieEventDispatcher";
 import { AUDITOR_SYSTEM_PROMPT } from "../../prompts";
 import { ConfigService } from "../config/ConfigService";
+import { MarieCouncil } from "./MarieCouncil";
 
 export class MarieAuditor {
     constructor(
         private provider: AIProvider,
         private toolRegistry: ToolRegistry,
-        private approvalRequester: (name: string, input: any) => Promise<boolean>
+        private approvalRequester: (name: string, input: any) => Promise<boolean>,
+        private council?: MarieCouncil
     ) { }
 
     public async audit(
@@ -41,6 +43,8 @@ export class MarieAuditor {
                         elapsedMs: tracker.elapsedMs()
                     });
                 } else {
+                    // Auditor Council Vote: REJECTED
+                    this.council?.registerVote('Auditor', 'DEBUG', `Objective '${obj.label}' rejected: ${verificationResult}`);
                     return `Objective '${obj.label}' failed verification: ${verificationResult}`;
                 }
             }
@@ -55,7 +59,10 @@ export class MarieAuditor {
         });
 
         // Create a restricted session and processor
-        const auditProcessor = new MarieToolProcessor(this.toolRegistry, tracker, this.approvalRequester);
+        const auditProcessor = new MarieToolProcessor(this.toolRegistry, tracker, this.approvalRequester, this.council);
+
+        // Build Council-aware audit prompt
+        const auditPrompt = this.buildAuditPrompt();
 
         // Prepare context for the general auditor
         const contextMessages = [
@@ -63,7 +70,16 @@ export class MarieAuditor {
             { role: 'user', content: "Please AUDIT the above work. Detailed investigation is required. Check the files. Run tests." }
         ];
 
-        return await this.auditLoop(contextMessages, tracker, auditProcessor, saveHistory, 0, 5);
+        const result = await this.auditLoop(contextMessages, tracker, auditProcessor, saveHistory, 0, 5, auditPrompt);
+
+        // Auditor Council Vote based on final result
+        if (result === null) {
+            this.council?.registerVote('Auditor', 'EXECUTE', 'Audit passed. Work verified.');
+        } else {
+            this.council?.registerVote('Auditor', 'DEBUG', `Audit rejected: ${result.substring(0, 100)}`);
+        }
+
+        return result;
     }
 
     private async verifyObjective(
@@ -140,7 +156,8 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
         processor: MarieToolProcessor,
         saveHistory: (telemetry?: any) => Promise<void>,
         turnCount: number,
-        maxTurns: number = 5
+        maxTurns: number = 5,
+        systemPrompt?: string
     ): Promise<string | null> {
         if (turnCount >= maxTurns) {
             return "Audit timed out. Assuming VERIFIED to prevent blocking.";
@@ -149,7 +166,7 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
         try {
             const response = await this.provider.createMessage({
                 model: ConfigService.getModel(),
-                system: AUDITOR_SYSTEM_PROMPT,
+                system: systemPrompt || AUDITOR_SYSTEM_PROMPT,
                 messages: messages.map(m => ({ role: m.role, content: m.content })),
                 max_tokens: 1024,
             });
@@ -204,7 +221,7 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
                     messages.push({ role: 'assistant', content: content });
                     messages.push({ role: 'user', content: toolResults });
 
-                    return await this.auditLoop(messages, tracker, processor, saveHistory, turnCount + 1, maxTurns);
+                    return await this.auditLoop(messages, tracker, processor, saveHistory, turnCount + 1, maxTurns, systemPrompt);
                 }
             }
 
@@ -227,5 +244,48 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
             console.error("Audit loop error", error);
             return null; // Fail open
         }
+    }
+
+    /**
+     * Builds a Council-aware audit system prompt.
+     * Injects error hotspots and flow state so the Auditor knows which areas to scrutinize.
+     */
+    private buildAuditPrompt(): string {
+        if (!this.council) return AUDITOR_SYSTEM_PROMPT;
+
+        const snapshot = this.council.getSnapshot();
+        const extras: string[] = [];
+
+        // Warn about error-prone files
+        const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_, count]) => count >= 2);
+        if (hotFiles.length > 0) {
+            const hotList = hotFiles.map(([f, c]) => `- ${f}: ${c} errors during this run`).join('\n');
+            extras.push(`\n\nCOUNCIL INTELLIGENCE (Error Hotspots):\nThese files have caused repeated failures during this run. Scrutinize them MORE carefully:\n${hotList}`);
+        }
+
+        // Session Score: scale audit strictness based on run quality
+        const sessionScore = this.council.getSessionScore();
+        if (sessionScore.grade === 'F' || sessionScore.grade === 'C') {
+            extras.push(`\n\nCOUNCIL NOTE: Session score is ${sessionScore.grade} (${sessionScore.score}/100). The agent STRUGGLED. Be EXTRA thorough — verify every claim with file reads and tests.`);
+        } else if (sessionScore.grade === 'S' || sessionScore.grade === 'A') {
+            extras.push(`\n\nCOUNCIL NOTE: Session score is ${sessionScore.grade} (${sessionScore.score}/100). High performance run. Standard verification should suffice.`);
+        } else {
+            extras.push(`\n\nCOUNCIL NOTE: Session score is ${sessionScore.grade} (${sessionScore.score}/100). Moderate performance. Verify carefully.`);
+        }
+
+        // Recovery Patterns: tell auditor to double-check recovered areas
+        const recoveryPatterns = this.council.getRecoveryPatterns();
+        if (recoveryPatterns.length > 0) {
+            const recoveryList = recoveryPatterns.map(p => `- ${p.failedTool} failed, recovered via ${p.recoveryTool} (${p.count}x)`).join('\n');
+            extras.push(`\n\nRECOVERY AREAS (verify these extra carefully):\n${recoveryList}`);
+        }
+
+        // Strategy timeline for context
+        if (snapshot.strategyTimeline.length > 0) {
+            const timeline = snapshot.strategyTimeline.map(s => `${s.strategy}: ${s.reason}`).join('; ');
+            extras.push(`\n\nCOUNCIL STRATEGY HISTORY: ${timeline}`);
+        }
+
+        return AUDITOR_SYSTEM_PROMPT + extras.join('');
     }
 }

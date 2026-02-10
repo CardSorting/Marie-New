@@ -61,6 +61,30 @@ export type MarieStreamEvent =
         passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
         metrics?: { cherishedFiles: string[], releasedDebtCount: number };
         heuristicFixes?: string[];
+        councilSnapshot?: {
+            strategy: string;
+            mood: string;
+            flowState: number;
+            errorHotspots: Record<string, number>;
+            toolHistoryLength: number;
+            recentFiles: string[];
+            lastVote?: string;
+            strategyTimeline: { strategy: string, reason: string, ago: string }[];
+            comboPeak: number;
+            successStreak: number;
+            moodHistory: string[];
+        };
+    }
+    | {
+        type: 'council_heartbeat';
+        runId: string;
+        strategy: string;
+        mood: string;
+        flow: number;
+        streak: number;
+        errors: number;
+        toolCount: number;
+        elapsedMs: number;
     }
     | {
         type: 'checkpoint';
@@ -114,6 +138,19 @@ export interface RunTelemetry {
     passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
     metrics?: { cherishedFiles: string[], releasedDebtCount: number };
     heuristicFixes?: string[];
+    councilSnapshot?: {
+        strategy: string;
+        mood: string;
+        flowState: number;
+        errorHotspots: Record<string, number>;
+        toolHistoryLength: number;
+        recentFiles: string[];
+        lastVote?: string;
+        strategyTimeline: { strategy: string, reason: string, ago: string }[];
+        comboPeak: number;
+        successStreak: number;
+        moodHistory: string[];
+    };
 }
 
 export interface MarieCallbacks {

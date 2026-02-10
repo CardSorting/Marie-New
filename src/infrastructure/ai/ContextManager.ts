@@ -38,7 +38,15 @@ export class ContextManager {
 
     static async manage(
         messages: Anthropic.MessageParam[],
-        provider: AIProvider
+        provider: AIProvider,
+        councilSnapshot?: {
+            strategy: string; mood: string; flowState: number;
+            errorHotspots: Record<string, number>;
+            successStreak?: number;
+            strategyTimeline?: Array<{ strategy: string, reason: string, ago: string }>;
+            recoveryPatterns?: Array<{ failedTool: string, recoveryTool: string, count: number }>;
+            sessionScore?: { score: number, grade: string };
+        }
     ): Promise<Anthropic.MessageParam[]> {
         const maxTokens = ConfigService.getMaxContextTokens();
         const currentTokens = this.getTotalTokens(messages);
@@ -74,10 +82,29 @@ export class ContextManager {
 
             const summaryText = summaryResponse.content || "Summary unavailable.";
 
+            // Council Preservation: Prepend Council state to the summary so it survives compression
+            let councilNote = '';
+            if (councilSnapshot) {
+                const hotspots = Object.entries(councilSnapshot.errorHotspots)
+                    .filter(([_, c]) => c >= 2)
+                    .map(([f, c]) => `${f}(${c}x)`)
+                    .join(', ');
+
+                // Extended preservation: timeline, streak, recovery patterns, session score
+                const timeline = councilSnapshot.strategyTimeline?.slice(-2)
+                    .map(s => `${s.strategy}(${s.ago})`).join('→') || '';
+                const recoveries = councilSnapshot.recoveryPatterns
+                    ?.map(r => `${r.failedTool}→${r.recoveryTool}`).join(', ') || '';
+                const scoreStr = councilSnapshot.sessionScore
+                    ? `, Session: ${councilSnapshot.sessionScore.grade}(${councilSnapshot.sessionScore.score})` : '';
+
+                councilNote = `[COUNCIL STATE] Strategy: ${councilSnapshot.strategy}, Mood: ${councilSnapshot.mood}, Flow: ${councilSnapshot.flowState}/100, Streak: ${councilSnapshot.successStreak || 0}${scoreStr}${hotspots ? `, Hotspots: ${hotspots}` : ''}${timeline ? `, Timeline: ${timeline}` : ''}${recoveries ? `, Recoveries: ${recoveries}` : ''}\n\n`;
+            }
+
             const newHistory: Anthropic.MessageParam[] = [
                 {
                     role: "user",
-                    content: `[System Note: Previous conversation summary]\n${summaryText}`
+                    content: `[System Note: Previous conversation summary]\n${councilNote}${summaryText}`
                 },
                 ...recentMessages
             ];

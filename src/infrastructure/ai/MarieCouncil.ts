@@ -1,0 +1,652 @@
+
+export interface ToolExecution {
+    name: string;
+    durationMs: number;
+    success: boolean;
+    timestamp: number;
+    filePath?: string;
+}
+
+/**
+ * Represents the collective mental state of the Marie Swarm.
+ * Allows agents (Engine, Strategist, Auditor) to vote on execution strategy.
+ */
+export type CouncilStrategy = 'EXECUTE' | 'RESEARCH' | 'DEBUG' | 'PANIC' | 'HYPE';
+export type CouncilMood = 'AGGRESSIVE' | 'CAUTIOUS' | 'INQUISITIVE' | 'ZEN';
+
+export interface CouncilVote {
+    agent: 'Engine' | 'Strategist' | 'Auditor';
+    strategy: CouncilStrategy;
+    reason: string;
+    timestamp: number;
+}
+
+export interface HiveMemory {
+    lastActiveFile?: string;
+    errorHotspots: Record<string, number>;
+    errorMessages: Record<string, string[]>; // Last N error messages per file
+    flowState: number; // 0-100 velocity score
+    recentFiles: string[]; // Last N files read/viewed
+    toolHistory: string[]; // Ordered tool call names for loop detection
+    toolExecutions: ToolExecution[]; // Rich execution records with duration + success
+    successStreak: number; // Current consecutive success count (combo from Council's perspective)
+}
+
+export interface Blackboard {
+    notes: Record<string, any>;
+    write(key: string, value: any): void;
+    read(key: string): any;
+    clear(key: string): void;
+}
+
+export class MarieCouncil {
+    private votes: CouncilVote[] = [];
+    private currentStrategy: CouncilStrategy = 'EXECUTE';
+    private currentMood: CouncilMood = 'AGGRESSIVE';
+    private strategyHistory: { strategy: CouncilStrategy, reason: string, timestamp: number }[] = [];
+    private memory: HiveMemory = {
+        errorHotspots: {},
+        errorMessages: {},
+        flowState: 50,
+        recentFiles: [],
+        toolHistory: [],
+        toolExecutions: [],
+        successStreak: 0
+    };
+    private recoveryPatterns: Map<string, { failedTool: string, recoveryTool: string, count: number }> = new Map();
+    private lastFailureKey: string | null = null; // Tracks last error for recovery detection
+    private panicRecoveryTurns: number = 0; // Cool-down counter after PANIC recovery
+    private lastToolTimestamp: number = Date.now();
+    private moodHistory: CouncilMood[] = ['AGGRESSIVE']; // Track mood transitions
+    private comboPeak: number = 0; // Highest combo ever reached in this run
+    public blackboard: Blackboard;
+
+    constructor() {
+        this.blackboard = {
+            notes: {},
+            write: (k, v) => { this.blackboard.notes[k] = v; },
+            read: (k) => this.blackboard.notes[k],
+            clear: (k) => { delete this.blackboard.notes[k]; }
+        };
+    }
+
+    // ── Consensus Voting ──
+
+    /**
+     * Registers a vote from an agent.
+     * Uses weighted consensus: Strategist > Auditor > Engine.
+     * Multiple agents voting the same strategy creates a supermajority override.
+     */
+    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor', strategy: CouncilStrategy, reason: string) {
+        this.votes.push({
+            agent,
+            strategy,
+            reason,
+            timestamp: Date.now()
+        });
+
+        // Consensus Logic: Check recent votes (last 3) for agreement
+        const recentVotes = this.votes.slice(-3);
+        const strategyCounts: Record<string, number> = {};
+        for (const v of recentVotes) {
+            // Weight: Strategist = 2, Auditor = 1.5, Engine = 1
+            const weight = v.agent === 'Strategist' ? 2 : v.agent === 'Auditor' ? 1.5 : 1;
+            strategyCounts[v.strategy] = (strategyCounts[v.strategy] || 0) + weight;
+        }
+
+        // Find the winning strategy by weighted vote
+        let winningStrategy = strategy;
+        let maxWeight = 0;
+        for (const [s, w] of Object.entries(strategyCounts)) {
+            if (w > maxWeight) {
+                maxWeight = w;
+                winningStrategy = s as CouncilStrategy;
+            }
+        }
+
+        this.setStrategy(winningStrategy, `Consensus: ${agent} voted ${strategy} — "${reason}"`);
+    }
+
+    public setMood(mood: CouncilMood) {
+        if (this.currentMood !== mood) {
+            this.moodHistory.push(mood);
+            if (this.moodHistory.length > 10) {
+                this.moodHistory = this.moodHistory.slice(-10);
+            }
+            this.currentMood = mood;
+            this.blackboard.write('moodHistory', [...this.moodHistory]);
+        }
+    }
+
+    public getMood(): CouncilMood {
+        return this.currentMood;
+    }
+
+    public getMoodColor(): string {
+        switch (this.currentMood) {
+            case 'AGGRESSIVE': return '#FF4500'; // OrangeRed
+            case 'CAUTIOUS': return '#32CD32'; // LimeGreen
+            case 'INQUISITIVE': return '#1E90FF'; // DodgerBlue
+            case 'ZEN': return '#00FFFF'; // Cyan
+            default: return '#FFFFFF';
+        }
+    }
+
+    public getMemory(): HiveMemory {
+        return this.memory;
+    }
+
+    public updateMemory(update: Partial<HiveMemory>) {
+        this.memory = { ...this.memory, ...update };
+    }
+
+    // ── Tool History Tracking ──
+
+    /**
+     * Records a tool call name for loop/stall detection.
+     */
+    public recordToolCall(name: string) {
+        this.memory.toolHistory.push(name);
+        this.lastToolTimestamp = Date.now();
+        // Keep last 20 for pattern analysis
+        if (this.memory.toolHistory.length > 20) {
+            this.memory.toolHistory = this.memory.toolHistory.slice(-20);
+        }
+    }
+
+    /**
+     * Records a rich tool execution with duration, success, and optional file path.
+     */
+    public recordToolExecution(name: string, durationMs: number, success: boolean, filePath?: string) {
+        const execution: ToolExecution = {
+            name,
+            durationMs,
+            success,
+            timestamp: Date.now(),
+            filePath
+        };
+        this.memory.toolExecutions.push(execution);
+        if (this.memory.toolExecutions.length > 30) {
+            this.memory.toolExecutions = this.memory.toolExecutions.slice(-30);
+        }
+
+        // Recovery detection: if this succeeded and we had a recent failure on same file
+        if (success && this.lastFailureKey && filePath) {
+            this.recordRecovery(this.lastFailureKey, name);
+            this.lastFailureKey = null;
+        }
+        if (!success && filePath) {
+            this.lastFailureKey = `${name}:${filePath}`;
+        }
+
+        // Cool-down counter decrement
+        if (this.panicRecoveryTurns > 0) {
+            this.panicRecoveryTurns--;
+        }
+    }
+
+    public getToolHistory(): string[] {
+        return this.memory.toolHistory;
+    }
+
+    public getToolExecutions(): ToolExecution[] {
+        return this.memory.toolExecutions;
+    }
+
+    /**
+     * Returns average tool execution duration in ms (last 10 tools).
+     */
+    public getAverageToolSpeed(): number {
+        const recent = this.memory.toolExecutions.slice(-10);
+        if (recent.length === 0) return 0;
+        return Math.round(recent.reduce((sum, t) => sum + t.durationMs, 0) / recent.length);
+    }
+
+    // ── Error Hotspot Tracking (with Message Memory) ──
+
+    /**
+     * Records an error against a specific file, storing error messages for diagnostic context.
+     */
+    public recordError(file: string, message: string, toolName?: string) {
+        this.memory.errorHotspots[file] = (this.memory.errorHotspots[file] || 0) + 1;
+
+        // Store last 3 error messages per file for diagnostic context
+        if (!this.memory.errorMessages[file]) {
+            this.memory.errorMessages[file] = [];
+        }
+        this.memory.errorMessages[file].push(message.substring(0, 200)); // Truncate to save memory
+        if (this.memory.errorMessages[file].length > 3) {
+            this.memory.errorMessages[file] = this.memory.errorMessages[file].slice(-3);
+        }
+
+        // Track failure key for recovery detection
+        if (toolName) {
+            this.lastFailureKey = `${toolName}:${file}`;
+        }
+
+        // Reset success streak on error
+        this.memory.successStreak = 0;
+        this.blackboard.write('lastErrorSummary', `${file}: ${message.substring(0, 100)}`);
+    }
+
+    /**
+     * Gets the error count for a specific file.
+     */
+    public getErrorCount(file: string): number {
+        return this.memory.errorHotspots[file] || 0;
+    }
+
+    /**
+     * Gets the stored error messages for a specific file.
+     */
+    public getErrorMessages(file: string): string[] {
+        return this.memory.errorMessages[file] || [];
+    }
+
+    // ── Success Tracking ──
+
+    /**
+     * Records a successful tool execution in the Council's awareness.
+     */
+    public recordSuccess() {
+        this.memory.successStreak++;
+        if (this.memory.successStreak > this.comboPeak) {
+            this.comboPeak = this.memory.successStreak;
+            this.blackboard.write('comboPeak', this.comboPeak);
+        }
+        this.blackboard.write('comboStreak', this.memory.successStreak);
+    }
+
+    /**
+     * Gets the current success streak.
+     */
+    public getSuccessStreak(): number {
+        return this.memory.successStreak;
+    }
+
+    // ── Dynamic Flow State ──
+
+    /**
+     * Adjusts the flow state by a delta, clamped to 0-100.
+     * Positive delta = success momentum. Negative delta = friction.
+     */
+    public updateFlowState(delta: number) {
+        this.memory.flowState = Math.max(0, Math.min(100, this.memory.flowState + delta));
+    }
+
+    public getFlowState(): number {
+        return this.memory.flowState;
+    }
+
+    /**
+     * Decays flow state if no tool calls have happened recently.
+     * Called by the Engine at the start of each turn to detect staleness.
+     */
+    public decayFlowIfStale() {
+        const elapsed = Date.now() - this.lastToolTimestamp;
+        const intervals = Math.floor(elapsed / 30000); // 30s intervals
+        if (intervals > 0) {
+            const decay = intervals * 5;
+            this.updateFlowState(-decay);
+        }
+    }
+
+    // ── Adaptive Thresholds ──
+
+    /**
+     * Returns a dynamic error threshold based on the current mood.
+     * AGGRESSIVE = higher tolerance, CAUTIOUS = lower tolerance.
+     */
+    public getAdaptiveErrorThreshold(): number {
+        switch (this.currentMood) {
+            case 'AGGRESSIVE': return 5;
+            case 'CAUTIOUS': return 2;
+            case 'INQUISITIVE': return 3;
+            case 'ZEN': return 4;
+            default: return 3;
+        }
+    }
+
+    // ── Blackboard File Context ──
+
+    /**
+     * Records that a file was recently read/viewed.
+     */
+    public recordFileContext(filePath: string) {
+        this.memory.lastActiveFile = filePath;
+        // Deduplicate and keep last 10
+        this.memory.recentFiles = this.memory.recentFiles.filter(f => f !== filePath);
+        this.memory.recentFiles.push(filePath);
+        if (this.memory.recentFiles.length > 10) {
+            this.memory.recentFiles = this.memory.recentFiles.slice(-10);
+        }
+        this.blackboard.write('lastFile', filePath);
+    }
+
+    /**
+     * Returns the list of recently read files.
+     */
+    public getRecentFiles(): string[] {
+        return this.memory.recentFiles;
+    }
+
+    /**
+     * Checks if a file has been recently read.
+     */
+    public hasRecentlyRead(filePath: string): boolean {
+        return this.memory.recentFiles.includes(filePath);
+    }
+
+    /**
+     * Sets the current strategy and logs it.
+     */
+    private setStrategy(strategy: CouncilStrategy, reason: string) {
+        if (this.currentStrategy !== strategy) {
+            this.currentStrategy = strategy;
+            this.strategyHistory.push({ strategy, reason, timestamp: Date.now() });
+            console.log(`[MarieCouncil] Strategy Shift: ${strategy} because "${reason}"`);
+
+            // Mood shift based on strategy
+            if (strategy === 'DEBUG') this.setMood('CAUTIOUS');
+            if (strategy === 'EXECUTE') this.setMood('AGGRESSIVE');
+            if (strategy === 'RESEARCH') this.setMood('INQUISITIVE');
+            if (strategy === 'HYPE') this.setMood('ZEN');
+        }
+    }
+
+    /**
+     * Gets the current effective strategy.
+     */
+    public getStrategy(): CouncilStrategy {
+        return this.currentStrategy;
+    }
+
+    /**
+     * Gets a user-friendly status message about the council's state.
+     */
+    public getStatusMessage(): string {
+        const lastVote = this.votes[this.votes.length - 1];
+        if (!lastVote) return "Council is assembling...";
+        return `${lastVote.agent} voted for ${lastVote.strategy}: "${lastVote.reason}"`;
+    }
+
+    // ── Health Assessment ──
+
+    /**
+     * Analyses recent history to detect loops, stalls, or sustained success.
+     */
+    public assessHealth(toolHistory: string[], errorCount: number): CouncilStrategy {
+        // 1. PANIC Check — sustained failure
+        if (errorCount >= 4) {
+            this.registerVote('Strategist', 'PANIC', 'Critical failure threshold exceeded. Full stop.');
+            return 'PANIC';
+        }
+
+        // 2. Debug Check — errors are mounting
+        if (errorCount >= 2) {
+            this.registerVote('Strategist', 'DEBUG', 'Errors are mounting. Cooling down.');
+            return 'DEBUG';
+        }
+
+        // 3. Triple Repeat (A-A-A = stall)
+        if (toolHistory.length >= 3) {
+            const last3 = toolHistory.slice(-3);
+            if (last3[0] === last3[1] && last3[1] === last3[2]) {
+                this.registerVote('Strategist', 'RESEARCH', `Stall detected: ${last3[0]} called 3x in a row.`);
+                return 'RESEARCH';
+            }
+        }
+
+        // 4. A-B-A-B Loop Check
+        if (toolHistory.length >= 4) {
+            const last4 = toolHistory.slice(-4);
+            if (last4[0] === last4[2] && last4[1] === last4[3]) {
+                this.registerVote('Strategist', 'RESEARCH', 'Loop pattern detected. Need fresh context.');
+                return 'RESEARCH';
+            }
+        }
+
+        // 5. Sliding Window Diversity — last 6 tools, < 3 unique = low creativity
+        if (toolHistory.length >= 6) {
+            const last6 = toolHistory.slice(-6);
+            const unique = new Set(last6).size;
+            if (unique < 3) {
+                this.registerVote('Strategist', 'RESEARCH', `Low tool diversity (${unique} unique in last 6). Consider fresh approach.`);
+                return 'RESEARCH';
+            }
+        }
+
+        // 6. Success Momentum Detection — sustained velocity triggers HYPE
+        const momentum = this.assessMomentum();
+        if (momentum === 'HYPE') {
+            return 'HYPE';
+        }
+
+        // 7. Flow-based mood auto-correction
+        if (this.memory.flowState < 20) {
+            this.setMood('CAUTIOUS');
+        }
+
+        return 'EXECUTE';
+    }
+
+    // ── Momentum Assessment ──
+
+    /**
+     * Detects sustained high velocity and returns HYPE if conditions are met.
+     * Conditions: success streak ≥ 8, flow ≥ 75, no recent errors.
+     */
+    public assessMomentum(): CouncilStrategy | null {
+        if (
+            this.memory.successStreak >= 8 &&
+            this.memory.flowState >= 75 &&
+            this.currentStrategy !== 'DEBUG' &&
+            this.currentStrategy !== 'PANIC'
+        ) {
+            this.registerVote('Strategist', 'HYPE', `Sustained velocity: ${this.memory.successStreak} consecutive successes at flow ${this.memory.flowState}.`);
+            return 'HYPE';
+        }
+        return null;
+    }
+
+    // ── Heartbeat ──
+
+    /**
+     * Returns a compact live state for periodic emission.
+     * Cheaper than a full snapshot — designed for high-frequency polling.
+     */
+    public getHeartbeat(): {
+        strategy: CouncilStrategy;
+        mood: CouncilMood;
+        flow: number;
+        streak: number;
+        errors: number;
+        toolCount: number;
+    } {
+        const totalErrors = Object.values(this.memory.errorHotspots).reduce((a, b) => a + b, 0);
+        return {
+            strategy: this.currentStrategy,
+            mood: this.currentMood,
+            flow: this.memory.flowState,
+            streak: this.memory.successStreak,
+            errors: totalErrors,
+            toolCount: this.memory.toolHistory.length
+        };
+    }
+
+    // ── Council Snapshot ──
+
+    /**
+     * Returns a serializable snapshot of the Council's state.
+     * Used by Scribe, telemetry, and system prompt injection.
+     */
+    public getSnapshot(): {
+        strategy: CouncilStrategy;
+        mood: CouncilMood;
+        flowState: number;
+        errorHotspots: Record<string, number>;
+        toolHistoryLength: number;
+        recentFiles: string[];
+        lastVote?: string;
+        strategyTimeline: { strategy: string, reason: string, ago: string }[];
+        comboPeak: number;
+        successStreak: number;
+        moodHistory: CouncilMood[];
+    } {
+        const now = Date.now();
+        const lastVote = this.votes[this.votes.length - 1];
+
+        // Build strategy timeline (last 5 shifts with relative timestamps)
+        const timeline = this.strategyHistory.slice(-5).map(s => ({
+            strategy: s.strategy,
+            reason: s.reason,
+            ago: `${Math.round((now - s.timestamp) / 1000)}s ago`
+        }));
+
+        return {
+            strategy: this.currentStrategy,
+            mood: this.currentMood,
+            flowState: this.memory.flowState,
+            errorHotspots: { ...this.memory.errorHotspots },
+            toolHistoryLength: this.memory.toolHistory.length,
+            recentFiles: [...this.memory.recentFiles],
+            lastVote: lastVote ? `${lastVote.agent}: ${lastVote.strategy} — ${lastVote.reason}` : undefined,
+            strategyTimeline: timeline,
+            comboPeak: this.comboPeak,
+            successStreak: this.memory.successStreak,
+            moodHistory: [...this.moodHistory]
+        };
+    }
+
+    // ── Predictive Failure Detection ──
+
+    /**
+     * Predicts if a tool+file combo is likely to fail based on recent history.
+     * Returns a warning string if pattern detected, null otherwise.
+     */
+    public predictFailure(toolName: string, filePath?: string): string | null {
+        if (!filePath) return null;
+
+        // Check: same tool failed on same file 2+ times recently
+        const recentFailures = this.memory.toolExecutions
+            .slice(-15)
+            .filter(t => !t.success && t.name === toolName && t.filePath === filePath);
+
+        if (recentFailures.length >= 2) {
+            const lastError = this.memory.errorMessages[filePath]?.slice(-1)[0] || 'unknown';
+            return `⚠️ PREDICTED FAILURE: ${toolName} has failed ${recentFailures.length}x on ${filePath}. Last error: ${lastError}. Consider a DIFFERENT tool or file.`;
+        }
+
+        return null;
+    }
+
+    // ── Recovery Pattern Memory ──
+
+    /**
+     * Records a successful recovery path: error key → recovery tool.
+     */
+    public recordRecovery(errorKey: string, recoveryTool: string) {
+        const existing = this.recoveryPatterns.get(errorKey);
+        if (existing) {
+            existing.count++;
+            existing.recoveryTool = recoveryTool;
+        } else {
+            const parts = errorKey.split(':');
+            this.recoveryPatterns.set(errorKey, {
+                failedTool: parts[0] || 'unknown',
+                recoveryTool,
+                count: 1
+            });
+        }
+    }
+
+    /**
+     * Gets a recovery hint for a given error pattern.
+     */
+    public getRecoveryHint(toolName: string, filePath?: string): string | null {
+        if (!filePath) return null;
+        const key = `${toolName}:${filePath}`;
+        const pattern = this.recoveryPatterns.get(key);
+        if (pattern && pattern.count >= 1) {
+            return `💡 RECOVERY HINT: When ${pattern.failedTool} fails on this file, ${pattern.recoveryTool} has worked ${pattern.count} time(s). Try that approach.`;
+        }
+        return null;
+    }
+
+    /**
+     * Gets all recorded recovery patterns for reporting.
+     */
+    public getRecoveryPatterns(): Array<{ errorKey: string, failedTool: string, recoveryTool: string, count: number }> {
+        return Array.from(this.recoveryPatterns.entries()).map(([key, val]) => ({
+            errorKey: key,
+            ...val
+        }));
+    }
+
+    // ── Session Momentum Score ──
+
+    /**
+     * Computes a composite 0-100 session score combining flow, streak, error rate, diversity, and speed.
+     */
+    public getSessionScore(): { score: number; grade: 'S' | 'A' | 'B' | 'C' | 'F'; breakdown: { flowComponent: number; streakComponent: number; errorComponent: number; diversityComponent: number; speedComponent: number } } {
+        const execs = this.memory.toolExecutions;
+        const total = execs.length;
+
+        const flowComponent = Math.round(this.memory.flowState * 0.25);
+        const streakComponent = Math.round(Math.min(this.memory.successStreak / 20, 1) * 25);
+
+        const failCount = total > 0 ? execs.filter(t => !t.success).length : 0;
+        const errorRate = total > 0 ? failCount / total : 0;
+        const errorComponent = Math.round((1 - errorRate) * 20);
+
+        const recent10 = execs.slice(-10);
+        const uniqueTools = new Set(recent10.map(t => t.name)).size;
+        const diversityComponent = recent10.length > 0 ? Math.round((uniqueTools / Math.min(recent10.length, 8)) * 15) : 8;
+
+        const avgSpeed = this.getAverageToolSpeed();
+        let speedComponent = 8;
+        if (avgSpeed > 0 && avgSpeed < 1000) speedComponent = 15;
+        else if (avgSpeed < 2000) speedComponent = 12;
+        else if (avgSpeed < 5000) speedComponent = 8;
+        else if (avgSpeed >= 5000) speedComponent = 3;
+
+        const score = Math.min(100, flowComponent + streakComponent + errorComponent + diversityComponent + speedComponent);
+
+        let grade: 'S' | 'A' | 'B' | 'C' | 'F';
+        if (score >= 90) grade = 'S';
+        else if (score >= 75) grade = 'A';
+        else if (score >= 55) grade = 'B';
+        else if (score >= 35) grade = 'C';
+        else grade = 'F';
+
+        return { score, grade, breakdown: { flowComponent, streakComponent, errorComponent, diversityComponent, speedComponent } };
+    }
+
+    // ── Anti-Tunnel-Vision ──
+
+    /**
+     * Detects if the AI is fixated on too few files given multiple objectives.
+     */
+    public detectTunnelVision(objectiveCount: number): string | null {
+        if (objectiveCount < 3) return null;
+
+        const recent = this.memory.toolExecutions.slice(-10);
+        if (recent.length < 5) return null;
+
+        const uniqueFiles = new Set(recent.filter(t => t.filePath).map(t => t.filePath)).size;
+        if (uniqueFiles <= 1 && recent.length >= 8) {
+            return `👁️ TUNNEL VISION: You've only touched ${uniqueFiles} file(s) in the last ${recent.length} actions, but you have ${objectiveCount} objectives. Broaden your focus.`;
+        }
+        return null;
+    }
+
+    // ── PANIC Cool-Down ──
+
+    public activatePanicCoolDown(turns: number = 3) {
+        this.panicRecoveryTurns = turns;
+    }
+
+    public isInCoolDown(): boolean {
+        return this.panicRecoveryTurns > 0;
+    }
+}

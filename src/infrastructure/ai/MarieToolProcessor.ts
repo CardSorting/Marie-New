@@ -5,6 +5,7 @@ import { RitualService } from "../../domain/joy/RitualService";
 import { getStringArg } from "../tools/ToolUtils";
 import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
 import { MarieGhostService } from "../../services/MarieGhostService.js";
+import { MarieCouncil } from "./MarieCouncil";
 
 /**
  * Handles the validation and execution of AI tool calls.
@@ -13,7 +14,8 @@ export class MarieToolProcessor {
     constructor(
         private toolRegistry: ToolRegistry,
         private tracker: MarieProgressTracker,
-        private approvalRequester: (name: string, input: any, diff?: { old: string, new: string }) => Promise<boolean>
+        private approvalRequester: (name: string, input: any, diff?: { old: string, new: string }) => Promise<boolean>,
+        private council?: MarieCouncil
     ) { }
 
     public async process(toolCall: { id: string, name: string, input: any, repaired?: boolean }): Promise<string> {
@@ -122,6 +124,37 @@ export class MarieToolProcessor {
 
             // Constructive Feedback Layer
             let helpfulMsg = `Error executing ${name}: ${rawMsg}`;
+
+            // Council-Aware Error Hotspot Hint (with Error Memory)
+            if (this.council) {
+                const toolInput = toolCall.input;
+                const filePath = toolInput?.path || toolInput?.targetFile || toolInput?.file;
+                if (filePath) {
+                    const hotspotCount = this.council.getErrorCount(filePath);
+                    if (hotspotCount >= 2) {
+                        helpfulMsg += `\n\n🔥 ERROR HOTSPOT: This file (${filePath}) has failed ${hotspotCount} times. Strongly consider a DIFFERENT approach or file.`;
+
+                        // Include recent error messages for diagnostic context
+                        const recentErrors = this.council.getErrorMessages(filePath);
+                        if (recentErrors.length > 0) {
+                            helpfulMsg += `\n📋 Previous errors on this file:`;
+                            for (const err of recentErrors.slice(-2)) {
+                                helpfulMsg += `\n  - ${err}`;
+                            }
+                        }
+                    }
+                }
+                const flow = this.council.getFlowState();
+                if (flow < 30) {
+                    helpfulMsg += `\n⚠️ Low flow state (${flow}/100). Simplify your next action.`;
+                }
+
+                // Mood-aware hint
+                const mood = this.council.getMood();
+                if (mood === 'CAUTIOUS') {
+                    helpfulMsg += `\n🛡️ Council mood: CAUTIOUS. Read before writing. Verify before acting.`;
+                }
+            }
 
             if (rawMsg.includes("ENOENT") || rawMsg.includes("no such file")) {
                 helpfulMsg += `\n\n💡 Reflection Hint: The file or directory does not exist. Use 'list_dir' to verify the path or 'grep_search' to locate it.`;

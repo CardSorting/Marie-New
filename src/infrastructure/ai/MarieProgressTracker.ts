@@ -95,6 +95,7 @@ export class MarieProgressTracker {
             passHistory: this.run.passHistory ? [...this.run.passHistory] : undefined,
             metrics: this.run.metrics ? { ...this.run.metrics } : undefined,
             heuristicFixes: this.run.heuristicFixes ? [...this.run.heuristicFixes] : undefined,
+            councilSnapshot: this.run.councilSnapshot,
             elapsedMs: Date.now() - this.run.startedAt,
         });
     }

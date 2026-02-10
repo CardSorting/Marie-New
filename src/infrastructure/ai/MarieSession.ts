@@ -14,11 +14,11 @@ export class MarieSession {
         private tracker?: MarieProgressTracker
     ) { }
 
-    public async *executeLoop(messages: any[], signal?: AbortSignal): AsyncGenerator<AIStreamEvent> {
+    public async *executeLoop(messages: any[], signal?: AbortSignal, councilSnapshot?: { strategy: string; mood: string; flowState: number; errorHotspots: Record<string, number> }): AsyncGenerator<AIStreamEvent> {
         const params = {
             model: ConfigService.getModel(),
             max_tokens: 2048,
-            messages: await ContextManager.manage(messages, this.provider),
+            messages: await ContextManager.manage(messages, this.provider, councilSnapshot),
             system: SYSTEM_PROMPT,
         } as any;
 
