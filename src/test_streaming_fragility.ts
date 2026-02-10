@@ -106,6 +106,16 @@ async function runTests() {
             name: "Standard Content (No Tools)",
             chunks: ["Just text"],
             expectTool: null
+        },
+        {
+            name: "Markdown JSON (No Tags) - REPRODUCTION",
+            chunks: [
+                "I will read the file.\n",
+                "```json\n",
+                "{\"name\": \"read_file\", \"input\": {\"path\": \"foo.ts\"}}\n",
+                "```"
+            ],
+            expectTool: "read_file"
         }
     ];
 
@@ -116,14 +126,24 @@ async function runTests() {
         let foundTool: string | null = null;
         let capturedArgs = "";
 
+        let fullContent = "";
         for (const chunk of test.chunks) {
+            fullContent += chunk;
             const events = parser.processContent(chunk);
             for (const event of events) {
                 if (event.type === 'tool_call_delta') {
                     foundTool = event.name || foundTool;
                     if (event.argumentsDelta) capturedArgs = event.argumentsDelta;
-                    // Note: Parser emits full args in delta for Llama
                 }
+            }
+        }
+
+        // Finalize parser
+        const finalEvents = parser.finalize(fullContent);
+        for (const event of finalEvents) {
+            if (event.type === 'tool_call_delta') {
+                foundTool = event.name || foundTool;
+                if (event.argumentsDelta) capturedArgs = event.argumentsDelta;
             }
         }
 

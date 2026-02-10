@@ -289,6 +289,15 @@ export class OpenRouterProvider implements AIProvider {
                 reader.releaseLock();
             }
 
+            // Finalize parser to catch truncated tool calls
+            const finalEvents = streamParser!.finalize(fullContent);
+            if (finalEvents.length > 0) {
+                console.log(`[Marie] Parser finalized with ${finalEvents.length} additional events.`);
+                for (const event of finalEvents) {
+                    onUpdate(event);
+                }
+            }
+
             const endTime = Date.now();
             onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
 
@@ -342,21 +351,27 @@ export class OpenRouterProvider implements AIProvider {
                 throw new Error("AI attempted tool call(s) but they were all malformed or failed to parse. 🧘‍♂️");
             }
 
-            // Defensive: If parser says it was in tool mode but we found no calls in indexed toolCalls
-            if (streamParser!.getLlamaToolMode()) {
-                const fallback = JsonUtils.extractToolCall(fullContent);
-                if (fallback) {
+            // Defensive: If parser says it was in tool mode (or if we have no tools yet)
+            // check for fallback extraction from full content.
+            const fallback = JsonUtils.extractToolCall(fullContent);
+            if (fallback) {
+                const alreadyExists = Object.values(toolCalls).some(tc =>
+                    tc.name === fallback.name &&
+                    (tc.arguments === JSON.stringify(fallback.input) || tc.arguments.includes(JSON.stringify(fallback.input)))
+                );
+
+                if (!alreadyExists) {
+                    console.log(`[Marie] Fallback tool extraction successful: ${fallback.name}`);
                     return {
                         role: "assistant",
                         content: fullContent,
                         tool_uses: [{
-                            id: fallback.id || `call_${Date.now()}`,
+                            id: fallback.id || `call_${Date.now()}_fallback`,
                             name: fallback.name,
                             input: fallback.input
                         }]
                     };
                 }
-                throw new Error("AI attempted a tool call but it was malformed or failed to parse. 🧘‍♂️");
             }
 
             return {

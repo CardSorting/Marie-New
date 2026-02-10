@@ -134,36 +134,44 @@ export class OpenRouterStreamParser {
      */
     public finalize(fullContent: string): AIStreamEvent[] {
         const events: AIStreamEvent[] = [];
-        if (this.llamaToolMode || this.llamaBuffer.trim()) {
-            // Attempt extraction from buffer first
-            let extracted = JsonUtils.extractToolCall(this.llamaBuffer);
 
-            // If buffer fails, attempt extraction from full content as a last resort
-            if (!extracted) {
-                extracted = JsonUtils.extractToolCall(fullContent);
+        // 1. Attempt extraction from buffer if we were in tool mode or buffer has content
+        let extracted = (this.llamaToolMode || this.llamaBuffer.trim())
+            ? JsonUtils.extractToolCall(this.llamaBuffer)
+            : null;
+
+        // 2. If buffer fails or wasn't applicable, attempt extraction from full content as a last resort
+        // This catches models that output raw JSON without any tags at all.
+        if (!extracted) {
+            extracted = JsonUtils.extractToolCall(fullContent);
+        }
+
+        if (extracted) {
+            const id = extracted.id || `call_${Date.now()}_${this.indexCount}_final`;
+            // Avoid duplicate events if this tool was already emitted during the stream
+            const alreadyCollected = Object.values(this.toolCalls).some(tc =>
+                tc.name === extracted!.name &&
+                (tc.arguments === JSON.stringify(extracted!.input) || tc.arguments.includes(JSON.stringify(extracted!.input)))
+            );
+
+            if (!alreadyCollected) {
+                events.push({
+                    type: "tool_call_delta",
+                    index: this.indexCount,
+                    id: id,
+                    name: extracted.name,
+                    argumentsDelta: JSON.stringify(extracted.input)
+                });
+
+                this.toolCalls[this.indexCount] = {
+                    id: id,
+                    name: extracted.name,
+                    arguments: JSON.stringify(extracted.input)
+                };
+                this.indexCount++;
             }
-
-            if (extracted) {
-                const id = extracted.id || `call_${Date.now()}_${this.indexCount}_final`;
-                if (!Object.values(this.toolCalls).some(tc => tc.name === extracted!.name && tc.arguments === JSON.stringify(extracted!.input))) {
-                    events.push({
-                        type: "tool_call_delta",
-                        index: this.indexCount,
-                        id: id,
-                        name: extracted.name,
-                        argumentsDelta: JSON.stringify(extracted.input)
-                    });
-
-                    this.toolCalls[this.indexCount] = {
-                        id: id,
-                        name: extracted.name,
-                        arguments: JSON.stringify(extracted.input)
-                    };
-                    this.indexCount++;
-                }
-                this.llamaToolMode = false;
-                this.llamaBuffer = "";
-            }
+            this.llamaToolMode = false;
+            this.llamaBuffer = "";
         }
         return events;
     }
