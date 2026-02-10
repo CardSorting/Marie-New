@@ -33,4 +33,19 @@ export class StringUtils {
         if (maxLength === 0) return 1.0;
         return (maxLength - this.levenshtein(a, b)) / maxLength;
     }
+
+    /**
+     * Safely extracts text from AI message content which can be a string or array of blocks.
+     */
+    static extractText(content: any): string {
+        if (content === null || content === undefined) return '';
+        if (typeof content === 'string') return content;
+        if (Array.isArray(content)) {
+            return content
+                .filter(block => block && block.type === 'text')
+                .map(block => block.text || '')
+                .join(' ');
+        }
+        return '';
+    }
 }

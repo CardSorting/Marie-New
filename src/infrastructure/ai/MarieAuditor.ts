@@ -7,6 +7,7 @@ import { MarieEventDispatcher } from "./MarieEventDispatcher";
 import { AUDITOR_SYSTEM_PROMPT } from "../../prompts";
 import { ConfigService } from "../config/ConfigService";
 import { MarieCouncil } from "./MarieCouncil";
+import { StringUtils } from "../../plumbing/utils/StringUtils";
 
 export class MarieAuditor {
     constructor(
@@ -127,7 +128,10 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
 
         try {
             // Attempt to parse JSON from result string (it might be wrapped in markdown blocks)
-            const cleanJson = result.replace(/```json/g, '').replace(/```/g, '').trim();
+            const textContent = StringUtils.extractText(result);
+            if (!textContent) return 'verified';
+
+            const cleanJson = textContent.replace(/```json/g, '').replace(/```/g, '').trim();
             const parsed = JSON.parse(cleanJson);
 
             if (parsed.status === 'verified') {
@@ -138,9 +142,10 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
             }
         } catch (e) {
             // Fallback for non-JSON responses (legacy)
-            if (result.includes("VERIFIED")) {
-                if (result.includes("Evidence:")) {
-                    const advice = result.split("Evidence:")[1].trim();
+            const textContent = StringUtils.extractText(result);
+            if (textContent.includes("VERIFIED")) {
+                if (textContent.includes("Evidence:")) {
+                    const advice = textContent.split("Evidence:")[1].trim();
                     tracker.setObjectiveEvidence(obj.id, advice);
                 }
                 return 'verified';
@@ -172,21 +177,19 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
             });
 
             const content = response.content;
-            if (typeof content === 'string') {
-                // Phase 11: Allow JSON pass-through if it looks like JSON
-                if (content.trim().startsWith('{') || content.includes('```json')) {
-                    return content;
-                }
-
-                // Check for generic "VERIFIED" (Legacy support)
-                if (content.includes("VERIFIED")) {
-                    if (content.includes("Evidence:")) {
-                        return "Verified with evidence:" + content.split("Evidence:")[1].trim();
-                    }
-                    return null;
-                }
-                if (content.includes("REJECTED:")) return content.split("REJECTED:")[1].trim();
+            const textContent = StringUtils.extractText(content);
+            if (textContent.trim().startsWith('{') || textContent.includes('```json')) {
+                return textContent;
             }
+
+            // Check for generic "VERIFIED" (Legacy support)
+            if (textContent.includes("VERIFIED")) {
+                if (textContent.includes("Evidence:")) {
+                    return "Verified with evidence:" + textContent.split("Evidence:")[1].trim();
+                }
+                return null;
+            }
+            if (textContent.includes("REJECTED:")) return textContent.split("REJECTED:")[1].trim();
 
             if (Array.isArray(content)) {
                 // If the array contains a text block that looks like JSON, return it
@@ -226,7 +229,7 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
             }
 
             // If we got text and no tools (fallback):
-            const text = Array.isArray(content) ? (content[0]?.text || "") : content;
+            const text = StringUtils.extractText(content);
             if (text.trim().startsWith('{') || text.includes('```json')) return text;
 
             if (text.includes("VERIFIED")) {

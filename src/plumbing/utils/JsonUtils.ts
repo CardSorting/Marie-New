@@ -14,7 +14,8 @@ export class JsonUtils {
      * Repairs truncated or unclosed JSON strings.
      * Returns the repaired string and a flag indicating if any changes were made.
      */
-    public static repairJsonDetailed(json: string): { repaired: string, wasFixed: boolean } {
+    public static repairJsonDetailed(json: any): { repaired: string, wasFixed: boolean } {
+        if (typeof json !== 'string') return { repaired: "{}", wasFixed: false };
         let repaired = json.trim();
         if (!repaired) return { repaired: "{}", wasFixed: false };
 
@@ -80,7 +81,8 @@ export class JsonUtils {
      * Attempts to extract a tool call from a string that might be wrapped in tags,
      * contains noise, or use non-standard formats.
      */
-    public static extractToolCall(text: string): ExtractedToolCall | null {
+    public static extractToolCall(text: any): ExtractedToolCall | null {
+        if (typeof text !== 'string') return null;
         let contentToParse = text;
         let isLlama = false;
         let toolName = "";

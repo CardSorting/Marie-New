@@ -222,7 +222,7 @@ export class MarieEngine {
                 }
             }
 
-            finalContent = typeof content === 'string' ? content : (content[0]?.text || "");
+            finalContent = StringUtils.extractText(content);
 
             if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5) {
                 messages.push({ role: "user", content: "⚠️ SYSTEM ALERT: Objectives remain incomplete. Please continue until verified." });

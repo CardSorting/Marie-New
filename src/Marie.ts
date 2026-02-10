@@ -11,6 +11,7 @@ import { MarieCallbacks, RunTelemetry } from "./domain/marie/MarieTypes";
 import { registerMarieTools } from "./infrastructure/tools/MarieToolDefinitions";
 import { JoyAutomationService } from "./services/JoyAutomationService";
 import { JoyService } from "./services/JoyService";
+import { StringUtils } from "./plumbing/utils/StringUtils";
 
 export class Marie {
     private provider: AIProvider | undefined;
@@ -102,8 +103,8 @@ export class Marie {
         }
     }
 
-    private generateSessionTitle(firstMessage: string): string {
-        const text = firstMessage.trim();
+    private generateSessionTitle(firstMessage: any): string {
+        const text = StringUtils.extractText(firstMessage).trim();
         if (text.length > 30) {
             return text.substring(0, 27) + '...';
         }
@@ -273,8 +274,11 @@ export class Marie {
                 async () => { }
             );
 
-            if (summary && summary.length < 60) {
+            if (summary && typeof summary === 'string' && summary.length < 60) {
                 await this.renameSession(id, summary.trim().replace(/^"|"$/g, ''));
+            } else if (summary && summary.length < 60) {
+                const text = StringUtils.extractText(summary).trim();
+                await this.renameSession(id, text.replace(/^"|"$/g, ''));
             }
         } catch (e) {
             console.error("Failed to summarize session", e);
