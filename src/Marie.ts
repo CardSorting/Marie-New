@@ -195,7 +195,7 @@ export class Marie {
         this.automationService.setCurrentRun(run);
 
         // Custom approval requester that bridges to the frontend
-        const approvalRequester = async (name: string, input: any): Promise<boolean> => {
+        const approvalRequester = async (name: string, input: any, diff?: { old: string, new: string }): Promise<boolean> => {
             return new Promise<boolean>((resolve) => {
                 const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
                 this.pendingApprovals.set(requestId, resolve);
@@ -212,7 +212,8 @@ export class Marie {
                         toolInput: input,
                         elapsedMs: tracker.elapsedMs(),
                         reasoning: run.currentContext,
-                        activeObjective
+                        activeObjective,
+                        diff
                     } as any);
                 }
             });

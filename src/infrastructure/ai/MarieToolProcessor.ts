@@ -13,7 +13,7 @@ export class MarieToolProcessor {
     constructor(
         private toolRegistry: ToolRegistry,
         private tracker: MarieProgressTracker,
-        private approvalRequester: (name: string, input: any) => Promise<boolean>
+        private approvalRequester: (name: string, input: any, diff?: { old: string, new: string }) => Promise<boolean>
     ) { }
 
     public async process(toolCall: { id: string, name: string, input: any, repaired?: boolean }): Promise<string> {
@@ -138,8 +138,16 @@ export class MarieToolProcessor {
         run.waitingForApproval = true;
         this.tracker.emitProgressUpdate(`Awaiting approval for ${name}`);
 
+        // Try to construct a diff for preview
+        let diff: { old: string, new: string } | undefined;
+        if (name === 'replace_in_file' && input.targetContent && input.replacementContent) {
+            diff = { old: input.targetContent, new: input.replacementContent };
+        } else if (name === 'write_file' && input.content) {
+            diff = { old: '', new: input.content };
+        }
+
         // Use the callback to request approval via the frontend
-        const approved = await this.approvalRequester(name, input);
+        const approved = await this.approvalRequester(name, input, diff);
 
         run.waitingForApproval = false;
         return approved;

@@ -130,6 +130,7 @@ export function LiveActivityArea({
                             toolInput={approvalRequest.toolInput}
                             reasoning={approvalRequest.reasoning}
                             activeObjective={approvalRequest.activeObjective}
+                            diff={approvalRequest.diff}
                             onRespond={onApprovalRespond}
                         />
                     </div>
