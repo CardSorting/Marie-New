@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { PureStreamParser, PartialToolInput } from '../infrastructure/tools/PureStreamParser.js';
 import { MarieSCMProvider } from './MarieSCMProvider.js';
+import { StringUtils } from '../plumbing/utils/StringUtils.js';
 
 /**
  * Provides inline 'Ghost Text' previews of AI edits and coordinates with SCM for gutter markers.
@@ -104,7 +105,7 @@ export class MarieGhostService {
         }
 
         const range = new vscode.Range(targetLine, 0, targetLine, 0);
-        const previewText = input.replace || input.content || '';
+        const previewText = input.replace || StringUtils.extractText(input.content) || '';
         const textPreview = ` $(sync~spin) Proposed: ${previewText.substring(0, 80).replace(/\n/g, ' ')}...`;
 
         this.activeGhosts.set(toolCallId, { uri: uri.toString(), range, text: textPreview });

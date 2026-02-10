@@ -75,11 +75,19 @@ export class MarieSession {
         const response = await streamPromise;
 
         let finalContent: any = response.content;
+
+        // Robustly merge tool uses into blocks if present
         if (response.tool_uses && response.tool_uses.length > 0) {
             const blocks: any[] = [];
-            if (response.content) {
+
+            // Add existing content (handle both string and block array)
+            if (Array.isArray(response.content)) {
+                blocks.push(...response.content);
+            } else if (response.content) {
                 blocks.push({ type: 'text', text: response.content });
             }
+
+            // Add tool uses
             for (const tool of response.tool_uses) {
                 blocks.push({ type: 'tool_use', ...tool });
             }

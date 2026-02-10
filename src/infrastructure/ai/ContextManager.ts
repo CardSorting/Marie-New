@@ -82,7 +82,8 @@ export class ContextManager {
                 system: SUMMARIZATION_SYSTEM_PROMPT
             });
 
-            const summaryText = summaryResponse.content || "Summary unavailable.";
+            const { StringUtils } = await import('../../plumbing/utils/StringUtils.js');
+            const summaryText = StringUtils.extractText(summaryResponse.content) || "Summary unavailable.";
 
             // Council Preservation: Prepend Council state to the summary so it survives compression
             let councilNote = '';
