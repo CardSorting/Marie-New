@@ -8,6 +8,7 @@ import { AUDITOR_SYSTEM_PROMPT } from "../../prompts";
 import { ConfigService } from "../config/ConfigService";
 import { MarieCouncil } from "./MarieCouncil";
 import { StringUtils } from "../../plumbing/utils/StringUtils";
+import { MarieResponse } from "./MarieResponse";
 
 export class MarieAuditor {
     constructor(
@@ -126,9 +127,11 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
         // Phase 11: Parse JSON Result
         if (result === null) return 'verified'; // Default fallback
 
+        const response = MarieResponse.wrap(result);
+        const textContent = response.getText();
+
         try {
             // Attempt to parse JSON from result string (it might be wrapped in markdown blocks)
-            const textContent = StringUtils.extractText(result);
             if (!textContent) return 'verified';
 
             const cleanJson = textContent.replace(/```json/g, '').replace(/```/g, '').trim();
@@ -142,7 +145,6 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
             }
         } catch (e) {
             // Fallback for non-JSON responses (legacy)
-            const textContent = StringUtils.extractText(result);
             if (textContent.includes("VERIFIED")) {
                 if (textContent.includes("Evidence:")) {
                     const advice = textContent.split("Evidence:")[1].trim();
@@ -169,15 +171,16 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
         }
 
         try {
-            const response = await this.provider.createMessage({
+            const providerResponse = await this.provider.createMessage({
                 model: ConfigService.getModel(),
                 system: systemPrompt || AUDITOR_SYSTEM_PROMPT,
                 messages: messages.map(m => ({ role: m.role, content: m.content })),
                 max_tokens: 1024,
             });
 
-            const content = response.content;
-            const textContent = StringUtils.extractText(content);
+            const response = MarieResponse.wrap(providerResponse.content);
+            const textContent = response.getText();
+
             if (textContent.trim().startsWith('{') || textContent.includes('```json')) {
                 return textContent;
             }
@@ -191,14 +194,15 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
             }
             if (textContent.includes("REJECTED:")) return textContent.split("REJECTED:")[1].trim();
 
-            if (Array.isArray(content)) {
+            if (Array.isArray(response.getRaw())) {
+                const content = response.getRaw();
                 // If the array contains a text block that looks like JSON, return it
-                const textBlock = content.find(c => c.type === 'text');
+                const textBlock = content.find((c: any) => c.type === 'text');
                 if (textBlock && (textBlock.text.trim().startsWith('{') || textBlock.text.includes('```json'))) {
                     return textBlock.text;
                 }
 
-                const toolCalls = content.filter(c => c.type === 'tool_use');
+                const toolCalls = content.filter((c: any) => c.type === 'tool_use');
                 if (toolCalls.length > 0) {
                     const toolResults: any[] = [];
                     for (const toolCall of toolCalls) {
@@ -229,7 +233,7 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
             }
 
             // If we got text and no tools (fallback):
-            const text = StringUtils.extractText(content);
+            const text = response.getText();
             if (text.trim().startsWith('{') || text.includes('```json')) return text;
 
             if (text.includes("VERIFIED")) {

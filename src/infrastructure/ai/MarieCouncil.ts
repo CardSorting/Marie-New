@@ -32,6 +32,7 @@ export interface HiveMemory {
     toolHistory: string[]; // Ordered tool call names for loop detection
     toolExecutions: ToolExecution[]; // Rich execution records with duration + success
     successStreak: number; // Current consecutive success count (combo from Council's perspective)
+    shakyResponseDensity: number; // 0-1 score indicating how often the model fails constraints
 }
 
 export interface BlackboardRoutine {
@@ -62,7 +63,8 @@ export class MarieCouncil {
         recentFiles: [],
         toolHistory: [],
         toolExecutions: [],
-        successStreak: 0
+        successStreak: 0,
+        shakyResponseDensity: 0
     };
     private recoveryPatterns: Map<string, { failedTool: string, recoveryTool: string, count: number }> = new Map();
     private strategyStats: Record<string, { attempts: number, successes: number }> = {};
@@ -300,7 +302,7 @@ export class MarieCouncil {
         return this.memory.errorMessages[file] || [];
     }
 
-    // ── Success Tracking ──
+    // ── Success & Quality Tracking ──
 
     /**
      * Records a successful tool execution in the Council's awareness.
@@ -319,6 +321,30 @@ export class MarieCouncil {
      */
     public getSuccessStreak(): number {
         return this.memory.successStreak;
+    }
+    /**
+     * Records a "shaky" response (e.g. malformed JSON, missing blocks).
+     * Increases density, which may trigger a CAUTIOUS mood shift.
+     */
+    public recordShakyResponse() {
+        // Simple moving average: (current * 0.7) + (1 * 0.3)
+        this.memory.shakyResponseDensity = (this.memory.shakyResponseDensity * 0.7) + 0.3;
+
+        if (this.memory.shakyResponseDensity > 0.5 && this.currentMood !== 'CAUTIOUS') {
+            this.registerVote('Auditor', 'DEBUG', 'High shaky response density. AI model is struggling with constraints.');
+            this.setMood('CAUTIOUS');
+        }
+
+        this.blackboard.write('shakyDensity', Math.round(this.memory.shakyResponseDensity * 100));
+    }
+
+    /**
+     * Records a high-quality, perfectly formed response.
+     * Decays the shaky response density.
+     */
+    public recordQualityResponse() {
+        this.memory.shakyResponseDensity *= 0.8;
+        this.blackboard.write('shakyDensity', Math.round(this.memory.shakyResponseDensity * 100));
     }
 
     // ── Dynamic Flow State ──

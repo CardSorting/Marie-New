@@ -12,6 +12,7 @@ import { registerMarieTools } from "./infrastructure/tools/MarieToolDefinitions"
 import { JoyAutomationService } from "./services/JoyAutomationService";
 import { JoyService } from "./services/JoyService";
 import { StringUtils } from "./plumbing/utils/StringUtils";
+import { MarieResponse } from "./infrastructure/ai/MarieResponse";
 
 export class Marie {
     private provider: AIProvider | undefined;
@@ -104,11 +105,32 @@ export class Marie {
     }
 
     private generateSessionTitle(firstMessage: any): string {
-        const text = StringUtils.extractText(firstMessage).trim();
-        if (text.length > 30) {
-            return text.substring(0, 27) + '...';
+        const response = MarieResponse.wrap(firstMessage);
+        const text = response.getText();
+
+        // Heuristic 1: Look for "Goal: ..." or "Objective: ..."
+        const goalMatch = text.match(/(?:Goal|Objective|Task):\s*([^\n.]+)/i);
+        if (goalMatch && goalMatch[1].trim()) {
+            return this.formatTitle(goalMatch[1].trim());
         }
-        return text || 'New Session';
+
+        // Heuristic 2: Look for first line if it's substantial
+        const lines = text.split('\n').map((l: string) => l.trim()).filter((l: string) => l.length > 5);
+        if (lines.length > 0 && lines[0].length < 60) {
+            return this.formatTitle(lines[0]);
+        }
+
+        // Fallback: Standard truncation
+        const summary = text.trim() || 'New Session';
+        return this.formatTitle(summary);
+    }
+
+    private formatTitle(text: string): string {
+        const clean = text.replace(/^[#\-*\s]+/, '').trim();
+        if (clean.length > 30) {
+            return clean.substring(0, 27) + '...';
+        }
+        return clean || 'New Session';
     }
 
     public async createSession() {

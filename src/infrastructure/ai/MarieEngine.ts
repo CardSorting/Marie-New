@@ -11,6 +11,7 @@ import { MarieScribe } from "./MarieScribe";
 import { MarieStrategist } from "./MarieStrategist";
 import { MarieCouncil } from "./MarieCouncil";
 import { StringUtils } from "../../plumbing/utils/StringUtils";
+import { MarieResponse } from "./MarieResponse";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.
@@ -119,10 +120,18 @@ export class MarieEngine {
             }
 
             const lastMessage = messages[messages.length - 1];
-            const content = lastMessage.content;
+            const response = MarieResponse.wrap(lastMessage.content);
+            const content = response.getRaw();
 
-            if (Array.isArray(content)) {
-                const toolCalls = content.filter(c => c.type === 'tool_use');
+            // Quality Tracking
+            if (response.hasToolCalls()) {
+                this.council.recordQualityResponse();
+            } else if (response.getTrimmed().length < 5 && tracker.getPendingObjectives().length > 0) {
+                this.council.recordShakyResponse();
+            }
+
+            if (response.hasToolCalls()) {
+                const toolCalls = response.getToolCalls();
                 if (toolCalls.length > 0) {
                     const toolResultBlocks: any[] = [];
                     let turnFailureCount = 0;
@@ -147,6 +156,7 @@ export class MarieEngine {
                             if (toolResult.includes('no such file') || toolResult.includes('NOT_FOUND') || toolResult.includes('does not exist')) {
                                 const failedPath = errorFile;
                                 if (failedPath && typeof failedPath === 'string') {
+                                    const snapshot = this.council.getSnapshot();
                                     const recentFiles = snapshot.recentFiles;
                                     let bestMatch: string | undefined;
                                     let bestSim = 0;
@@ -222,7 +232,7 @@ export class MarieEngine {
                 }
             }
 
-            finalContent = StringUtils.extractText(content);
+            finalContent = response.getText();
 
             if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5) {
                 messages.push({ role: "user", content: "⚠️ SYSTEM ALERT: Objectives remain incomplete. Please continue until verified." });
