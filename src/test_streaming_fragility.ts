@@ -116,6 +116,16 @@ async function runTests() {
                 "```"
             ],
             expectTool: "read_file"
+        },
+        {
+            name: "Non-tool tags shouldn't be swallowed",
+            chunks: ["I have a plan:\n", "<Plan>\n", "1. Search\n", "2. Replace\n", "</Plan>\n", "Proceeding now."],
+            expectText: "I have a plan:\n<Plan>\n1. Search\n2. Replace\n</Plan>\nProceeding now."
+        },
+        {
+            name: "Truncated buffer should flush as text",
+            chunks: ["Starting tool...\n", "<tool>\n", "{\"name\": \"incomplete\""],
+            expectText: "Starting tool...\n<tool>\n{\"name\": \"incomplete\""
         }
     ];
 
@@ -123,8 +133,8 @@ async function runTests() {
     for (const test of parserTests) {
         console.log(`Test: ${test.name}`);
         const parser = new OpenRouterStreamParser();
-        let foundTool: string | null = null;
-        let capturedArgs = "";
+        let foundTools: string[] = [];
+        let emittedText = "";
 
         let fullContent = "";
         for (const chunk of test.chunks) {
@@ -132,8 +142,12 @@ async function runTests() {
             const events = parser.processContent(chunk);
             for (const event of events) {
                 if (event.type === 'tool_call_delta') {
-                    foundTool = event.name || foundTool;
-                    if (event.argumentsDelta) capturedArgs = event.argumentsDelta;
+                    if (event.name && !foundTools.includes(event.name)) {
+                        foundTools.push(event.name);
+                    }
+                }
+                if (event.type === 'content_delta') {
+                    emittedText += event.text;
                 }
             }
         }
@@ -142,24 +156,35 @@ async function runTests() {
         const finalEvents = parser.finalize(fullContent);
         for (const event of finalEvents) {
             if (event.type === 'tool_call_delta') {
-                foundTool = event.name || foundTool;
-                if (event.argumentsDelta) capturedArgs = event.argumentsDelta;
+                if (event.name && !foundTools.includes(event.name)) {
+                    foundTools.push(event.name);
+                }
+            }
+            if (event.type === 'content_delta') {
+                emittedText += event.text;
             }
         }
 
         if (test.expectTool) {
-            if (foundTool === test.expectTool) {
-                console.log(`  PASS: Detected tool '${foundTool}'`);
+            if (foundTools.includes(test.expectTool)) {
+                console.log(`  PASS: Detected tool '${test.expectTool}'`);
                 passed++;
             } else {
-                console.log(`  FAIL: Expected '${test.expectTool}', got '${foundTool}'`);
+                console.log(`  FAIL: Expected '${test.expectTool}', found [${foundTools.join(', ')}]`);
+            }
+        } else if (test.expectText) {
+            if (emittedText.trim() === test.expectText.trim()) {
+                console.log("  PASS: Text emitted correctly");
+                passed++;
+            } else {
+                console.log(`  FAIL: Text mismatch.\n  Expected: [${test.expectText.trim()}]\n  Got: [${emittedText.trim()}]`);
             }
         } else {
-            if (!foundTool) {
+            if (foundTools.length === 0) {
                 console.log("  PASS: No tool detected");
                 passed++;
             } else {
-                console.log(`  FAIL: Unexpected tool '${foundTool}'`);
+                console.log(`  FAIL: Unexpected tool(s) found: [${foundTools.join(', ')}]`);
             }
         }
     }
