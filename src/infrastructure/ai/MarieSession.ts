@@ -46,7 +46,18 @@ export class MarieSession {
                     streamPromise.then(() => ({ done: true })),
                     new Promise(r => resolver = r)
                 ]);
-                if (result.done) break;
+
+                if (result.done) {
+                    // CRITICAL: Drain any remaining events in the queue before breaking
+                    // Run loop one last time for any stragglers
+                    while (eventQueue.length > 0) {
+                        const event = eventQueue.shift()!;
+                        if (event.type === 'content_delta') content += event.text;
+                        yield event;
+                    }
+                    break;
+                }
+
                 if (result.value.type === 'content_delta') content += result.value.text;
                 yield result.value;
             }
