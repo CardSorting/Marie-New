@@ -66,6 +66,8 @@ export class MarieCouncil {
         successStreak: 0,
         shakyResponseDensity: 0
     };
+    private entropyScore: number = 0; // 0-100 score of agent disagreement
+    private ghostSnapshots: Map<string, string> = new Map(); // file -> content snapshots
     private recoveryPatterns: Map<string, { failedTool: string, recoveryTool: string, count: number }> = new Map();
     private strategyStats: Record<string, { attempts: number, successes: number }> = {};
     private lastFailureKey: string | null = null; // Tracks last error for recovery detection
@@ -100,17 +102,17 @@ export class MarieCouncil {
     // ── Consensus Voting ──
 
     /**
-     * Registers a vote from an agent.
-     * Uses weighted consensus: Strategist > Auditor > Engine.
-     * Multiple agents voting the same strategy creates a supermajority override.
+     * Registers a vote from an agent with optional confidence weighting.
+     * Uses composite weighted consensus: Strategist > Auditor > Engine.
      */
-    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor', strategy: CouncilStrategy, reason: string) {
+    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
         this.votes.push({
             agent,
             strategy,
             reason,
-            timestamp: Date.now()
-        });
+            timestamp: Date.now(),
+            confidence // Note: Adding confidence to the vote record
+        } as any);
 
         // Consensus Logic: Check recent votes (last 3) with staleness weighting
         const now = Date.now();
@@ -121,22 +123,30 @@ export class MarieCouncil {
             // Base weight: Strategist = 2, Auditor = 1.5, Engine = 1
             let baseWeight = v.agent === 'Strategist' ? 2 : v.agent === 'Auditor' ? 1.5 : 1;
 
-            // Phase 6: Adaptive Strategy Weighting
-            // If this strategy has a historically high success rate, boost its weight.
+            // Apply vote-specific confidence
+            baseWeight *= (v as any).confidence || 1.0;
+
+            // Adaptive Strategy Weighting
             const stats = this.strategyStats[v.strategy];
             if (stats && stats.attempts > 3) {
                 const successRate = stats.successes / stats.attempts;
-                if (successRate > 0.7) baseWeight *= 1.2; // Boost winners
-                else if (successRate < 0.3) baseWeight *= 0.8; // Penalize losers
+                if (successRate > 0.7) baseWeight *= 1.2;
+                else if (successRate < 0.3) baseWeight *= 0.8;
             }
 
-            // Staleness decay: votes older than 30s lose 50% weight
             const age = now - v.timestamp;
             const freshnessMultiplier = age > STALENESS_WINDOW ? 0.5 : 1.0;
             strategyCounts[v.strategy] = (strategyCounts[v.strategy] || 0) + (baseWeight * freshnessMultiplier);
         }
 
-        // Find the winning strategy by weighted vote
+        // Fast-Path: If any agent votes with confidence > 1.5 (High), consider it "Soft Consensus"
+        const topVote = recentVotes[recentVotes.length - 1];
+        if (topVote && (topVote as any).confidence >= 1.8) {
+            this.setStrategy(topVote.strategy, `Race Consensus: ${topVote.agent} high-confidence override.`);
+            return;
+        }
+
+        // Otherwise find weighted winner
         let winningStrategy = strategy;
         let maxWeight = 0;
         for (const [s, w] of Object.entries(strategyCounts)) {
@@ -147,6 +157,45 @@ export class MarieCouncil {
         }
 
         this.setStrategy(winningStrategy, `Consensus: ${agent} voted ${strategy} — "${reason}"`);
+        this.calculateEntropy();
+    }
+
+    /**
+     * Calculates swarm entropy (disagreement) among recent votes.
+     * High entropy = agents are suggesting different modes (e.g. EXECUTE vs DEBUG vs RESEARCH).
+     */
+    private calculateEntropy() {
+        const recentVotes = this.votes.slice(-3);
+        if (recentVotes.length < 3) {
+            this.entropyScore = 0;
+            return;
+        }
+
+        const uniqueStrategies = new Set(recentVotes.map(v => v.strategy)).size;
+        // Entropy Score: 1 strategy = 0, 2 = 50, 3 = 100
+        this.entropyScore = (uniqueStrategies - 1) * 50;
+
+        if (this.entropyScore >= 100) {
+            this.blackboard.write('highEntropyDetected', true);
+            this.setMood('CAUTIOUS');
+        } else {
+            this.blackboard.clear('highEntropyDetected');
+        }
+    }
+
+    public getEntropy(): number {
+        return this.entropyScore;
+    }
+
+    /**
+     * Proactive State Snapshotting: Saves content for fast reverts.
+     */
+    public takeGhostSnapshot(file: string, content: string) {
+        this.ghostSnapshots.set(file, content);
+    }
+
+    public getGhostSnapshot(file: string): string | undefined {
+        return this.ghostSnapshots.get(file);
     }
 
     public setMood(mood: CouncilMood) {

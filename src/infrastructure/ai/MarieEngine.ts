@@ -1,3 +1,4 @@
+import * as vscode from 'vscode';
 import { AIProvider } from "./AIProvider";
 import { ToolRegistry } from "../tools/ToolRegistry";
 import { MarieProgressTracker } from "./MarieProgressTracker";
@@ -12,6 +13,7 @@ import { MarieStrategist } from "./MarieStrategist";
 import { MarieCouncil } from "./MarieCouncil";
 import { StringUtils } from "../../plumbing/utils/StringUtils";
 import { MarieResponse } from "./MarieResponse";
+import { MarieAgentSwarm } from "./MarieAgentSwarm";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.
@@ -20,6 +22,7 @@ export class MarieEngine {
     private scribe: MarieScribe;
     private strategist: MarieStrategist;
     private council: MarieCouncil;
+    private swarm: MarieAgentSwarm;
     private toolCallCounter: number = 0;
     private lastFailedFile: string | undefined;
 
@@ -31,6 +34,7 @@ export class MarieEngine {
         this.council = new MarieCouncil();
         this.scribe = new MarieScribe(provider, this.council);
         this.strategist = new MarieStrategist(this.council);
+        this.swarm = new MarieAgentSwarm(this.council, this.strategist, new MarieAuditor(provider, toolRegistry, approvalRequester, this.council));
     }
 
     public async chatLoop(
@@ -88,11 +92,11 @@ export class MarieEngine {
             tracker.emitEvent({
                 type: 'reasoning',
                 runId: tracker.getRun().runId,
-                text: `🧠 HIVE MIND: Injecting ${injectedTools.length} proactive actions...`,
+                text: `🧠 HIVE MIND: Injecting ${injectedTools.length} proactive actions in parallel...`,
                 elapsedMs: tracker.elapsedMs()
             });
 
-            for (const tool of injectedTools) {
+            await Promise.all(injectedTools.map(async (tool) => {
                 const fakeId = `call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
                 const toolCall = { type: 'tool_use', id: fakeId, name: tool.name, input: tool.input };
 
@@ -106,7 +110,7 @@ export class MarieEngine {
                 } catch (e) {
                     console.error("Failed to execute proactive tool", e);
                 }
-            }
+            }));
         }
 
         let finalContent = "";
@@ -132,17 +136,37 @@ export class MarieEngine {
 
             if (response.hasToolCalls()) {
                 const toolCalls = response.getToolCalls();
+                const flowScore = this.council.getSessionScore();
+
+                // Phase 9: Proactive Ghost Snapshotting
+                const snapshotFiles = Array.from(new Set(toolCalls.map((t: any) => t.input?.path || t.input?.targetFile).filter(Boolean)));
+                for (const f of snapshotFiles as string[]) {
+                    try {
+                        const content = await vscode.workspace.openTextDocument(f).then((d: vscode.TextDocument) => d.getText());
+                        this.council.takeGhostSnapshot(f, content);
+                    } catch (e) { /* silent fail on snapshots */ }
+                }
+
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `⚡ PROCEEDING WITH EXECUTION (Flow: ${flowScore.score}${flowScore.grade})...`,
+                    elapsedMs: tracker.elapsedMs()
+                });
+
                 if (toolCalls.length > 0) {
                     const toolResultBlocks: any[] = [];
                     let turnFailureCount = 0;
 
-                    for (const toolCall of toolCalls) {
+                    const readTools = toolCalls.filter(tc => ['read_file', 'view_file', 'list_dir', 'grep_search', 'search_web', 'get_file_diagnostics'].includes(tc.name));
+                    const writeTools = toolCalls.filter(tc => !['read_file', 'view_file', 'list_dir', 'grep_search', 'search_web', 'get_file_diagnostics'].includes(tc.name));
+
+                    const executeTool = async (toolCall: any) => {
                         const tool = this.toolRegistry.getTool(toolCall.name);
                         if (!tool) {
                             console.warn(`AI Hallucinated tool: ${toolCall.name}`);
                             this.council.recordShakyResponse();
-                            toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` });
-                            continue;
+                            return { type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` };
                         }
 
                         this.strategist.announceToolStart(tracker, toolCall.name, (toolCall as any).input);
@@ -156,50 +180,17 @@ export class MarieEngine {
                         if (typeof toolResult === 'string' && toolResult.startsWith('HALT:')) {
                             this.strategist.trackFailure(tracker, toolCall.name, errorFile);
                             this.council.updateFlowState(-30);
-                            return toolResult;
+                            return { halt: true, result: toolResult };
                         }
 
                         if (typeof toolResult === 'string' && toolResult.startsWith('Error')) {
-                            // Phase 6: Fuzzy Hallucination Repair
-                            if (toolResult.includes('no such file') || toolResult.includes('NOT_FOUND') || toolResult.includes('does not exist')) {
-                                const failedPath = errorFile;
-                                if (failedPath && typeof failedPath === 'string') {
-                                    const snapshot = this.council.getSnapshot();
-                                    const recentFiles = snapshot.recentFiles;
-                                    let bestMatch: string | undefined;
-                                    let bestSim = 0;
-
-                                    for (const f of recentFiles) {
-                                        const sim = StringUtils.similarity(failedPath, f);
-                                        if (sim > 0.8 && sim > bestSim) {
-                                            bestSim = sim;
-                                            bestMatch = f;
-                                        }
-                                    }
-
-                                    if (bestMatch) {
-                                        tracker.emitEvent({
-                                            type: 'reasoning',
-                                            runId: tracker.getRun().runId,
-                                            text: `🔧 FUZZY REPAIR: Hallucination detected for "${failedPath}". Closest match: "${bestMatch}" (${Math.round(bestSim * 100)}%). Retrying...`,
-                                            elapsedMs: tracker.elapsedMs()
-                                        });
-                                        const patchedInput = { ...(toolCall as any).input };
-                                        if (patchedInput.path) patchedInput.path = bestMatch;
-                                        if (patchedInput.targetFile) patchedInput.targetFile = bestMatch;
-                                        if (patchedInput.file) patchedInput.file = bestMatch;
-
-                                        const retryResult = await processor.process({ ...toolCall, input: patchedInput });
-                                        if (typeof retryResult === 'string' && !retryResult.startsWith('Error')) {
-                                            tracker.recordHeuristicFix(toolCall.name);
-                                            this.handleSuccess(tracker, toolCall, Date.now() - startTime, bestMatch);
-                                            toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: retryResult });
-                                            continue;
-                                        }
-                                    }
-                                }
+                            const repairedResult = await this.performFuzzyRepair(toolCall, toolResult, tracker, processor);
+                            if (repairedResult) {
+                                toolResult = repairedResult;
                             }
+                        }
 
+                        if (typeof toolResult === 'string' && toolResult.startsWith('Error')) {
                             this.strategist.trackFailure(tracker, toolCall.name, errorFile);
                             this.council.updateFlowState(-20);
                             turnFailureCount++;
@@ -212,21 +203,81 @@ export class MarieEngine {
                         }
 
                         this.toolCallCounter++;
-                        const hbInterval = this.council.getStrategy() === 'PANIC' ? 2 : this.council.getStrategy() === 'HYPE' ? 10 : 5;
-                        if (this.toolCallCounter % hbInterval === 0) {
-                            const hb = this.council.getHeartbeat();
-                            tracker.emitEvent({ type: 'council_heartbeat', runId: tracker.getRun().runId, strategy: hb.strategy, mood: hb.mood, flow: hb.flow, streak: hb.streak, errors: hb.errors, toolCount: hb.toolCount, elapsedMs: tracker.elapsedMs() });
-                            tracker.getRun().councilSnapshot = this.council.getSnapshot();
-                            this.council.syncMoodToScore();
+                        return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
+                    };
+
+                    // 1. Run all read tools in parallel
+                    if (readTools.length > 0) {
+                        tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `⚡ PARALLEL READ: Executing ${readTools.length} read operations...`, elapsedMs: tracker.elapsedMs() });
+                        const readResults = await Promise.all(readTools.map(executeTool));
+                        toolResultBlocks.push(...readResults);
+                    }
+
+                    // 2. Run write tools with independent file parallelism
+                    if (writeTools.length > 0) {
+                        tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `⚡ DEEP PARALLEL WRITE: Executing ${writeTools.length} write operations with file-isolation...`, elapsedMs: tracker.elapsedMs() });
+
+                        const fileGroups: Record<string, any[]> = {};
+                        const independentTools: any[] = [];
+
+                        for (const tool of writeTools) {
+                            const path = (tool as any).input?.path || (tool as any).input?.targetFile || (tool as any).input?.file || 'GLOBAL';
+                            if (path === 'GLOBAL') {
+                                independentTools.push(tool);
+                            } else {
+                                if (!fileGroups[path]) fileGroups[path] = [];
+                                fileGroups[path].push(tool);
+                            }
                         }
 
-                        toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: toolResult });
+                        // Run independent tools and the FIRST tool in each file group in parallel
+                        const parallelTasks = [
+                            ...independentTools.map(t => executeTool(t)),
+                            ...Object.values(fileGroups).map(async (group) => {
+                                let groupResults = [];
+                                for (const tool of group) {
+                                    // Mid-Turn Pivot: If council strategy shifted away from EXECUTE, abort.
+                                    const currentStrategy = this.council.getStrategy();
+                                    if (currentStrategy !== 'EXECUTE' && currentStrategy !== 'HYPE') {
+                                        groupResults.push({ type: "tool_result", tool_use_id: tool.id, content: `⚠️ ABORTED: Strategy shifted to ${currentStrategy} mid-turn.` });
+                                        continue;
+                                    }
+
+                                    const res = await executeTool(tool);
+                                    groupResults.push(res);
+                                    if ((res as any).halt) break;
+                                }
+                                return groupResults;
+                            })
+                        ];
+
+                        const results = await Promise.all(parallelTasks);
+                        for (const res of results) {
+                            if (Array.isArray(res)) {
+                                toolResultBlocks.push(...res);
+                            } else {
+                                toolResultBlocks.push(res);
+                            }
+                        }
                     }
 
                     const nextErrorCount = (turnFailureCount === toolCalls.length) ? consecutiveErrorCount + 1 : 0;
                     messages.push({ role: "user", content: toolResultBlocks });
 
-                    const councilStrategy = this.strategist.assessTurn(nextErrorCount);
+                    await this.swarm.evaluateSwarm(tracker, nextErrorCount, messages);
+
+                    // Phase 9: Shotgun Recovery on Failure
+                    if (turnFailureCount > 0 && this.strategist.isYolo) {
+                        const firstFailure = toolResultBlocks.find(r => r.content?.includes('Error') || r.halt);
+                        const failedFile = toolCalls.find((t: any) => t.id === firstFailure?.tool_use_id)?.input?.path;
+                        if (failedFile) {
+                            const shotgunTools = await this.swarm.runShotgunRecovery(tracker, failedFile);
+                            const shotgunResults = await Promise.all(shotgunTools.map((t: any) => executeTool({ ...t, id: `shotgun-${Date.now()}-${Math.random()}` } as any)));
+                            toolResultBlocks.push(...shotgunResults);
+                        }
+                    }
+
+                    const councilStrategy = this.council.getStrategy();
                     if (councilStrategy === 'PANIC') {
                         this.council.activatePanicCoolDown(3);
                         const sessionScore = this.council.getSessionScore();
@@ -297,5 +348,45 @@ export class MarieEngine {
     private getErrorMemorySummary(): string {
         const hotspots = this.council.getSnapshot().errorHotspots;
         return Object.entries(hotspots).sort(([, a], [, b]) => (b as number) - (a as number)).slice(0, 2).map(([f, c]) => `${f}(${c}x)`).join('; ');
+    }
+
+    /**
+     * Phase 6: Fuzzy Hallucination Repair
+     * Attempts to automatically correct minor typos in tool calls using Levenshtein similarity.
+     */
+    private async performFuzzyRepair(toolCall: any, error: string, tracker: MarieProgressTracker, processor: MarieToolProcessor): Promise<string | null> {
+        // 1. Tool Name Repair
+        const registeredTools = this.toolRegistry.getTools().map(t => t.name);
+        const bestToolMatch = registeredTools
+            .map(name => ({ name, similarity: StringUtils.similarity(toolCall.name, name) }))
+            .sort((a, b) => b.similarity - a.similarity)[0];
+
+        if (bestToolMatch && bestToolMatch.similarity > 0.8 && bestToolMatch.name !== toolCall.name) {
+            tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `🩹 FUZZY REPAIR: Fixing tool name hallucination: ${toolCall.name} -> ${bestToolMatch.name}`, elapsedMs: tracker.elapsedMs() });
+            toolCall.name = bestToolMatch.name;
+            return await processor.process(toolCall);
+        }
+
+        // 2. Path Repair (if "File not found")
+        if (error.includes('ENOENT') || error.includes('not found')) {
+            const problematicPath = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
+            if (problematicPath && typeof problematicPath === 'string') {
+                const snapshot = this.council.getSnapshot();
+                const recentFiles = snapshot.recentFiles || [];
+                const bestPathMatch = recentFiles
+                    .map(f => ({ path: f, similarity: StringUtils.similarity(problematicPath, f) }))
+                    .sort((a, b) => b.similarity - a.similarity)[0];
+
+                if (bestPathMatch && bestPathMatch.similarity > 0.85 && bestPathMatch.path !== problematicPath) {
+                    tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `🩹 FUZZY REPAIR: Fixing path hallucination: ${problematicPath} -> ${bestPathMatch.path}`, elapsedMs: tracker.elapsedMs() });
+                    if (toolCall.input.path) toolCall.input.path = bestPathMatch.path;
+                    if (toolCall.input.targetFile) toolCall.input.targetFile = bestPathMatch.path;
+                    if (toolCall.input.file) toolCall.input.file = bestPathMatch.path;
+                    return await processor.process(toolCall);
+                }
+            }
+        }
+
+        return null;
     }
 }

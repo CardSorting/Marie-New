@@ -25,17 +25,21 @@ export class MarieAuditor {
     ): Promise<string | null> {
 
         // 1. Granular Objective Verification (Phase 8 & 9)
-        const objectives = tracker.getRun().objectives.filter(o => o.status === 'completed');
-        if (objectives.length > 0) {
+        const objectivesToVerify = tracker.getRun().objectives.filter(o => o.status === 'completed');
+        if (objectivesToVerify.length > 0) {
             tracker.emitEvent({
                 type: 'reasoning',
                 runId: tracker.getRun().runId,
-                text: `Auditor: Verifying ${objectives.length} completed objectives individually...`,
+                text: `Auditor: Verifying ${objectivesToVerify.length} completed objectives in parallel...`,
                 elapsedMs: tracker.elapsedMs()
             });
 
-            for (const obj of objectives) {
-                const verificationResult = await this.verifyObjective(obj, messages, tracker, saveHistory);
+            const results = await Promise.all(objectivesToVerify.map(obj => this.verifyObjective(obj, messages, tracker, saveHistory)));
+
+            for (let i = 0; i < objectivesToVerify.length; i++) {
+                const obj = objectivesToVerify[i];
+                const verificationResult = results[i];
+
                 if (verificationResult === 'verified') {
                     tracker.setObjectiveStatus(obj.id, 'verified');
                     tracker.emitEvent({
