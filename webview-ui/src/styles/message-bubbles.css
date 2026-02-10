@@ -111,3 +111,44 @@
 .timestamp {
     font-weight: 400;
 }
+
+/* Tool Call Styling in Message List */
+.tool-call-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    padding: 4px 0;
+    overflow: hidden;
+}
+
+.tool-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--vscode-descriptionForeground);
+    opacity: 0.8;
+}
+
+.tool-name {
+    overflow-wrap: anywhere;
+}
+
+.tool-input-preview,
+.tool-input {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.tool-diff {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+}

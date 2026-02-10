@@ -159,9 +159,10 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     z-index: 1000;
     font-size: 11px;
-    white-space: nowrap;
     display: flex;
     gap: 6px;
+    max-width: 300px;
+    overflow-wrap: anywhere;
     animation: tooltipFloat 0.3s cubic-bezier(0.17, 0.88, 0.32, 1.28);
 }
 
@@ -187,6 +188,7 @@
 .tooltip-value {
     color: #c084fc;
     font-family: 'JetBrains Mono', monospace;
+    word-break: break-all;
 }
 
 .fusion-inspect-toggle {
@@ -215,7 +217,8 @@
     border: 1px solid rgba(255, 255, 255, 0.05);
     background: rgba(0, 0, 0, 0.3);
     max-height: 300px;
-    overflow: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .fusion-interactions {

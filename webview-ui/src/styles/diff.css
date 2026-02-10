@@ -23,6 +23,7 @@
 .diff-table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
 }
 
 .diff-row {
@@ -30,11 +31,11 @@
     transition: background-color 0.3s ease;
 }
 
-.diff-row.added {
+.diff-row--added {
     background-color: rgba(22, 163, 74, 0.15);
 }
 
-.diff-row.removed {
+.diff-row--removed {
     background-color: rgba(220, 38, 38, 0.15);
     opacity: 0.7;
 }
