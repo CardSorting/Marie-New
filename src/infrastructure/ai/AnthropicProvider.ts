@@ -31,14 +31,9 @@ export class AnthropicProvider implements AIProvider {
                 input: c.input as Record<string, unknown>,
             }));
 
-        const textContent = response.content
-            .filter(c => c.type === "text")
-            .map(c => c.text)
-            .join("\n");
-
         return {
             role: "assistant",
-            content: textContent,
+            content: response.content,
             tool_uses: toolUses.length > 0 ? toolUses : undefined,
         };
     }

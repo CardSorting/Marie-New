@@ -5,6 +5,7 @@ import { StreamTagDetector } from "../../plumbing/utils/StreamTagDetector";
 export class OpenRouterStreamParser {
     private tagDetector: StreamTagDetector;
     private llamaToolMode: boolean = false;
+    private thinkingMode: boolean = false;
     private llamaBuffer: string = "";
     private toolCalls: Record<number, { id: string; name: string; arguments: string }> = {};
     private indexCount: number = 0;
@@ -25,6 +26,8 @@ export class OpenRouterStreamParser {
             if (detection.text) {
                 if (this.llamaToolMode) {
                     this.llamaBuffer += detection.text;
+                } else if (this.thinkingMode) {
+                    events.push({ type: "reasoning_delta", text: detection.text });
                 } else {
                     events.push({ type: "content_delta", text: detection.text });
                 }
@@ -36,9 +39,11 @@ export class OpenRouterStreamParser {
 
                 // --- 2a. Thought Transitions ---
                 if (tag === '<thought>') {
+                    this.thinkingMode = true;
                     events.push({ type: "stage_change", stage: "thinking", label: "Thinking..." });
                     continue;
                 } else if (tag === '</thought>') {
+                    this.thinkingMode = false;
                     events.push({ type: "stage_change", stage: "responding", label: "Generating response..." });
                     continue;
                 }

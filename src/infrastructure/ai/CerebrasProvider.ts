@@ -135,9 +135,12 @@ export class CerebrasProvider implements AIProvider {
                 input: JSON.parse(JsonUtils.repairJson(tc.input))
             }));
 
+            const blocks: any[] = [];
+            if (fullContent) blocks.push({ type: 'text', text: fullContent });
+
             return {
                 role: "assistant",
-                content: fullContent,
+                content: blocks.length > 0 ? blocks : fullContent,
                 tool_uses: finalToolUses.length > 0 ? finalToolUses : undefined,
             };
 

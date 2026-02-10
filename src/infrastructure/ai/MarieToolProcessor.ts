@@ -192,7 +192,20 @@ export class MarieToolProcessor {
     }
 
     private validate(name: string, input: any): string | null {
-        if (!input) return "Input is required";
+        if (!input || typeof input !== 'object') return "Input must be a valid object";
+
+        const tool = this.toolRegistry.getTool(name);
+        if (!tool) return `Tool "${name}" not found in registry`;
+
+        // Check required fields from schema
+        const schema = tool.input_schema;
+        if (schema.required && Array.isArray(schema.required)) {
+            const missing = schema.required.filter(field => !(field in input));
+            if (missing.length > 0) {
+                return `Missing required fields: ${missing.join(', ')}`;
+            }
+        }
+
         return null;
     }
 

@@ -43,8 +43,20 @@ export class MarieResponse {
 
     public isShaky(): boolean {
         const text = this.getTrimmed();
-        // A response is shaky if it's very short but we have tools, or if it's just very short in general
-        return text.length < 10 && !this.hasToolCalls();
+        const reasoning = this.getReasoning();
+        // A response is shaky if it's dead empty and has no reasoning or tools
+        if (text.length === 0 && reasoning.length === 0 && !this.hasToolCalls()) return true;
+
+        // Short text is shaky ONLY if there's also no reasoning and no tools
+        return text.length < 10 && reasoning.length < 10 && !this.hasToolCalls();
+    }
+
+    public getReasoning(): string {
+        if (!Array.isArray(this.content)) return '';
+        return this.content
+            .filter(block => block && (block.type === 'thought' || block.type === 'reasoning'))
+            .map(block => block.text || block.reasoning || '')
+            .join('\n');
     }
 
     public getTools(name?: string): any[] {
