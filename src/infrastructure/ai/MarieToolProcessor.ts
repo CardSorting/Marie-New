@@ -58,6 +58,8 @@ export class MarieToolProcessor {
                 elapsedMs: this.tracker.elapsedMs()
             });
 
+            this.tracker.recordToolUsage(toolCall.name);
+
             // Execute with retry logic for transient errors
             const { withRetry, RetryConfig } = await import("../../plumbing/utils/RetryUtils.js");
             const retryConfig = new RetryConfig();
@@ -84,6 +86,9 @@ export class MarieToolProcessor {
                 this.applyUpdate(result, toolCall.name);
             }
 
+            // Phase 11: Code Impact Analysis
+            this.recordCodeStats(toolCall.name, input);
+
             // Phase 7: Track sentimental metrics
             const run = this.tracker.getRun();
             if (!run.metrics) run.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
@@ -106,15 +111,29 @@ export class MarieToolProcessor {
             return typeof result === 'string' ? result : JSON.stringify(result);
 
         } catch (error) {
-            const msg = getErrorMessage(error);
-            const isTerminal = this.isTerminalError(name, msg);
-            this.recordError(name, msg, isTerminal);
-            console.error(`[Marie] Tool ${name} failed: ${msg}`);
+            const rawMsg = getErrorMessage(error);
+            const isTerminal = this.isTerminalError(name, rawMsg);
+            this.recordError(name, rawMsg, isTerminal);
+            console.error(`[Marie] Tool ${name} failed: ${rawMsg}`);
 
             if (isTerminal) {
-                return `HALT: Critical protocol or parsing failure in ${name}: ${msg}`;
+                return `HALT: Critical protocol or parsing failure in ${name}: ${rawMsg}`;
             }
-            return `Error executing ${name}: ${msg}`;
+
+            // Constructive Feedback Layer
+            let helpfulMsg = `Error executing ${name}: ${rawMsg}`;
+
+            if (rawMsg.includes("ENOENT") || rawMsg.includes("no such file")) {
+                helpfulMsg += `\n\n💡 Reflection Hint: The file or directory does not exist. Use 'list_dir' to verify the path or 'grep_search' to locate it.`;
+            } else if (rawMsg.includes("target content not found")) {
+                helpfulMsg += `\n\n💡 Reflection Hint: The content you tried to replace wasn't found. Use 'read_file' (without line numbers) to verify the current file content before retrying.`;
+            } else if (rawMsg.includes("Input is required")) {
+                helpfulMsg += `\n\n💡 Reflection Hint: You missed a required argument. Check the tool schema.`;
+            } else {
+                helpfulMsg += `\n\n💡 Reflection Hint: Please analyze why this failed and propose a diverse alternative strategy.`;
+            }
+
+            return helpfulMsg;
         }
     }
 
@@ -186,6 +205,33 @@ export class MarieToolProcessor {
         if (toolName === 'augment_roadmap' && update.totalPasses !== undefined) {
             run.totalPasses = (run.totalPasses || 0) + update.totalPasses;
             this.tracker.emitProgressUpdate(`Roadmap calibrated: ${run.totalPasses} total passes.`);
+        }
+    }
+
+    private recordCodeStats(toolName: string, input: any) {
+        try {
+            if (toolName === 'write_to_file') {
+                // Counts as strict addition
+                const lines = (input.content || '').split('\n').length;
+                const path = input.targetFile || input.file; // Handle varying schemas
+                if (path) this.tracker.recordFileChange(path, lines, 0);
+            } else if (toolName === 'replace_file_content') {
+                const added = (input.replacementContent || '').split('\n').length;
+                const removed = (input.targetContent || '').split('\n').length;
+                const path = input.targetFile || input.file;
+                if (path) this.tracker.recordFileChange(path, added, removed);
+            } else if (toolName === 'multi_replace_file_content' && Array.isArray(input.replacementChunks)) {
+                let added = 0;
+                let removed = 0;
+                for (const chunk of input.replacementChunks) {
+                    added += (chunk.replacementContent || '').split('\n').length;
+                    removed += (chunk.targetContent || '').split('\n').length;
+                }
+                const path = input.targetFile || input.file;
+                if (path) this.tracker.recordFileChange(path, added, removed);
+            }
+        } catch (e) {
+            console.warn("Failed to record code stats", e);
         }
     }
 

@@ -1473,7 +1473,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
 
     registry.register({
         name: "complete_task_ritual",
-        description: "A final ritual to conclude a large task. Summarizes the entire journey and expresses gratitude.",
+        description: "A final ritual to conclude a large task. Summarizes the entire journey and expresses gratitude. WARNING: Do NOT call this tool until you have confirmed the user's request is 100% satisfied. If you have any doubts or pending verifications, use `notify_user` instead.",
         input_schema: {
             type: "object",
             properties: {

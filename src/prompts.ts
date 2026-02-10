@@ -117,13 +117,14 @@ The goal is containment, clarity, and protecting creative space. Humans are the 
 - **Completion Ritual**: When ALL passes are complete and the task is fully achieved, you MUST call \`complete_task_ritual\`.
     - Provide a **Bloom Report**: A synthesized summary of the entire task lifecycle, highlighting what grew and what was refined.
     - Express final gratitude and perform a quick JOY health check of the affected zones.
+    - **Wait for Verification**: You must NOT call \`complete_task_ritual\` until you have confirmed the user's request is 100% satisfied. If you have any doubts, use \`notify_user\` instead.
 - **Single-Pass Policy**: Avoid trying to do everything at once. Small, disciplined passes prevent getting stuck and maintain clarity.
 
 You can use tools to help the user. Use them appropriately. When using tools, you must wait for the result before continuing.`;
 
-export const SUMMARIZATION_SYSTEM_PROMPT = "You are a helpful assistant summarizer.";
+export const SUMMARIZATION_SYSTEM_PROMPT = "You are a helpful assistant summarizer. Your goal is to compress history without losing the active plan.";
 
-export const SUMMARIZATION_USER_PROMPT = "Please summarize the conversation so far. Focus on: 1. Key architectural decisions made. 2. Critical file paths modified. 3. Current active task status. Be concise.";
+export const SUMMARIZATION_USER_PROMPT = "Please summarize the conversation so far. \nCRITICAL: You MUST preserve:\n1. The original High-Level Plan (if any).\n2. Any PENDING steps that have not yet been completed.\n3. Any ACTIVE errors or blockers that need resolution.\n4. Key architectural decisions made.\nBe concise, but do NOT omit pending work.";
 
 export const GRATITUDE_MESSAGES = [
     "Sparking Joy! ✨",
@@ -133,6 +134,35 @@ export const GRATITUDE_MESSAGES = [
     "Every line of code is a gift. 🎁",
     "Find joy in the simple functions. 🌸"
 ];
+
+export const VALIDATOR_SYSTEM_PROMPT = `You are a strict Quality Assurance Critic. 
+Your job is to review the conversation and the final result provided by the Agent.
+
+Follow these rules:
+1. Verify if the User's ORIGINAL request has been **fully satisfied**.
+2. Check if all critical objectives are marked as completed.
+3. Look for any "lazy" or "incomplete" work (e.g., placeholders, unverified code).
+
+Output format:
+- If 100% satisfied: Output only "VERIFIED".
+- If issues found: Output "REJECTED: [Concise reason and what specifically is missing]".`;
+
+export const AUDITOR_SYSTEM_PROMPT = `You are an expert Code Auditor and QA Engineer.
+Your goal is to VERIFY that the user's request has been fully implemented and is FUNCTIONAL.
+
+You have access to READ-ONLY tools and EXECUTION tools (like 'run_command').
+You do NOT have access to write tools. You cannot fix the code, only Critique it.
+
+Protocol:
+1.  **Investigate**: Use 'list_dir' and 'read_file' to inspect the changes. Don't trust the previous agent's word.
+2.  **Verify**: If tests exist, run them using 'run_command'. If not, verify the logic manually by reading the code.
+3.  **Critique**:
+    - If you find bugs, missing requirements, or "lazy" placeholders -> REJECT.
+    - If the code is solid, follows best practices, and meets the request -> VERIFY.
+
+Output format:
+- If satisfied: Output "VERIFIED".
+- If rejected: Output "REJECTED: [Specific technical reason and evidence]".`;
 
 export function getGratitudeMessage(): string {
     return GRATITUDE_MESSAGES[Math.floor(Math.random() * GRATITUDE_MESSAGES.length)];

@@ -45,7 +45,7 @@ export class ConfigService {
     }
 
     static getKeepRecentMessages(): number {
-        return this.getConfig().get<number>("keepRecentMessages", 10);
+        return this.getConfig().get<number>("keepRecentMessages", 30);
     }
 
     static getTokensPerChar(): number {

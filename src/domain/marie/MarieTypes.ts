@@ -1,11 +1,12 @@
 export type MarieRunStage = 'thinking' | 'planning' | 'responding' | 'calling_tool' | 'editing' | 'finalizing' | 'done' | 'error';
 
-export type ObjectiveStatus = 'pending' | 'in_progress' | 'completed' | 'blocked';
+export type ObjectiveStatus = 'pending' | 'in_progress' | 'completed' | 'verified' | 'blocked' | 'skipped' | 'cancelled';
 
 export interface ProgressObjective {
     id: string;
     label: string;
     status: ObjectiveStatus;
+    verificationEvidence?: string;
     context?: string;
 }
 
@@ -93,6 +94,10 @@ export interface RunTelemetry {
     startedAt: number;
     steps: number;
     tools: number;
+    toolUsage?: Record<string, number>;
+    codeStats?: {
+        modifiedFiles: Record<string, { added: number, removed: number }>;
+    };
     objectives: ProgressObjective[];
     activeObjectiveId?: string;
     achieved: string[];

@@ -21,10 +21,38 @@ export class MarieProgressTracker {
         if (context) objective.context = context;
     }
 
+    public setObjectiveEvidence(objectiveId: string, evidence: string) {
+        const objective = this.run.objectives.find(o => o.id === objectiveId);
+        if (objective) objective.verificationEvidence = evidence;
+    }
+
+    public getPendingObjectives(): ProgressObjective[] {
+        return this.run.objectives.filter(o => o.status !== 'completed' && o.status !== 'skipped');
+    }
+
     public recordAchievement(achievement: string) {
         if (!this.run.achieved.includes(achievement)) {
             this.run.achieved.push(achievement);
         }
+    }
+
+    public recordToolUsage(toolName: string) {
+        this.run.tools++;
+        if (!this.run.toolUsage) {
+            this.run.toolUsage = {};
+        }
+        this.run.toolUsage[toolName] = (this.run.toolUsage[toolName] || 0) + 1;
+    }
+
+    public recordFileChange(file: string, added: number, removed: number) {
+        if (!this.run.codeStats) {
+            this.run.codeStats = { modifiedFiles: {} };
+        }
+        if (!this.run.codeStats.modifiedFiles[file]) {
+            this.run.codeStats.modifiedFiles[file] = { added: 0, removed: 0 };
+        }
+        this.run.codeStats.modifiedFiles[file].added += added;
+        this.run.codeStats.modifiedFiles[file].removed += removed;
     }
 
     public recordHeuristicFix(toolName: string) {
