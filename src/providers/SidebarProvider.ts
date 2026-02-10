@@ -203,6 +203,11 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                                     type: 'onRunError',
                                     value: event
                                 });
+                            } else if (event.type === 'approval_request') {
+                                webviewView.webview.postMessage({
+                                    type: 'onApprovalRequest',
+                                    value: event
+                                });
                             }
                         }
                     })

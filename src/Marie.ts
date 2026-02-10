@@ -202,11 +202,17 @@ export class Marie {
 
                 // Send approval request to frontend
                 if (callbacks?.onEvent) {
+                    const run = tracker.getRun();
+                    const activeObjective = run.objectives.find(o => o.id === run.activeObjectiveId)?.label;
+
                     callbacks.onEvent({
                         type: 'approval_request',
                         requestId,
                         toolName: name,
-                        toolInput: input
+                        toolInput: input,
+                        elapsedMs: tracker.elapsedMs(),
+                        reasoning: run.currentContext,
+                        activeObjective
                     } as any);
                 }
             });

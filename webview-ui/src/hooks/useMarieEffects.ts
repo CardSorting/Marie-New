@@ -360,10 +360,7 @@ export function useMarieEffects(setters: MarieSetters, actions: MarieActions) {
             } else if (message.type === 'onModels') {
                 setAvailableModels(message.value);
                 setIsLoadingModels(false);
-            }
-
-            // Direct event handling from Marie.ts callbacks
-            if (message.value && message.value.type === 'approval_request') {
+            } else if (message.type === 'onApprovalRequest') {
                 const event = message.value;
                 setApprovalRequest({
                     requestId: event.requestId,

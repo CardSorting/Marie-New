@@ -68,6 +68,8 @@ export interface ApprovalRequestPayload {
     requestId: string;
     toolName: string;
     toolInput: any;
+    reasoning?: string;
+    activeObjective?: string;
 }
 
 export type WebviewToExtensionMessage =

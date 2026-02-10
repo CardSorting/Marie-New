@@ -85,6 +85,7 @@ export type MarieStreamEvent =
         passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
         elapsedMs: number;
     }
+    | { type: 'approval_request'; requestId: string; toolName: string; toolInput: any; elapsedMs: number; reasoning?: string; activeObjective?: string }
     | { type: 'run_error'; runId: string; elapsedMs: number; message: string };
 
 export interface RunTelemetry {

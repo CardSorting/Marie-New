@@ -128,6 +128,8 @@ export function LiveActivityArea({
                             requestId={approvalRequest.requestId}
                             toolName={approvalRequest.toolName}
                             toolInput={approvalRequest.toolInput}
+                            reasoning={approvalRequest.reasoning}
+                            activeObjective={approvalRequest.activeObjective}
                             onRespond={onApprovalRespond}
                         />
                     </div>
