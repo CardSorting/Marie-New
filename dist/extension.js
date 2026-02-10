@@ -16912,6 +16912,20 @@ var MarieResponse = class _MarieResponse {
   /**
    * Extracts tool calls from the response if they exist.
    */
+  hasText() {
+    return this.getText().length > 0;
+  }
+  isShaky() {
+    const text = this.getTrimmed();
+    return text.length < 10 && !this.hasToolCalls();
+  }
+  getTools(name) {
+    const tools = this.getToolCalls();
+    if (name) {
+      return tools.filter((t2) => t2.name === name);
+    }
+    return tools;
+  }
   getToolCalls() {
     if (!Array.isArray(this.content))
       return [];
@@ -17287,13 +17301,14 @@ ${files.map(([file, stats]) => `- \`${path3.basename(file)}\`: +${stats.added}, 
 
 Instructions: Write a report summarizing executive goals, impact, proof, and council behavior. Include "Next Steps".`;
     try {
-      const response = await this.provider.createMessage({
+      const providerResponse = await this.provider.createMessage({
         model: ConfigService.getModel(),
         system: "You are an expert technical historian. Be precise and intimate.",
         messages: [{ role: "user", content: prompt }],
         max_tokens: 1500
       });
-      const reportContent = typeof response.content === "string" ? response.content : response.content[0]?.text || "Error.";
+      const reportResponse = MarieResponse.wrap(providerResponse.content);
+      const reportContent = reportResponse.getText() || "Error: No content generated.";
       const reportPath = path3.join(process.cwd(), ".marie", "reports", `task_${run.runId}.md`);
       const reportDir = path3.dirname(reportPath);
       if (!fs3.existsSync(reportDir))
@@ -17702,7 +17717,8 @@ var MarieStrategist = class {
     const toolsToInject = [];
     const lastAssistantMsg = [...history].reverse().find((m2) => m2.role === "assistant");
     if (lastAssistantMsg) {
-      const content = typeof lastAssistantMsg.content === "string" ? lastAssistantMsg.content : Array.isArray(lastAssistantMsg.content) ? lastAssistantMsg.content.filter((c2) => c2.type === "text").map((c2) => c2.text).join(" ") : "";
+      const response = MarieResponse.wrap(lastAssistantMsg.content);
+      const content = response.getText();
       const filePathRegex = /(?:src\/[\w\/\-\.]+\.\w+)/g;
       const mentions = content.match(filePathRegex) || [];
       for (const filePath of mentions.slice(0, 2)) {
@@ -18619,6 +18635,13 @@ var MarieEngine = class {
           const toolResultBlocks = [];
           let turnFailureCount = 0;
           for (const toolCall of toolCalls) {
+            const tool = this.toolRegistry.getTool(toolCall.name);
+            if (!tool) {
+              console.warn(`AI Hallucinated tool: ${toolCall.name}`);
+              this.council.recordShakyResponse();
+              toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` });
+              continue;
+            }
             this.strategist.announceToolStart(tracker, toolCall.name, toolCall.input);
             const startTime = Date.now();
             this.council.recordToolCall(toolCall.name);

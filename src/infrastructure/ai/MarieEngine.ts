@@ -137,6 +137,14 @@ export class MarieEngine {
                     let turnFailureCount = 0;
 
                     for (const toolCall of toolCalls) {
+                        const tool = this.toolRegistry.getTool(toolCall.name);
+                        if (!tool) {
+                            console.warn(`AI Hallucinated tool: ${toolCall.name}`);
+                            this.council.recordShakyResponse();
+                            toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` });
+                            continue;
+                        }
+
                         this.strategist.announceToolStart(tracker, toolCall.name, (toolCall as any).input);
                         const startTime = Date.now();
                         this.council.recordToolCall(toolCall.name);

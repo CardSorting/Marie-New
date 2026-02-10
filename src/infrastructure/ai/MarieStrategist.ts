@@ -1,5 +1,6 @@
 import { MarieProgressTracker } from "./MarieProgressTracker";
 import { MarieCouncil, CouncilStrategy } from "./MarieCouncil";
+import { MarieResponse } from "./MarieResponse";
 
 export class MarieStrategist {
     private comboCount: number = 0;
@@ -349,11 +350,8 @@ export class MarieStrategist {
         // If the last assistant message mentions a file path we haven't recently read, pre-read it.
         const lastAssistantMsg = [...history].reverse().find(m => m.role === 'assistant');
         if (lastAssistantMsg) {
-            const content = typeof lastAssistantMsg.content === 'string'
-                ? lastAssistantMsg.content
-                : (Array.isArray(lastAssistantMsg.content)
-                    ? lastAssistantMsg.content.filter((c: any) => c.type === 'text').map((c: any) => c.text).join(' ')
-                    : '');
+            const response = MarieResponse.wrap(lastAssistantMsg.content);
+            const content = response.getText();
 
             // Extract file paths from the text (simple heuristic: anything that looks like src/...)
             const filePathRegex = /(?:src\/[\w\/\-\.]+\.\w+)/g;

@@ -4,6 +4,7 @@ import { ConfigService } from "../config/ConfigService";
 import { RunTelemetry } from "../../domain/marie/MarieTypes";
 import { MarieCouncil } from "./MarieCouncil";
 import { MarieMemoryStore } from "../services/MarieMemoryStore";
+import { MarieResponse } from "./MarieResponse";
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -61,14 +62,15 @@ export class MarieScribe {
         const prompt = `You are Marie's "Scribe". Write a concise Markdown report summarizing:\n1. **Executive Summary**: Achievements: ${achievements}.\n2. **Objectives**: ${objectives}.\n3. **Metrics**: ${metricsTable}.\n4. **Tool Usage**: ${toolStats}.\n5. **Impact**: ${codeImpact}.\n6. **Council**: ${councilSection}.\n7. **Analytics**: ${sessionAnalytics}.\n8. **Lifetime Wisdom**: ${lifetimeWisdom}.\n\nInstructions: Write a report summarizing executive goals, impact, proof, and council behavior. Include "Next Steps".`;
 
         try {
-            const response = await this.provider.createMessage({
+            const providerResponse = await this.provider.createMessage({
                 model: ConfigService.getModel(),
                 system: "You are an expert technical historian. Be precise and intimate.",
                 messages: [{ role: 'user', content: prompt }],
                 max_tokens: 1500,
             });
 
-            const reportContent = typeof response.content === 'string' ? response.content : (response.content[0] as any)?.text || "Error.";
+            const reportResponse = MarieResponse.wrap(providerResponse.content);
+            const reportContent = reportResponse.getText() || "Error: No content generated.";
             const reportPath = path.join(process.cwd(), '.marie', 'reports', `task_${run.runId}.md`);
             const reportDir = path.dirname(reportPath);
             if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });

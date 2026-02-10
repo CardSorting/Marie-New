@@ -37,6 +37,24 @@ export class MarieResponse {
     /**
      * Extracts tool calls from the response if they exist.
      */
+    public hasText(): boolean {
+        return this.getText().length > 0;
+    }
+
+    public isShaky(): boolean {
+        const text = this.getTrimmed();
+        // A response is shaky if it's very short but we have tools, or if it's just very short in general
+        return text.length < 10 && !this.hasToolCalls();
+    }
+
+    public getTools(name?: string): any[] {
+        const tools = this.getToolCalls();
+        if (name) {
+            return tools.filter(t => t.name === name);
+        }
+        return tools;
+    }
+
     public getToolCalls(): any[] {
         if (!Array.isArray(this.content)) return [];
         return this.content.filter(block => block.type === 'tool_use');
