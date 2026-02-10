@@ -1,3 +1,4 @@
+import { MarieMemoryStore, PersistentSwarmMemory } from "../services/MarieMemoryStore";
 
 export interface ToolExecution {
     name: string;
@@ -64,6 +65,7 @@ export class MarieCouncil {
         successStreak: 0
     };
     private recoveryPatterns: Map<string, { failedTool: string, recoveryTool: string, count: number }> = new Map();
+    private strategyStats: Record<string, { attempts: number, successes: number }> = {};
     private lastFailureKey: string | null = null; // Tracks last error for recovery detection
     private panicRecoveryTurns: number = 0; // Cool-down counter after PANIC recovery
     private lastToolTimestamp: number = Date.now();
@@ -72,6 +74,14 @@ export class MarieCouncil {
     public blackboard: Blackboard;
 
     constructor() {
+        // Load long-term memory
+        const persistent = MarieMemoryStore.load();
+        for (const p of persistent.recoveryPatterns) {
+            const key = `${p.failedTool}:${p.recoveryTool}`; // Temporary key for initial load
+            this.recoveryPatterns.set(key, p);
+        }
+        this.strategyStats = persistent.strategyStats || {};
+
         this.blackboard = {
             notes: {},
             routines: new Map(),
@@ -107,7 +117,17 @@ export class MarieCouncil {
         const strategyCounts: Record<string, number> = {};
         for (const v of recentVotes) {
             // Base weight: Strategist = 2, Auditor = 1.5, Engine = 1
-            const baseWeight = v.agent === 'Strategist' ? 2 : v.agent === 'Auditor' ? 1.5 : 1;
+            let baseWeight = v.agent === 'Strategist' ? 2 : v.agent === 'Auditor' ? 1.5 : 1;
+
+            // Phase 6: Adaptive Strategy Weighting
+            // If this strategy has a historically high success rate, boost its weight.
+            const stats = this.strategyStats[v.strategy];
+            if (stats && stats.attempts > 3) {
+                const successRate = stats.successes / stats.attempts;
+                if (successRate > 0.7) baseWeight *= 1.2; // Boost winners
+                else if (successRate < 0.3) baseWeight *= 0.8; // Penalize losers
+            }
+
             // Staleness decay: votes older than 30s lose 50% weight
             const age = now - v.timestamp;
             const freshnessMultiplier = age > STALENESS_WINDOW ? 0.5 : 1.0;
@@ -135,6 +155,16 @@ export class MarieCouncil {
             }
             this.currentMood = mood;
             this.blackboard.write('moodHistory', [...this.moodHistory]);
+
+            // Phase 6: Mood Drift Analysis
+            // If mood is oscillating between AGGRESSIVE and CAUTIOUS too quickly, it's a drift.
+            if (this.moodHistory.length >= 4) {
+                const last4 = this.moodHistory.slice(-4);
+                const isOscillating = last4[0] === last4[2] && last4[1] === last4[3] && last4[0] !== last4[1];
+                if (isOscillating) {
+                    this.blackboard.write('moodDriftDetected', true);
+                }
+            }
         }
     }
 
@@ -532,6 +562,27 @@ export class MarieCouncil {
             case 'C':
             case 'F': this.setMood('CAUTIOUS'); break;
         }
+    }
+
+    // ── Strategy Meta-Learning ──
+
+    /**
+     * Records the outcome of a chosen strategy.
+     * Tracks if the strategy led to success or failure in the current context.
+     */
+    public recordStrategyOutcome(success: boolean) {
+        const current = this.currentStrategy;
+        const stats = this.strategyStats[current] || { attempts: 0, successes: 0 };
+        stats.attempts++;
+        if (success) stats.successes++;
+        this.strategyStats[current] = stats;
+
+        // Sync to blackboard for real-time visibility
+        this.blackboard.writeRoutine('strategyEfficiency', this.strategyStats);
+    }
+
+    public getStrategyStats() {
+        return this.strategyStats;
     }
 
     // ── Heartbeat ──

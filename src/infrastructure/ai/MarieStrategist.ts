@@ -133,6 +133,14 @@ export class MarieStrategist {
         // Not in YOLO mode? All non-safe tools require manual approval.
         if (!this.isYoloMode) return false;
 
+        // Phase 6: Flow-Inhibited YOLO
+        // If flow is critically low (< 20), disable auto-approval for non-safe tools.
+        // Failure spirals require human huddles/oversight.
+        const flow = this.council.getFlowState();
+        if (flow < 20) {
+            return false;
+        }
+
         // Tier 2: Moderate (writes, commands) — auto-approve in YOLO mode
         const moderateTier = [
             'write_to_file', 'replace_file_content', 'multi_replace_file_content',
@@ -466,7 +474,49 @@ export class MarieStrategist {
             });
         }
 
+        // Heuristic 9: Creative Muse (Stagnation Detection)
+        // If tool history shows 8+ calls with < 2 unique tools, inject an exploratory tool.
+        if (toolHistory.length >= 8) {
+            const last8 = toolHistory.slice(-8);
+            const unique = new Set(last8).size;
+            if (unique < 2) {
+                const exploratoryTools = ['grep_search', 'list_dir', 'get_file_diagnostics'];
+                const rec = exploratoryTools[Math.floor(Math.random() * exploratoryTools.length)];
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `🎨 CREATIVE MUSE: Stagnation detected (${unique} unique tools in last 8). Suggesting ${rec} for fresh context.`,
+                    elapsedMs: tracker.elapsedMs()
+                });
+                // Suggesting via reasoning, but not forcing injection here yet 
+                // to let the model decide unless we're in a critical loop.
+            }
+        }
+
         return toolsToInject;
+    }
+
+    /**
+     * Phase 6: Objective Ranker
+     * Sorts pending objectives by proximity to the current active file path.
+     * Encourages logical clustering of work.
+     */
+    public rankObjectivesByProximity(objectives: any[], activeFile: string | undefined): any[] {
+        if (!activeFile) return objectives;
+
+        return [...objectives].sort((a, b) => {
+            const getScore = (label: string) => {
+                const common = this.getCommonPrefixLength(activeFile, label);
+                return common;
+            };
+            return getScore(b.label) - getScore(a.label);
+        });
+    }
+
+    private getCommonPrefixLength(s1: string, s2: string): number {
+        let i = 0;
+        while (i < s1.length && i < s2.length && s1[i] === s2[i]) i++;
+        return i;
     }
 
     /**
