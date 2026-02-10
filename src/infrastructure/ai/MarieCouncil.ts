@@ -13,7 +13,7 @@ export interface ToolExecution {
  * Allows agents (Engine, Strategist, Auditor) to vote on execution strategy.
  */
 export type CouncilStrategy = 'EXECUTE' | 'RESEARCH' | 'DEBUG' | 'PANIC' | 'HYPE';
-export type CouncilMood = 'AGGRESSIVE' | 'CAUTIOUS' | 'INQUISITIVE' | 'ZEN';
+export type CouncilMood = 'AGGRESSIVE' | 'CAUTIOUS' | 'INQUISITIVE' | 'ZEN' | 'EUPHORIA' | 'DOUBT' | 'FRICTION' | 'STABLE' | 'FLUIDITY' | 'HESITATION';
 export type ErrorCategory = 'SYNTAX' | 'NOT_FOUND' | 'PERMISSION' | 'LOGIC' | 'TIMEOUT' | 'UNKNOWN';
 
 export interface CouncilVote {
@@ -75,6 +75,8 @@ export class MarieCouncil {
     private lastToolTimestamp: number = Date.now();
     private moodHistory: CouncilMood[] = ['AGGRESSIVE']; // Track mood transitions
     private comboPeak: number = 0; // Highest combo ever reached in this run
+    private agentWeights: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0 };
+    private intuition: Map<string, string[]> = new Map(); // file -> logic patterns
     public blackboard: Blackboard;
 
     constructor() {
@@ -120,8 +122,8 @@ export class MarieCouncil {
         const recentVotes = this.votes.slice(-3);
         const strategyCounts: Record<string, number> = {};
         for (const v of recentVotes) {
-            // Base weight: Strategist = 2, Auditor = 1.5, Engine = 1
-            let baseWeight = v.agent === 'Strategist' ? 2 : v.agent === 'Auditor' ? 1.5 : 1;
+            // Base weight: Use adaptive agentWeights
+            let baseWeight = this.agentWeights[v.agent] || 1.0;
 
             // Apply vote-specific confidence
             baseWeight *= (v as any).confidence || 1.0;
@@ -198,6 +200,22 @@ export class MarieCouncil {
         return this.ghostSnapshots.get(file);
     }
 
+    /**
+     * Collective Intuition: Stores logic patterns for files to guide future swarm turns.
+     */
+    public recordIntuition(file: string, pattern: string) {
+        const patterns = this.intuition.get(file) || [];
+        if (!patterns.includes(pattern)) {
+            patterns.push(pattern);
+            this.intuition.set(file, patterns.slice(-5)); // Keep last 5 intuitions
+        }
+        this.blackboard.write('hiveIntuition', Array.from(this.intuition.entries()));
+    }
+
+    public getIntuition(file: string): string[] {
+        return this.intuition.get(file) || [];
+    }
+
     public setMood(mood: CouncilMood) {
         if (this.currentMood !== mood) {
             this.moodHistory.push(mood);
@@ -229,7 +247,27 @@ export class MarieCouncil {
             case 'CAUTIOUS': return '#32CD32'; // LimeGreen
             case 'INQUISITIVE': return '#1E90FF'; // DodgerBlue
             case 'ZEN': return '#00FFFF'; // Cyan
+            case 'EUPHORIA': return '#FFD700'; // Gold
+            case 'DOUBT': return '#808080'; // Gray
+            case 'FRICTION': return '#8B0000'; // DarkRed
+            case 'STABLE': return '#98FB98'; // PaleGreen
+            case 'FLUIDITY': return '#00FF7F'; // SpringGreen
+            case 'HESITATION': return '#DAA520'; // GoldenRod
             default: return '#FFFFFF';
+        }
+    }
+
+    /**
+     * Phase 11: Real-time Cadence Tracking.
+     * Detects if the AI is "flowing" or "hesitating" during stream generation.
+     */
+    public trackStreamCadence(tokenDuration: number, isTool: boolean) {
+        if (tokenDuration > 500) {
+            this.updateFlowState(-1);
+            if (this.currentMood !== 'DOUBT') this.setMood('HESITATION');
+        } else if (tokenDuration < 50 && isTool) {
+            this.updateFlowState(2);
+            this.setMood('FLUIDITY');
         }
     }
 
@@ -654,6 +692,20 @@ export class MarieCouncil {
 
         // Sync to blackboard for real-time visibility
         this.blackboard.writeRoutine('strategyEfficiency', this.strategyStats);
+
+        // Adaptive Weighting: If strategy failed, penalize the agents who voted for it
+        if (!success) {
+            const lastVotes = this.votes.slice(-3).filter(v => v.strategy === current);
+            for (const v of lastVotes) {
+                this.agentWeights[v.agent] = Math.max(0.5, this.agentWeights[v.agent] - 0.1);
+            }
+        } else {
+            const lastVotes = this.votes.slice(-3).filter(v => v.strategy === current);
+            for (const v of lastVotes) {
+                this.agentWeights[v.agent] = Math.min(3.0, this.agentWeights[v.agent] + 0.05);
+            }
+        }
+        this.blackboard.write('agentWeights', this.agentWeights);
     }
 
     public getStrategyStats() {
@@ -703,6 +755,8 @@ export class MarieCouncil {
         comboPeak: number;
         successStreak: number;
         moodHistory: CouncilMood[];
+        agentWeights: Record<string, number>;
+        toolExecutions: any[];
     } {
         const now = Date.now();
         const lastVote = this.votes[this.votes.length - 1];
@@ -725,7 +779,9 @@ export class MarieCouncil {
             strategyTimeline: timeline,
             comboPeak: this.comboPeak,
             successStreak: this.memory.successStreak,
-            moodHistory: [...this.moodHistory]
+            moodHistory: [...this.moodHistory],
+            agentWeights: { ...this.agentWeights },
+            toolExecutions: [...this.memory.toolExecutions]
         };
     }
 

@@ -31,7 +31,7 @@ export async function generateJoyDashboard(rootPath: string): Promise<string> {
     for (const file of files) {
         if (file.includes('node_modules') || file.includes('.git') || file.includes('dist')) continue;
 
-        if (file.endsWith('.ts') || file.endsWith('.js') || file.endsWith('.tsx') || file.endsWith('.jsx')) {
+        if (file.endsWith('.ts') || file.endsWith('') || file.endsWith('.tsx') || file.endsWith('.jsx')) {
             try {
                 const healthJson = await checkCodeHealth(file);
                 const health: HealthReport = JSON.parse(healthJson);
@@ -135,7 +135,7 @@ export async function generateTidyChecklist(rootPath: string): Promise<string> {
             }
         } catch { /* Ignore stat errors for individual files */ }
 
-        if (file.endsWith('.ts') || file.endsWith('.js') || file.endsWith('.tsx') || file.endsWith('.jsx')) {
+        if (file.endsWith('.ts') || file.endsWith('') || file.endsWith('.tsx') || file.endsWith('.jsx')) {
             // Check joy score for source code
             try {
                 const healthJson = await checkCodeHealth(file);
@@ -147,7 +147,7 @@ export async function generateTidyChecklist(rootPath: string): Promise<string> {
             } catch { /* Skip files that can't be analyzed */ }
         } else if (file.endsWith('.md') || file.endsWith('.txt')) {
             papers.push(`- [ ] ${path.basename(file)}`);
-        } else if (file.endsWith('.json') || file.endsWith('.config.js')) {
+        } else if (file.endsWith('.json') || file.endsWith('.config')) {
             komono.push(`- [ ] ${path.basename(file)}`);
         }
     }
@@ -255,7 +255,7 @@ export async function proposeReorganization(rootPath: string): Promise<ReorgProp
 
     for (const file of files) {
         if (file.includes('node_modules') || file.includes('.git') || file.includes('dist')) continue;
-        if (!file.endsWith('.ts') && !file.endsWith('.tsx') && !file.endsWith('.js')) continue;
+        if (!file.endsWith('.ts') && !file.endsWith('.tsx') && !file.endsWith('')) continue;
 
         const relativePath = path.relative(rootPath, file);
         const content = await fs.readFile(file, 'utf-8');
@@ -458,7 +458,7 @@ export async function executeGenesisRitual(rootPath: string): Promise<string> {
 
     for (const file of files) {
         if (file.includes('node_modules') || file.includes('.git') || file.includes('dist')) continue;
-        if (!file.endsWith('.ts') && !file.endsWith('.tsx') && !file.endsWith('.js')) continue;
+        if (!file.endsWith('.ts') && !file.endsWith('.tsx') && !file.endsWith('')) continue;
 
         const relativePath = path.relative(rootPath, file);
         // Skip if already in JOY structure

@@ -4,8 +4,9 @@ import { MarieProgressTracker } from "./MarieProgressTracker";
 import { RitualService } from "../../domain/joy/RitualService";
 import { getStringArg } from "../tools/ToolUtils";
 import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
-import { MarieGhostService } from "../../services/MarieGhostService.js";
+import { MarieGhostService } from "../../services/MarieGhostService";
 import { MarieCouncil } from "./MarieCouncil";
+import { withRetry, RetryConfig } from "../../plumbing/utils/RetryUtils";
 
 /**
  * Handles the validation and execution of AI tool calls.
@@ -62,8 +63,6 @@ export class MarieToolProcessor {
 
             this.tracker.recordToolUsage(toolCall.name);
 
-            // Execute with retry logic for transient errors
-            const { withRetry, RetryConfig } = await import("../../plumbing/utils/RetryUtils.js");
             const retryConfig = new RetryConfig();
 
             const result = await withRetry(

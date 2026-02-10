@@ -56,7 +56,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const p = getStringArg(args, 'path');
             const start = args.startLine as number | undefined;
             const end = args.endLine as number | undefined;
-            const { readFile } = await import("../../plumbing/filesystem/FileService.js");
+            const { readFile } = await import("../../plumbing/filesystem/FileService");
             return await readFile(p, start, end);
         }
     });
@@ -73,7 +73,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const { listFiles } = await import("../../plumbing/filesystem/FileService.js");
+            const { listFiles } = await import("../../plumbing/filesystem/FileService");
             return await listFiles(p);
         }
     });
@@ -95,7 +95,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             if (!p) {
                 p = vscode.workspace.workspaceFolders?.[0].uri.fsPath || "";
             }
-            const { searchFiles } = await import("../../plumbing/filesystem/FileService.js");
+            const { searchFiles } = await import("../../plumbing/filesystem/FileService");
             return await searchFiles(q, p);
         }
     });
@@ -268,7 +268,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const mod = await import("../../plumbing/git/GitService.js");
+            const mod = await import("../../plumbing/git/GitService");
             return await mod.getFileHistory(process.cwd(), p);
         }
     });
@@ -541,7 +541,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const mod = await import("../../plumbing/git/GitService.js");
+            const mod = await import("../../plumbing/git/GitService");
             const history = await mod.getFileHistory(process.cwd(), p);
 
             let result = `# 📜 Evolution Chronicle: ${path.basename(p)}\n\n`;
@@ -1061,7 +1061,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'directoryPath');
-            const { proposeClustering } = await import("../../domain/joy/JoyTools.js");
+            const { proposeClustering } = await import("../../domain/joy/JoyTools");
             const clusters = await proposeClustering(p);
 
             if (clusters.length === 0) return "No significant clustering opportunities detected. The architecture appears naturally granular. ✨";
@@ -1149,7 +1149,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         description: "Perform a non-destructive health check (build/lint) to ensure recent changes haven't introduced regressions.",
         input_schema: { type: "object", properties: {} },
         execute: async () => {
-            const mod = await import("../../plumbing/terminal/TerminalService.js");
+            const mod = await import("../../plumbing/terminal/TerminalService");
             // Heuristic health check: run 'npm run build' or 'tsc' if available
             return await mod.TerminalService.runCommand("npm run build -- --noEmit || npx tsc --noEmit");
         }
@@ -1168,7 +1168,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const command = getStringArg(args, 'command');
-            const mod = await import("../../plumbing/terminal/TerminalService.js");
+            const mod = await import("../../plumbing/terminal/TerminalService");
             return await mod.TerminalService.runCommand(command);
         }
     });
@@ -1287,7 +1287,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
             if (!root) return "No workspace detected.";
 
-            const { isProjectJoyful, proposeClustering } = await import("../../domain/joy/JoyTools.js");
+            const { isProjectJoyful, proposeClustering } = await import("../../domain/joy/JoyTools");
             const isJoyful = await isProjectJoyful(root);
             const clustering = await proposeClustering(root);
 
@@ -1459,7 +1459,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const p = getStringArg(args, 'path');
             const s = getStringArg(args, 'search');
             const r = getStringArg(args, 'replace');
-            const { replaceInFile } = await import("../../plumbing/filesystem/FileService.js");
+            const { replaceInFile } = await import("../../plumbing/filesystem/FileService");
             return await replaceInFile(p, s, r);
         }
     });

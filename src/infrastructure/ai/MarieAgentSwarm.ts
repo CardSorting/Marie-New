@@ -40,12 +40,25 @@ export class MarieAgentSwarm {
             new Promise(resolve => setTimeout(resolve, 2000))
         ]);
 
-        // Background: Deep verification and entropy check
+        // 3. Phase 10: Semantic Cross-Examination & Intuition Pulse
+        const intuition = activeFile ? this.council.getIntuition(activeFile) : [];
+        if (intuition.length > 0) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `🧠 INTUITION PULSE: Recalling patterns for ${activeFile}: ${intuition.join(', ')}`,
+                elapsedMs: tracker.elapsedMs()
+            });
+        }
+
+        // Background: Deep verification, neuro-critique, and entropy check
         Promise.all([
             this.runAuditorEvaluation(tracker),
-            this.runSpeculativePreFetch(tracker, messages)
+            this.runSpeculativePreFetch(tracker, messages),
+            this.runNeuroCritique(tracker)
         ]).then(async () => {
-            if (this.council.getEntropy() >= 100) {
+            const entropy = this.council.getEntropy();
+            if (entropy >= 100) {
                 tracker.emitEvent({
                     type: 'reasoning',
                     runId: tracker.getRun().runId,
@@ -53,6 +66,10 @@ export class MarieAgentSwarm {
                     elapsedMs: tracker.elapsedMs()
                 });
                 this.council.registerVote('Strategist', 'RESEARCH', 'Entropy Guard: Consensus is fractured.', 2.0);
+            } else if (entropy > 50) {
+                this.council.setMood('FRICTION');
+            } else if (this.council.getSuccessStreak() > 10) {
+                this.council.setMood('EUPHORIA');
             }
         });
 
@@ -109,6 +126,29 @@ export class MarieAgentSwarm {
 
         if (candidates.length > 0) {
             candidates.forEach((f: string) => this.council.recordFileContext(f));
+        }
+    }
+
+    /**
+     * Phase 10: Neuro-Critique
+     * Agents analyze the 'reason' fields of other agents to find logical inconsistencies.
+     */
+    private async runNeuroCritique(tracker: MarieProgressTracker): Promise<void> {
+        const snapshot = this.council.getSnapshot();
+        const lastVote = (snapshot as any).lastVote;
+
+        if (lastVote && lastVote.includes('Strategist') && lastVote.includes('Race Consensus')) {
+            // Auditor critiques the high-velocity rush
+            if (snapshot.flowState < 50 || snapshot.errorHotspots[snapshot.recentFiles[snapshot.recentFiles.length - 1]] > 0) {
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: "🧐 NEURO-CRITIQUE: Auditor flags risky rush. Recommending DOUBT calibration...",
+                    elapsedMs: tracker.elapsedMs()
+                });
+                this.council.setMood('DOUBT');
+                this.council.registerVote('Auditor', 'DEBUG', 'Critique: Velocity too high for current hotspot density.', 1.5);
+            }
         }
     }
 }

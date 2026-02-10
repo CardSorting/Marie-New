@@ -198,7 +198,7 @@ export class JoyService {
 
     private isSupportedFile(fileName: string): boolean {
         return fileName.endsWith('.ts') ||
-            fileName.endsWith('.js') ||
+            fileName.endsWith('') ||
             fileName.endsWith('.tsx') ||
             fileName.endsWith('.jsx');
     }

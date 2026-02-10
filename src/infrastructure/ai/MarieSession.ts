@@ -3,6 +3,7 @@ import { MarieProgressTracker } from "./MarieProgressTracker";
 import { ConfigService } from "../config/ConfigService";
 import { ContextManager } from "./ContextManager";
 import { SYSTEM_PROMPT } from "../../prompts";
+import { MarieResponse } from "./MarieResponse";
 
 /**
  * Manages a single AI chat session with a reactive streaming model.
@@ -11,6 +12,7 @@ export class MarieSession {
     constructor(
         private provider: AIProvider,
         private saveHistory: (telemetry?: any) => Promise<void>,
+        private messages: any[],
         private tracker?: MarieProgressTracker
     ) { }
 
@@ -101,5 +103,33 @@ export class MarieSession {
 
         // Save history with latest telemetry
         await this.saveHistory(this.tracker?.getRun());
+    }
+
+    /**
+     * Non-streaming version for simpler engine integration.
+     */
+    public async generate(): Promise<MarieResponse> {
+        const snapshot = this.tracker?.getRun().councilSnapshot;
+
+        const params = {
+            model: ConfigService.getModel(),
+            max_tokens: 2048,
+            messages: await ContextManager.manage(this.messages, this.provider, snapshot),
+            system: SYSTEM_PROMPT,
+        } as any;
+
+        const response = await this.provider.createMessageStream(params, () => { });
+
+        let finalContent: any = response.content;
+        if (response.tool_uses && response.tool_uses.length > 0) {
+            const blocks: any[] = [];
+            if (Array.isArray(response.content)) blocks.push(...response.content);
+            else if (response.content) blocks.push({ type: 'text', text: response.content });
+            for (const tool of response.tool_uses) blocks.push({ type: 'tool_use', ...tool });
+            finalContent = blocks;
+        }
+
+        this.messages.push({ role: "assistant", content: finalContent });
+        return new MarieResponse(finalContent);
     }
 }

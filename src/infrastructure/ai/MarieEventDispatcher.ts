@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { ProgressUpdate } from "../../domain/marie/MarieTypes";
 import { AIStreamEvent } from "./AIProvider";
 import { MarieProgressTracker } from "./MarieProgressTracker";
-import { MarieGhostService } from "../../services/MarieGhostService.js";
+import { MarieGhostService } from "../../services/MarieGhostService";
 
 /**
  * Routes raw AI events to the appropriate domain and UI handlers.

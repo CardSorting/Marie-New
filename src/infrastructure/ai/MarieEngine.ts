@@ -25,6 +25,7 @@ export class MarieEngine {
     private swarm: MarieAgentSwarm;
     private toolCallCounter: number = 0;
     private lastFailedFile: string | undefined;
+    private toolsInFlight: Map<string, Promise<any>> = new Map();
 
     constructor(
         private provider: AIProvider,
@@ -45,7 +46,7 @@ export class MarieEngine {
         consecutiveErrorCount: number = 0
     ): Promise<string> {
         const dispatcher = new MarieEventDispatcher(tracker);
-        const session = new MarieSession(this.provider, saveHistory, tracker);
+        const session = new MarieSession(this.provider, saveHistory, messages, tracker);
 
         // Phase 12: Hype Start
         if (tracker.getRun().steps === 0 && !tracker.getRun().isResuming) {
@@ -98,203 +99,164 @@ export class MarieEngine {
 
             await Promise.all(injectedTools.map(async (tool) => {
                 const fakeId = `call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-                const toolCall = { type: 'tool_use', id: fakeId, name: tool.name, input: tool.input };
-
-                this.strategist.announceToolStart(tracker, tool.name, tool.input);
-                try {
-                    const result = await processor.process(toolCall);
-                    this.council.recordToolCall(tool.name);
-                    messages.push({ role: 'assistant', content: [toolCall] });
-                    messages.push({ role: 'user', content: [{ type: 'tool_result', tool_use_id: fakeId, content: result }] });
-                    this.strategist.trackSuccess(tracker, tool.name, 100);
-                } catch (e) {
-                    console.error("Failed to execute proactive tool", e);
-                }
+                await processor.process({ ...tool, id: fakeId });
             }));
         }
 
         let finalContent = "";
-        try {
-            for await (const event of session.executeLoop(messages, signal, {
-                ...this.council.getSnapshot(),
-                sessionScore: this.council.getSessionScore(),
-                recoveryPatterns: this.council.getRecoveryPatterns().map(p => ({ failedTool: p.failedTool, recoveryTool: p.recoveryTool, count: p.count }))
-            })) {
-                dispatcher.dispatch(event);
-            }
+        const toolBuffer: Map<number, any> = new Map();
+        const toolResultBlocks: any[] = [];
+        let turnFailureCount = 0;
+        let totalToolCount = 0;
+        let lastTokenTime = Date.now();
 
-            const lastMessage = messages[messages.length - 1];
-            const response = MarieResponse.wrap(lastMessage.content);
-            const content = response.getRaw();
-
-            // Quality Tracking
-            if (response.hasToolCalls()) {
-                this.council.recordQualityResponse();
-            } else if (response.getTrimmed().length < 5 && tracker.getPendingObjectives().length > 0) {
+        const executeTool = async (toolCall: any) => {
+            const tool = this.toolRegistry.getTool(toolCall.name);
+            if (!tool) {
                 this.council.recordShakyResponse();
+                return { type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` };
             }
 
-            if (response.hasToolCalls()) {
-                const toolCalls = response.getToolCalls();
-                const flowScore = this.council.getSessionScore();
+            this.strategist.announceToolStart(tracker, toolCall.name, (toolCall as any).input);
+            const startTime = Date.now();
+            this.council.recordToolCall(toolCall.name);
 
-                // Phase 9: Proactive Ghost Snapshotting
-                const snapshotFiles = Array.from(new Set(toolCalls.map((t: any) => t.input?.path || t.input?.targetFile).filter(Boolean)));
-                for (const f of snapshotFiles as string[]) {
-                    try {
-                        const content = await vscode.workspace.openTextDocument(f).then((d: vscode.TextDocument) => d.getText());
-                        this.council.takeGhostSnapshot(f, content);
-                    } catch (e) { /* silent fail on snapshots */ }
+            let toolResult = await processor.process(toolCall);
+            const durationMs = Date.now() - startTime;
+            const errorFile = (toolCall as any).input?.path || (toolCall as any).input?.targetFile || (toolCall as any).input?.file;
+
+            if (typeof toolResult === 'string' && toolResult.startsWith('HALT:')) {
+                this.strategist.trackFailure(tracker, toolCall.name, errorFile);
+                this.council.updateFlowState(-30);
+                return { halt: true, result: toolResult };
+            }
+
+            if (typeof toolResult === 'string' && toolResult.startsWith('Error')) {
+                const repairedResult = await this.performFuzzyRepair(toolCall, toolResult, tracker, processor);
+                if (repairedResult) toolResult = repairedResult;
+            }
+
+            if (typeof toolResult === 'string' && toolResult.startsWith('Error')) {
+                this.strategist.trackFailure(tracker, toolCall.name, errorFile);
+                this.council.updateFlowState(-20);
+                turnFailureCount++;
+                if (errorFile) {
+                    this.council.recordError(errorFile, toolResult, toolCall.name);
+                    this.lastFailedFile = errorFile;
                 }
+            } else {
+                this.handleSuccess(tracker, toolCall, durationMs, errorFile);
+            }
 
-                tracker.emitEvent({
-                    type: 'reasoning',
-                    runId: tracker.getRun().runId,
-                    text: `⚡ PROCEEDING WITH EXECUTION (Flow: ${flowScore.score}${flowScore.grade})...`,
-                    elapsedMs: tracker.elapsedMs()
-                });
+            this.toolCallCounter++;
+            return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
+        };
 
-                if (toolCalls.length > 0) {
-                    const toolResultBlocks: any[] = [];
-                    let turnFailureCount = 0;
+        try {
+            const stream = session.executeLoop(messages, signal, snapshot);
+            for await (const event of stream) {
+                const now = Date.now();
+                const tokenDuration = now - lastTokenTime;
+                lastTokenTime = now;
 
-                    const readTools = toolCalls.filter(tc => ['read_file', 'view_file', 'list_dir', 'grep_search', 'search_web', 'get_file_diagnostics'].includes(tc.name));
-                    const writeTools = toolCalls.filter(tc => !['read_file', 'view_file', 'list_dir', 'grep_search', 'search_web', 'get_file_diagnostics'].includes(tc.name));
-
-                    const executeTool = async (toolCall: any) => {
-                        const tool = this.toolRegistry.getTool(toolCall.name);
-                        if (!tool) {
-                            console.warn(`AI Hallucinated tool: ${toolCall.name}`);
-                            this.council.recordShakyResponse();
-                            return { type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` };
-                        }
-
-                        this.strategist.announceToolStart(tracker, toolCall.name, (toolCall as any).input);
-                        const startTime = Date.now();
-                        this.council.recordToolCall(toolCall.name);
-
-                        let toolResult = await processor.process(toolCall);
-                        const durationMs = Date.now() - startTime;
-                        const errorFile = (toolCall as any).input?.path || (toolCall as any).input?.targetFile || (toolCall as any).input?.file;
-
-                        if (typeof toolResult === 'string' && toolResult.startsWith('HALT:')) {
-                            this.strategist.trackFailure(tracker, toolCall.name, errorFile);
-                            this.council.updateFlowState(-30);
-                            return { halt: true, result: toolResult };
-                        }
-
-                        if (typeof toolResult === 'string' && toolResult.startsWith('Error')) {
-                            const repairedResult = await this.performFuzzyRepair(toolCall, toolResult, tracker, processor);
-                            if (repairedResult) {
-                                toolResult = repairedResult;
-                            }
-                        }
-
-                        if (typeof toolResult === 'string' && toolResult.startsWith('Error')) {
-                            this.strategist.trackFailure(tracker, toolCall.name, errorFile);
-                            this.council.updateFlowState(-20);
-                            turnFailureCount++;
-                            if (errorFile) {
-                                this.council.recordError(errorFile, toolResult, toolCall.name);
-                                this.lastFailedFile = errorFile;
-                            }
-                        } else {
-                            this.handleSuccess(tracker, toolCall, durationMs, errorFile);
-                        }
-
-                        this.toolCallCounter++;
-                        return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
-                    };
-
-                    // 1. Run all read tools in parallel
-                    if (readTools.length > 0) {
-                        tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `⚡ PARALLEL READ: Executing ${readTools.length} read operations...`, elapsedMs: tracker.elapsedMs() });
-                        const readResults = await Promise.all(readTools.map(executeTool));
-                        toolResultBlocks.push(...readResults);
+                if (event.type === 'content_delta') {
+                    finalContent += event.text;
+                    this.council.trackStreamCadence(tokenDuration, false);
+                } else if (event.type === 'tool_call_delta') {
+                    this.council.trackStreamCadence(tokenDuration, true);
+                    let tb = toolBuffer.get(event.index);
+                    if (!tb) {
+                        tb = { id: event.id, name: event.name, inputString: "" };
+                        toolBuffer.set(event.index, tb);
                     }
+                    if (event.argumentsDelta) tb.inputString += event.argumentsDelta;
 
-                    // 2. Run write tools with independent file parallelism
-                    if (writeTools.length > 0) {
-                        tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `⚡ DEEP PARALLEL WRITE: Executing ${writeTools.length} write operations with file-isolation...`, elapsedMs: tracker.elapsedMs() });
+                    if (tb.name && tb.inputString.trim().endsWith('}')) {
+                        try {
+                            const input = JSON.parse(tb.inputString);
+                            if (tb.inputString.split('{').length === tb.inputString.split('}').length) {
+                                toolBuffer.delete(event.index);
+                                totalToolCount++;
+                                tracker.emitEvent({
+                                    type: 'reasoning', runId: tracker.getRun().runId,
+                                    text: `⚡ NEURAL DISPATCH: Streaming execution for ${tb.name}...`,
+                                    elapsedMs: tracker.elapsedMs()
+                                });
 
-                        const fileGroups: Record<string, any[]> = {};
-                        const independentTools: any[] = [];
+                                // Omni-Directional Merge: Fire independent tools in parallel
+                                const target = input.path || input.targetFile || input.file || 'GLOBAL';
+                                const executePromise = (async () => {
+                                    // Wait for any previous tool on the same target to finish
+                                    const existing = this.toolsInFlight.get(target);
+                                    if (existing) await existing;
 
-                        for (const tool of writeTools) {
-                            const path = (tool as any).input?.path || (tool as any).input?.targetFile || (tool as any).input?.file || 'GLOBAL';
-                            if (path === 'GLOBAL') {
-                                independentTools.push(tool);
-                            } else {
-                                if (!fileGroups[path]) fileGroups[path] = [];
-                                fileGroups[path].push(tool);
-                            }
-                        }
+                                    const res = await executeTool({ id: tb.id, name: tb.name, input });
+                                    toolResultBlocks.push(res);
+                                })();
 
-                        // Run independent tools and the FIRST tool in each file group in parallel
-                        const parallelTasks = [
-                            ...independentTools.map(t => executeTool(t)),
-                            ...Object.values(fileGroups).map(async (group) => {
-                                let groupResults = [];
-                                for (const tool of group) {
-                                    // Mid-Turn Pivot: If council strategy shifted away from EXECUTE, abort.
-                                    const currentStrategy = this.council.getStrategy();
-                                    if (currentStrategy !== 'EXECUTE' && currentStrategy !== 'HYPE') {
-                                        groupResults.push({ type: "tool_result", tool_use_id: tool.id, content: `⚠️ ABORTED: Strategy shifted to ${currentStrategy} mid-turn.` });
-                                        continue;
+                                this.toolsInFlight.set(target, executePromise);
+                                executePromise.finally(() => {
+                                    if (this.toolsInFlight.get(target) === executePromise) {
+                                        this.toolsInFlight.delete(target);
                                     }
-
-                                    const res = await executeTool(tool);
-                                    groupResults.push(res);
-                                    if ((res as any).halt) break;
-                                }
-                                return groupResults;
-                            })
-                        ];
-
-                        const results = await Promise.all(parallelTasks);
-                        for (const res of results) {
-                            if (Array.isArray(res)) {
-                                toolResultBlocks.push(...res);
-                            } else {
-                                toolResultBlocks.push(res);
+                                });
                             }
-                        }
+                        } catch (e) { /* continue buffering */ }
                     }
-
-                    const nextErrorCount = (turnFailureCount === toolCalls.length) ? consecutiveErrorCount + 1 : 0;
-                    messages.push({ role: "user", content: toolResultBlocks });
-
-                    await this.swarm.evaluateSwarm(tracker, nextErrorCount, messages);
-
-                    // Phase 9: Shotgun Recovery on Failure
-                    if (turnFailureCount > 0 && this.strategist.isYolo) {
-                        const firstFailure = toolResultBlocks.find(r => r.content?.includes('Error') || r.halt);
-                        const failedFile = toolCalls.find((t: any) => t.id === firstFailure?.tool_use_id)?.input?.path;
-                        if (failedFile) {
-                            const shotgunTools = await this.swarm.runShotgunRecovery(tracker, failedFile);
-                            const shotgunResults = await Promise.all(shotgunTools.map((t: any) => executeTool({ ...t, id: `shotgun-${Date.now()}-${Math.random()}` } as any)));
-                            toolResultBlocks.push(...shotgunResults);
-                        }
-                    }
-
-                    const councilStrategy = this.council.getStrategy();
-                    if (councilStrategy === 'PANIC') {
-                        this.council.activatePanicCoolDown(3);
-                        const sessionScore = this.council.getSessionScore();
-                        const errorMemory = this.getErrorMemorySummary();
-                        messages.push({ role: "user", content: `🚨 COUNCIL PANIC PROTOCOL: Session Score: ${sessionScore.grade}(${sessionScore.score}/100).\nError hotspots: ${errorMemory}\n\nYou MUST call \`perform_strategic_planning\` to create an entirely new plan.` });
-                        return await this.chatLoop(messages, tracker, saveHistory, signal, 0);
-                    }
-
-                    await saveHistory(tracker.getRun());
-                    return await this.chatLoop(messages, tracker, saveHistory, signal, nextErrorCount);
+                } else if (event.type === 'usage') {
+                    tracker.getRun().usage = event.usage;
                 }
             }
 
-            finalContent = response.getText();
+            // Wait for all mid-stream tools to finish before final flush
+            await Promise.all(this.toolsInFlight.values());
 
-            if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5) {
-                messages.push({ role: "user", content: "⚠️ SYSTEM ALERT: Objectives remain incomplete. Please continue until verified." });
+            // Final Flush for any tools that didn't fire mid-stream (e.g. malformed final brace or just end of stream)
+            for (const [index, tb] of Array.from(toolBuffer.entries())) {
+                try {
+                    const input = JSON.parse(tb.inputString);
+                    const res = await executeTool({ id: tb.id, name: tb.name, input });
+                    toolResultBlocks.push(res);
+                    totalToolCount++;
+                } catch (e) {
+                    console.error(`Final flush failed for tool ${tb.name}:`, e);
+                }
+            }
+
+            if (totalToolCount > 0) {
+                this.council.recordQualityResponse();
+                const nextErrorCount = (turnFailureCount === totalToolCount) ? consecutiveErrorCount + 1 : 0;
+                messages.push({ role: "user", content: toolResultBlocks });
+
+                await this.swarm.evaluateSwarm(tracker, nextErrorCount, messages);
+
+                // Phase 9: Shotgun Recovery on Failure (Adapted for Neural Dispatch)
+                if (turnFailureCount > 0 && this.strategist.isYolo) {
+                    const firstFailure = toolResultBlocks.find(r => r.content?.includes('Error') || r.halt);
+                    const failedFile = (firstFailure as any)?.content?.match(/path: (.*)/)?.[1] || this.lastFailedFile;
+                    if (failedFile) {
+                        const shotgunTools = await this.swarm.runShotgunRecovery(tracker, failedFile);
+                        const shotgunResults = await Promise.all(shotgunTools.map((t: any) => executeTool({ ...t, id: `shotgun-${Date.now()}-${Math.random()}` } as any)));
+                        toolResultBlocks.push(...shotgunResults);
+                    }
+                }
+
+                const councilStrategy = this.council.getStrategy();
+                if (councilStrategy === 'PANIC') {
+                    this.council.activatePanicCoolDown(3);
+                    const sessionScore = this.council.getSessionScore();
+                    const errorMemory = this.getErrorMemorySummary();
+                    messages.push({ role: "user", content: `🚨 COUNCIL PANIC PROTOCOL: Session Score: ${sessionScore.grade}(${sessionScore.score}/100).\nError hotspots: ${errorMemory}\n\nYou MUST call \`perform_strategic_planning\` to create an entirely new plan.` });
+                    return await this.chatLoop(messages, tracker, saveHistory, signal, 0);
+                }
+
+                await saveHistory(tracker.getRun());
+                return await this.chatLoop(messages, tracker, saveHistory, signal, nextErrorCount);
+            }
+
+            if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5 && finalContent.trim().length < 10) {
+                this.council.recordShakyResponse();
+                messages.push({ role: "user", content: "⚠️ SYSTEM ALERT: Objectives remain incomplete and response was empty. Please continue until verified." });
                 return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1);
             }
 
@@ -324,10 +286,17 @@ export class MarieEngine {
 
     private buildCouncilDirective(snapshot: any): string | null {
         const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_, count]) => (count as number) >= 3);
-        if (snapshot.strategy === 'EXECUTE' && snapshot.flowState > 60 && hotFiles.length === 0) return null;
+        if (snapshot.strategy === 'EXECUTE' && snapshot.flowState > 60 && hotFiles.length === 0 && snapshot.mood === 'AGGRESSIVE') return null;
 
         const parts: string[] = [`📊 Strategy: ${snapshot.strategy}, Mood: ${snapshot.mood}, Flow: ${snapshot.flowState}`];
         if (hotFiles.length > 0) parts.push(`⚠️ Hotspots: ${hotFiles.map(([f]) => f).join(', ')}`);
+
+        // Phase 10: Intuition Injection
+        const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
+        if (activeFile) {
+            const intuition = this.council.getIntuition(activeFile);
+            if (intuition.length > 0) parts.push(`🧠 HIVE INTUITION for ${activeFile}: ${intuition.join('; ')}`);
+        }
 
         const staleFiles = snapshot.recentFiles.filter((f: string) => !snapshot.toolExecutions.slice(-15).some((e: any) => e.filePath === f));
         if (staleFiles.length > 4) parts.push(`💡 CONTEXT ADVISORY: ${staleFiles.length} files are stale. Consider cleanup.`);
@@ -339,9 +308,15 @@ export class MarieEngine {
         this.strategist.trackSuccess(tracker, toolCall.name, durationMs);
         this.council.recordToolExecution(toolCall.name, durationMs, true, successFile);
         if (successFile && this.lastFailedFile === successFile) this.lastFailedFile = undefined;
-        if (['read_file', 'view_file', 'list_dir'].includes(toolCall.name)) {
-            const filePath = (toolCall as any).input?.path || (toolCall as any).input?.targetFile;
-            if (filePath) this.council.recordFileContext(filePath);
+
+        const filePath = (toolCall as any).input?.path || (toolCall as any).input?.targetFile;
+        if (filePath) {
+            this.council.recordFileContext(filePath);
+
+            // Phase 10: Automatic Intuition Seeding
+            if (this.council.getSuccessStreak() > 5) {
+                this.council.recordIntuition(filePath, `Stable patterns detected via ${toolCall.name}`);
+            }
         }
     }
 
