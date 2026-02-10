@@ -14,7 +14,16 @@ export class MarieSession {
         private tracker?: MarieProgressTracker
     ) { }
 
-    public async *executeLoop(messages: any[], signal?: AbortSignal, councilSnapshot?: { strategy: string; mood: string; flowState: number; errorHotspots: Record<string, number> }): AsyncGenerator<AIStreamEvent> {
+    public async *executeLoop(messages: any[], signal?: AbortSignal, councilSnapshot?: {
+        strategy: string; mood: string; flowState: number;
+        errorHotspots: Record<string, number>;
+        successStreak?: number;
+        strategyTimeline?: Array<{ strategy: string, reason: string, ago: string }>;
+        recoveryPatterns?: Array<{ failedTool: string, recoveryTool: string, count: number }>;
+        sessionScore?: { score: number, grade: string };
+        comboPeak?: number;
+        moodHistory?: string[];
+    }): AsyncGenerator<AIStreamEvent> {
         const params = {
             model: ConfigService.getModel(),
             max_tokens: 2048,

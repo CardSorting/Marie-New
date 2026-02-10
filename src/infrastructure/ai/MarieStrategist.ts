@@ -7,6 +7,7 @@ export class MarieStrategist {
     private writeToolCount: number = 0; // Counts write-class tools for diagnostic pulse
     private lastWrittenFile: string | undefined; // Last file written for diagnostic pulse
     private lastToolTime: number = Date.now(); // For combo decay detection
+    private lastToolWasFailure: boolean = false; // For error-aware hype suppression
 
     constructor(private council: MarieCouncil) { }
 
@@ -215,7 +216,8 @@ export class MarieStrategist {
                 hypeMsg = `NEW PERSONAL BEST! 🏆 x${this.comboCount}`;
             }
 
-            if (hypeMsg) {
+            // Error-aware hype suppression: skip hype if previous tool was a failure (1-turn cooldown)
+            if (hypeMsg && !this.lastToolWasFailure) {
                 tracker.emitEvent({
                     type: 'reasoning',
                     runId: tracker.getRun().runId,
@@ -224,6 +226,8 @@ export class MarieStrategist {
                 });
             }
         }
+
+        this.lastToolWasFailure = false;
     }
 
     /**
@@ -274,6 +278,7 @@ export class MarieStrategist {
         });
 
         this.comboCount = 0;
+        this.lastToolWasFailure = true;
     }
 
     /**
@@ -424,19 +429,41 @@ export class MarieStrategist {
             });
         }
 
-        // Heuristic 7: Predictive Failure Guard
-        // If the last assistant message suggests retrying a failed tool+file, warn
+        // Heuristic 7: Predictive Failure Guard (ALL write-class tools)
+        const writeTools = ['replace_file_content', 'write_to_file', 'multi_replace_file_content', 'run_command'];
         const lastAssistant = [...history].reverse().find(m => m.role === 'assistant');
         if (lastAssistant && memory.lastActiveFile) {
-            const prediction = this.council.predictFailure('replace_file_content', memory.lastActiveFile);
-            if (prediction) {
-                tracker.emitEvent({
-                    type: 'reasoning',
-                    runId: tracker.getRun().runId,
-                    text: prediction,
-                    elapsedMs: tracker.elapsedMs()
-                });
+            for (const wt of writeTools) {
+                const prediction = this.council.predictFailure(wt, memory.lastActiveFile);
+                if (prediction) {
+                    tracker.emitEvent({
+                        type: 'reasoning',
+                        runId: tracker.getRun().runId,
+                        text: prediction,
+                        elapsedMs: tracker.elapsedMs()
+                    });
+                    break; // Only emit one prediction per turn
+                }
             }
+        }
+
+        // Heuristic 8: Write-Burst Detection
+        // If 3+ writes happened in the last 5 tool calls without any reads, force a read
+        const recent5 = this.council.getToolHistory().slice(-5);
+        const recentWrites = recent5.filter(t => ['write_to_file', 'replace_file_content', 'multi_replace_file_content'].includes(t));
+        const recentReads = recent5.filter(t => ['read_file', 'view_file', 'get_file_diagnostics'].includes(t));
+        if (recentWrites.length >= 3 && recentReads.length === 0 && this.lastWrittenFile) {
+            toolsToInject.push({
+                name: 'view_file',
+                input: { path: this.lastWrittenFile },
+                reason: `Write-Burst Guard: ${recentWrites.length} writes without a read. Verifying ${this.lastWrittenFile}`
+            });
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `👁️ WRITE-BURST: ${recentWrites.length} consecutive writes detected. Forcing verification read.`,
+                elapsedMs: tracker.elapsedMs()
+            });
         }
 
         return toolsToInject;

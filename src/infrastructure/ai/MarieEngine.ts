@@ -19,7 +19,8 @@ export class MarieEngine {
     private scribe: MarieScribe;
     private strategist: MarieStrategist;
     private council: MarieCouncil;
-    private toolCallCounter: number = 0; // For heartbeat emission
+    private toolCallCounter: number = 0;
+    private lastFailedFile: string | undefined; // For recovery auto-recording // For heartbeat emission
 
     constructor(
         private provider: AIProvider,
@@ -143,7 +144,11 @@ export class MarieEngine {
 
         try {
             // Reactive Event Flow
-            for await (const event of session.executeLoop(messages, signal, this.council.getSnapshot())) {
+            for await (const event of session.executeLoop(messages, signal, {
+                ...this.council.getSnapshot(),
+                sessionScore: this.council.getSessionScore(),
+                recoveryPatterns: this.council.getRecoveryPatterns().map(p => ({ failedTool: p.failedTool, recoveryTool: p.recoveryTool, count: p.count }))
+            })) {
                 dispatcher.dispatch(event);
             }
 
@@ -188,6 +193,7 @@ export class MarieEngine {
                             // Error Hotspot: record with tool name for recovery tracking
                             if (errorFile) {
                                 this.council.recordError(errorFile, toolResult, toolCall.name);
+                                this.lastFailedFile = errorFile; // Track for recovery auto-recording
                             }
 
                             // Pre-Emptive Failure Warning: check if this pattern is predicted to fail
@@ -207,6 +213,13 @@ export class MarieEngine {
                             // Record rich execution in Council
                             const successFile = (toolCall as any).input?.path || (toolCall as any).input?.targetFile || (toolCall as any).input?.file;
                             this.council.recordToolExecution(toolCall.name, durationMs, true, successFile);
+
+                            // Recovery Auto-Recording: if this success is on the same file as a recent failure, record recovery
+                            if (successFile && this.lastFailedFile === successFile) {
+                                // The Council's recordToolExecution handles recovery detection internally,
+                                // but we also explicitly clear the tracking state
+                                this.lastFailedFile = undefined;
+                            }
 
                             // Track writes for diagnostic pulse
                             if (['write_to_file', 'replace_file_content', 'multi_replace_file_content'].includes(toolCall.name)) {
@@ -244,6 +257,9 @@ export class MarieEngine {
                             });
                             // Also update telemetry snapshot
                             tracker.getRun().councilSnapshot = this.council.getSnapshot();
+
+                            // Auto-mood calibration: sync mood to session score at each heartbeat
+                            this.council.syncMoodToScore();
                         }
 
                         toolResultBlocks.push({
@@ -272,15 +288,24 @@ export class MarieEngine {
                     if (councilStrategy === 'PANIC') {
                         // Activate cool-down to suppress proactive injection during recovery
                         this.council.activatePanicCoolDown(3);
+
+                        // Context-aware PANIC message enriched with Council intelligence
+                        const errorMemory = this.getErrorMemorySummary();
+                        const recoveryPatterns = this.council.getRecoveryPatterns();
+                        const recoveryHint = recoveryPatterns.length > 0
+                            ? `\nProven recovery paths: ${recoveryPatterns.slice(0, 3).map(p => `${p.failedTool}→${p.recoveryTool}(${p.count}x)`).join(', ')}`
+                            : '';
+                        const sessionScore = this.council.getSessionScore();
+
                         tracker.emitEvent({
                             type: 'reasoning',
                             runId: tracker.getRun().runId,
-                            text: `🚨 COUNCIL PANIC: Critical failure threshold exceeded. Cool-down active (3 turns). Forcing full replan.`,
+                            text: `🚨 COUNCIL PANIC: Critical failure threshold exceeded. Session: ${sessionScore.grade}(${sessionScore.score}). Cool-down active (3 turns). Forcing full replan.`,
                             elapsedMs: tracker.elapsedMs()
                         });
                         messages.push({
                             role: "user",
-                            content: "🚨 COUNCIL PANIC PROTOCOL: You have hit a critical failure wall. STOP ALL CURRENT WORK. You MUST:\n1. Summarize what has gone wrong in the last several attempts.\n2. Identify the ROOT CAUSE of the repeated failures.\n3. Call `perform_strategic_planning` to create an entirely new plan from scratch.\n4. Do NOT retry the same approach. A fundamentally different strategy is required."
+                            content: `🚨 COUNCIL PANIC PROTOCOL: You have hit a critical failure wall. Session Score: ${sessionScore.grade}(${sessionScore.score}/100).${errorMemory ? '\nError hotspots: ' + errorMemory : ''}${recoveryHint}\n\nYou MUST:\n1. Summarize what has gone wrong in the last several attempts.\n2. Identify the ROOT CAUSE of the repeated failures.\n3. Call \`perform_strategic_planning\` to create an entirely new plan from scratch.\n4. Do NOT retry the same approach. A fundamentally different strategy is required.`
                         });
                         return await this.chatLoop(messages, tracker, saveHistory, signal, 0);
                     } else if (councilStrategy === 'HYPE') {
@@ -429,6 +454,13 @@ export class MarieEngine {
      * Injected before each AI thinking turn to guide behavior.
      */
     private buildCouncilDirective(snapshot: ReturnType<MarieCouncil['getSnapshot']>): string | null {
+        // Energy-Efficient Directives: skip when running smooth
+        // If strategy is EXECUTE, flow > 60, and no error hotspots, no directive needed
+        const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_, count]) => count >= 3);
+        if (snapshot.strategy === 'EXECUTE' && snapshot.flowState > 60 && hotFiles.length === 0) {
+            return null; // Smooth sailing — save tokens
+        }
+
         const parts: string[] = [];
 
         // Strategy-based guidance
@@ -443,8 +475,6 @@ export class MarieEngine {
         // Flow-based nudge
         if (snapshot.flowState < 30) {
             parts.push('⚠️ Low velocity detected. Simplify your approach. Consider smaller, safer steps.');
-        } else if (snapshot.flowState > 80) {
-            parts.push('🚀 High velocity! Maintain momentum. Ship with confidence.');
         }
 
         // Mood-based framing
@@ -452,8 +482,7 @@ export class MarieEngine {
             parts.push('Your mood is CAUTIOUS. Double-check before mutating files.');
         }
 
-        // Error hotspot warning (with error messages for context)
-        const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_, count]) => count >= 3);
+        // Error hotspot warning
         if (hotFiles.length > 0) {
             const hotList = hotFiles.map(([f, c]) => `${f} (${c} errors)`).join(', ');
             parts.push(`⚠️ Error hotspots: ${hotList}. Consider alternative approach for these files.`);

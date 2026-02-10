@@ -13,6 +13,7 @@ export interface ToolExecution {
  */
 export type CouncilStrategy = 'EXECUTE' | 'RESEARCH' | 'DEBUG' | 'PANIC' | 'HYPE';
 export type CouncilMood = 'AGGRESSIVE' | 'CAUTIOUS' | 'INQUISITIVE' | 'ZEN';
+export type ErrorCategory = 'SYNTAX' | 'NOT_FOUND' | 'PERMISSION' | 'LOGIC' | 'TIMEOUT' | 'UNKNOWN';
 
 export interface CouncilVote {
     agent: 'Engine' | 'Strategist' | 'Auditor';
@@ -32,11 +33,20 @@ export interface HiveMemory {
     successStreak: number; // Current consecutive success count (combo from Council's perspective)
 }
 
+export interface BlackboardRoutine {
+    name: string;
+    data: Record<string, any>;
+    updatedAt: number;
+}
+
 export interface Blackboard {
     notes: Record<string, any>;
+    routines: Map<string, BlackboardRoutine>;
     write(key: string, value: any): void;
     read(key: string): any;
     clear(key: string): void;
+    writeRoutine(name: string, data: Record<string, any>): void;
+    getRoutine(name: string): BlackboardRoutine | undefined;
 }
 
 export class MarieCouncil {
@@ -64,9 +74,14 @@ export class MarieCouncil {
     constructor() {
         this.blackboard = {
             notes: {},
+            routines: new Map(),
             write: (k, v) => { this.blackboard.notes[k] = v; },
             read: (k) => this.blackboard.notes[k],
-            clear: (k) => { delete this.blackboard.notes[k]; }
+            clear: (k) => { delete this.blackboard.notes[k]; },
+            writeRoutine: (name, data) => {
+                this.blackboard.routines.set(name, { name, data, updatedAt: Date.now() });
+            },
+            getRoutine: (name) => this.blackboard.routines.get(name)
         };
     }
 
@@ -85,13 +100,18 @@ export class MarieCouncil {
             timestamp: Date.now()
         });
 
-        // Consensus Logic: Check recent votes (last 3) for agreement
+        // Consensus Logic: Check recent votes (last 3) with staleness weighting
+        const now = Date.now();
+        const STALENESS_WINDOW = 30000; // 30s — votes older than this lose weight
         const recentVotes = this.votes.slice(-3);
         const strategyCounts: Record<string, number> = {};
         for (const v of recentVotes) {
-            // Weight: Strategist = 2, Auditor = 1.5, Engine = 1
-            const weight = v.agent === 'Strategist' ? 2 : v.agent === 'Auditor' ? 1.5 : 1;
-            strategyCounts[v.strategy] = (strategyCounts[v.strategy] || 0) + weight;
+            // Base weight: Strategist = 2, Auditor = 1.5, Engine = 1
+            const baseWeight = v.agent === 'Strategist' ? 2 : v.agent === 'Auditor' ? 1.5 : 1;
+            // Staleness decay: votes older than 30s lose 50% weight
+            const age = now - v.timestamp;
+            const freshnessMultiplier = age > STALENESS_WINDOW ? 0.5 : 1.0;
+            strategyCounts[v.strategy] = (strategyCounts[v.strategy] || 0) + (baseWeight * freshnessMultiplier);
         }
 
         // Find the winning strategy by weighted vote
@@ -219,6 +239,13 @@ export class MarieCouncil {
             this.memory.errorMessages[file] = this.memory.errorMessages[file].slice(-3);
         }
 
+        // Error Taxonomy: classify and store on blackboard
+        const category = this.classifyError(message);
+        this.blackboard.writeRoutine('lastError', {
+            file, message: message.substring(0, 200), category, toolName: toolName || 'unknown',
+            timestamp: Date.now()
+        });
+
         // Track failure key for recovery detection
         if (toolName) {
             this.lastFailureKey = `${toolName}:${file}`;
@@ -267,11 +294,27 @@ export class MarieCouncil {
     // ── Dynamic Flow State ──
 
     /**
-     * Adjusts the flow state by a delta, clamped to 0-100.
-     * Positive delta = success momentum. Negative delta = friction.
+     * Adjusts the flow state by a velocity-weighted delta, clamped to 0-100.
+     * Positive delta = success momentum (inertia: slower gain when already high).
+     * Negative delta = friction (spiraling: faster drop when already low).
      */
     public updateFlowState(delta: number) {
-        this.memory.flowState = Math.max(0, Math.min(100, this.memory.flowState + delta));
+        const current = this.memory.flowState;
+        let adjustedDelta = delta;
+
+        if (delta > 0) {
+            // Inertia: diminishing returns when flow is already high
+            // At flow 90, gains are halved. At flow 50, gains are full.
+            const inertiaFactor = 1 - (current / 200); // 0.5 at 100, 0.75 at 50, 1.0 at 0
+            adjustedDelta = Math.round(delta * Math.max(0.3, inertiaFactor));
+        } else if (delta < 0) {
+            // Spiraling: losses accelerate when flow is already low
+            // At flow 20, losses are 1.4x. At flow 80, losses are 0.6x.
+            const spiralFactor = 1 + ((50 - current) / 100); // 1.3 at 20, 0.7 at 80
+            adjustedDelta = Math.round(delta * Math.max(0.5, Math.min(1.5, spiralFactor)));
+        }
+
+        this.memory.flowState = Math.max(0, Math.min(100, current + adjustedDelta));
     }
 
     public getFlowState(): number {
@@ -447,6 +490,48 @@ export class MarieCouncil {
             return 'HYPE';
         }
         return null;
+    }
+
+    // ── Error Taxonomy ──
+
+    /**
+     * Classifies an error message into a category for type-specific decision making.
+     */
+    public classifyError(message: string): ErrorCategory {
+        const lower = message.toLowerCase();
+        if (lower.includes('syntax') || lower.includes('unexpected token') || lower.includes('parse error') || lower.includes('unterminated')) {
+            return 'SYNTAX';
+        }
+        if (lower.includes('not found') || lower.includes('no such file') || lower.includes('enoent') || lower.includes('cannot find') || lower.includes('does not exist')) {
+            return 'NOT_FOUND';
+        }
+        if (lower.includes('permission') || lower.includes('eacces') || lower.includes('denied') || lower.includes('forbidden')) {
+            return 'PERMISSION';
+        }
+        if (lower.includes('timeout') || lower.includes('timed out') || lower.includes('deadline')) {
+            return 'TIMEOUT';
+        }
+        if (lower.includes('type') || lower.includes('undefined') || lower.includes('null') || lower.includes('cannot read') || lower.includes('is not a function')) {
+            return 'LOGIC';
+        }
+        return 'UNKNOWN';
+    }
+
+    // ── Auto-Mood from Session Score ──
+
+    /**
+     * Synchronizes mood to the current session score grade.
+     * Called at each heartbeat for continuous mood calibration.
+     */
+    public syncMoodToScore() {
+        const { grade } = this.getSessionScore();
+        switch (grade) {
+            case 'S': this.setMood('ZEN'); break;
+            case 'A': this.setMood('AGGRESSIVE'); break;
+            case 'B': this.setMood('INQUISITIVE'); break;
+            case 'C':
+            case 'F': this.setMood('CAUTIOUS'); break;
+        }
     }
 
     // ── Heartbeat ──

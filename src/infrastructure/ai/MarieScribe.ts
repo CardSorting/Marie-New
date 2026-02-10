@@ -202,6 +202,44 @@ Keep it professional, intimate, and assuring.`;
             }
         }
 
+        // Tool Efficiency Heatmap
+        const heatmap = this.formatToolEfficiency(executions);
+        if (heatmap) {
+            lines.push(`- **Tool Efficiency Heatmap**:`);
+            lines.push(heatmap);
+        }
+
+        return lines.join('\n');
+    }
+
+    /**
+     * Generates a per-tool efficiency breakdown: avg duration, success rate, total calls.
+     */
+    private formatToolEfficiency(executions: Array<{ name: string; durationMs: number; success: boolean }>): string | null {
+        if (executions.length === 0) return null;
+
+        // Aggregate by tool name
+        const toolMap = new Map<string, { total: number; successes: number; totalDuration: number }>();
+        for (const exec of executions) {
+            const entry = toolMap.get(exec.name) || { total: 0, successes: 0, totalDuration: 0 };
+            entry.total++;
+            if (exec.success) entry.successes++;
+            entry.totalDuration += exec.durationMs;
+            toolMap.set(exec.name, entry);
+        }
+
+        // Sort by total calls descending
+        const sorted = [...toolMap.entries()].sort((a, b) => b[1].total - a[1].total);
+
+        // Format top 8 tools
+        const lines: string[] = [];
+        for (const [name, stats] of sorted.slice(0, 8)) {
+            const avgMs = Math.round(stats.totalDuration / stats.total);
+            const successRate = Math.round((stats.successes / stats.total) * 100);
+            const bar = successRate >= 90 ? '🟢' : successRate >= 70 ? '🟡' : '🔴';
+            lines.push(`  - ${bar} \`${name}\`: ${stats.total} calls, ${avgMs}ms avg, ${successRate}% success`);
+        }
+
         return lines.join('\n');
     }
 }

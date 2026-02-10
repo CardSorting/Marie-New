@@ -46,6 +46,8 @@ export class ContextManager {
             strategyTimeline?: Array<{ strategy: string, reason: string, ago: string }>;
             recoveryPatterns?: Array<{ failedTool: string, recoveryTool: string, count: number }>;
             sessionScore?: { score: number, grade: string };
+            comboPeak?: number;
+            moodHistory?: string[];
         }
     ): Promise<Anthropic.MessageParam[]> {
         const maxTokens = ConfigService.getMaxContextTokens();

@@ -91,6 +91,12 @@ export class MarieToolProcessor {
             // Phase 11: Code Impact Analysis
             this.recordCodeStats(toolCall.name, input);
 
+            // Council: Record execution with duration for global analytics
+            if (this.council) {
+                const execFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
+                this.council.recordToolExecution(toolCall.name, toolDurationMs, true, execFile);
+            }
+
             // Phase 7: Track sentimental metrics
             const run = this.tracker.getRun();
             if (!run.metrics) run.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
@@ -119,6 +125,11 @@ export class MarieToolProcessor {
             console.error(`[Marie] Tool ${name} failed: ${rawMsg}`);
 
             if (isTerminal) {
+                // Council: Record failed execution for tracking
+                if (this.council) {
+                    const failFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
+                    this.council.recordToolExecution(name, 0, false, failFile);
+                }
                 return `HALT: Critical protocol or parsing failure in ${name}: ${rawMsg}`;
             }
 
