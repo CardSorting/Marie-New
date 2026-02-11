@@ -12,7 +12,7 @@ export interface ToolLock {
 export class MarieLockManager {
     private toolsInFlight: Map<string, ToolLock> = new Map();
 
-    constructor(private tracker: MarieProgressTracker) { }
+    constructor(private tracker?: MarieProgressTracker) { }
 
     public getLock(target: string): ToolLock {
         let lock = this.toolsInFlight.get(target);
@@ -34,12 +34,14 @@ export class MarieLockManager {
                 const elapsed = Date.now() - startAcquire;
                 if (elapsed > 5000) {
                     console.warn(`[MarieLockManager] SLOW LOCK: Acquisition on ${target} taking ${elapsed}ms...`);
-                    this.tracker.emitEvent({
-                        type: 'reasoning',
-                        runId: this.tracker.getRun().runId,
-                        text: `⚠️ SLOW LOCK: Acquisition on ${target} is delayed...`,
-                        elapsedMs: this.tracker.elapsedMs()
-                    });
+                    if (this.tracker) {
+                        this.tracker.emitEvent({
+                            type: 'reasoning',
+                            runId: this.tracker.getRun().runId,
+                            text: `⚠️ SLOW LOCK: Acquisition on ${target} is delayed...`,
+                            elapsedMs: this.tracker.elapsedMs()
+                        });
+                    }
                 }
             }, 5000);
 

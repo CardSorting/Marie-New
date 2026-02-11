@@ -35,6 +35,22 @@ export class Marie {
         registerMarieTools(this.toolRegistry, this.automationService);
     }
 
+    public createProvider(providerType: string): AIProvider {
+        const key = providerType === 'openrouter'
+            ? ConfigService.getOpenRouterApiKey() || ''
+            : providerType === 'cerebras'
+                ? ConfigService.getCerebrasApiKey() || ''
+                : ConfigService.getApiKey() || '';
+
+        if (providerType === 'openrouter') {
+            return new OpenRouterProvider(key);
+        } else if (providerType === 'cerebras') {
+            return new CerebrasProvider(key);
+        } else {
+            return new AnthropicProvider(key);
+        }
+    }
+
     private initializeProvider() {
         const providerType = ConfigService.getAiProvider();
         const key = providerType === 'openrouter'
@@ -48,14 +64,7 @@ export class Marie {
             return; // Provider unchanged — skip re-creation
         }
         this._lastProviderKey = cacheKey;
-
-        if (providerType === 'openrouter') {
-            this.provider = new OpenRouterProvider(key);
-        } else if (providerType === 'cerebras') {
-            this.provider = new CerebrasProvider(key);
-        } else {
-            this.provider = new AnthropicProvider(key);
-        }
+        this.provider = this.createProvider(providerType);
     }
 
     private async loadHistory() {
@@ -237,7 +246,7 @@ export class Marie {
             });
         };
 
-        const engine = new MarieEngine(this.provider, this.toolRegistry, approvalRequester);
+        const engine = new MarieEngine(this.provider, this.toolRegistry, approvalRequester, this.createProvider.bind(this));
 
         tracker.emitEvent({ type: 'run_started', runId: run.runId, startedAt: run.startedAt });
         tracker.emitProgressUpdate('Thinking...');

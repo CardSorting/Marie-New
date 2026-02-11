@@ -3,6 +3,7 @@ import { MarieProgressTracker } from "./MarieProgressTracker";
 import { MarieToolProcessor } from "./MarieToolProcessor";
 import { MarieCouncil } from "../council/MarieCouncil";
 import { StringUtils } from "../../../plumbing/utils/StringUtils";
+import { JsonUtils } from "../../../plumbing/utils/JsonUtils";
 
 /**
  * ATMOSPHERIC SEPARATION: MarieToolMender
@@ -87,5 +88,19 @@ export class MarieToolMender {
         }
 
         return null;
+    }
+
+    /**
+     * ATMOSPHERIC REPAIR: Fixes malformed JSON strings from the model (e.g. missing commas, unquoted keys).
+     */
+    public repairJsonString(json: string): string {
+        const { repaired } = JsonUtils.repairJsonDetailed(json);
+        try {
+            JSON.parse(repaired);
+            return repaired;
+        } catch {
+            // Failed to repair, return original so caller can handle error paths explicitly.
+            return json;
+        }
     }
 }

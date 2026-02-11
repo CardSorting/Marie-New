@@ -30,7 +30,7 @@ export class CerebrasProvider implements AIProvider {
                     tool_uses: choice.tool_calls.map((tc: any) => ({
                         id: tc.id,
                         name: tc.function.name,
-                        input: JSON.parse(tc.function.arguments),
+                        input: JsonUtils.safeParseJson(tc.function.arguments),
                     })),
                 };
             }

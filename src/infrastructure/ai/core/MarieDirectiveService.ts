@@ -43,8 +43,9 @@ export class MarieDirectiveService {
             }
         }
 
+        const toolExecutions = Array.isArray(snapshot.toolExecutions) ? snapshot.toolExecutions : [];
         const staleFiles = snapshot.recentFiles.filter((f: string) =>
-            !snapshot.toolExecutions.slice(-15).some((e: any) => e.filePath === f)
+            !toolExecutions.slice(-15).some((e: any) => e.filePath === f)
         );
         if (staleFiles.length > 4) {
             parts.push(`💡 CONTEXT ADVISORY: ${staleFiles.length} files are stale. Consider cleanup.`);

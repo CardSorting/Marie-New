@@ -335,7 +335,9 @@ export class MarieAgentSwarm {
      */
     private async runQASREEvaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
         const snapshot = this.council.getSnapshot();
-        const wasModified = (snapshot as any).writtenFiles?.size > 0;
+        const wasModified = Array.isArray((snapshot as any).writtenFiles)
+            ? (snapshot as any).writtenFiles.length > 0
+            : false;
         if (wasModified || snapshot.flowState > 50 || snapshot.successStreak > 2) {
             const context = this.council.getRecentChangesSummary();
             const evaluation = await this.qasre.evaluate(messages, context);

@@ -34,14 +34,89 @@ export class CouncilState {
     public streamCadence: number = 0; // average ms per token/chunk
 
     constructor() {
+        const MAX_NOTE_BYTES = 5120;
+        const MAX_TOTAL_BYTES = 51200;
+        const MAX_ROUTINE_BYTES = 10240;
+        const MAX_KEY_LENGTH = 512;
+
+        const sanitizeKey = (rawKey: any): string | null => {
+            const key = typeof rawKey === 'string' ? rawKey.trim() : String(rawKey ?? '').trim();
+            if (!key) return null;
+            return key.length > MAX_KEY_LENGTH ? key.substring(0, MAX_KEY_LENGTH) : key;
+        };
+
+        const safeSerialize = (value: any): string | null => {
+            try {
+                const seen = new WeakSet<object>();
+                return JSON.stringify(value, (_k, v) => {
+                    if (typeof v === 'object' && v !== null) {
+                        if (seen.has(v)) return '[Circular]';
+                        seen.add(v);
+                    }
+                    return v;
+                });
+            } catch (e) {
+                console.error("[MarieBlackboard] Serialization failed:", e);
+                return null;
+            }
+        };
+
         this.blackboard = {
             notes: {},
             routines: {},
-            write: (k, v) => { this.blackboard.notes[k] = v; },
+            write: (k, v) => {
+                const key = sanitizeKey(k);
+                if (!key) {
+                    console.warn("[MarieBlackboard] Rejecting write with empty/invalid key.");
+                    return;
+                }
+
+                const serialized = safeSerialize(v);
+                if (serialized === null) return;
+
+                let nextValue: any = v;
+                let nextSerialized = serialized;
+
+                if (nextSerialized.length > MAX_NOTE_BYTES) {
+                    console.warn(`[MarieBlackboard] Note "${key}" exceeded 5KB limit. Truncating.`);
+                    if (typeof v === 'string') {
+                        nextValue = v.substring(0, MAX_NOTE_BYTES) + "... [TRUNCATED]";
+                    } else {
+                        nextValue = { __truncated: true, preview: nextSerialized.substring(0, MAX_NOTE_BYTES) };
+                    }
+
+                    const truncatedSerialized = safeSerialize(nextValue);
+                    if (truncatedSerialized === null) return;
+                    nextSerialized = truncatedSerialized;
+                }
+
+                // Projected total blackboard capacity check
+                const projectedNotes = { ...this.blackboard.notes, [key]: nextValue };
+                const projectedSize = safeSerialize(projectedNotes)?.length ?? Number.MAX_SAFE_INTEGER;
+                if (projectedSize > MAX_TOTAL_BYTES) {
+                    console.error("[MarieBlackboard] TOTAL CAPACITY EXCEEDED (50KB). Rejecting write.");
+                    return;
+                }
+
+                this.blackboard.notes[key] = nextValue;
+            },
             read: (k) => this.blackboard.notes[k],
             clear: (k) => { delete this.blackboard.notes[k]; },
             writeRoutine: (name, data) => {
-                this.blackboard.routines[name] = { name, data, updatedAt: Date.now() };
+                const key = sanitizeKey(name);
+                if (!key) {
+                    console.warn("[MarieBlackboard] Rejecting routine write with empty/invalid key.");
+                    return;
+                }
+
+                const serialized = safeSerialize(data);
+                if (serialized === null) return;
+                if (serialized.length > MAX_ROUTINE_BYTES) {
+                    console.warn(`[MarieBlackboard] Routine "${key}" exceeded 10KB limit. Rejecting write.`);
+                    return;
+                }
+
+                this.blackboard.routines[key] = { name: key, data, updatedAt: Date.now() };
             },
             getRoutine: (name) => this.blackboard.routines[name]
         };

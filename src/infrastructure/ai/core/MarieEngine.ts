@@ -40,12 +40,13 @@ export class MarieEngine {
     constructor(
         private provider: AIProvider,
         private toolRegistry: ToolRegistry,
-        private approvalRequester: (name: string, input: any) => Promise<boolean>
+        private approvalRequester: (name: string, input: any) => Promise<boolean>,
+        private providerFactory?: (type: string) => AIProvider
     ) {
         this.council = new MarieCouncil();
         this.scribe = new MarieScribe(this.provider, this.council);
         this.strategist = new MarieStrategist(this.council);
-        this.lockManager = new MarieLockManager(null as any); // Updated per turn
+        this.lockManager = new MarieLockManager();
         this.toolMender = new MarieToolMender(this.toolRegistry, this.council);
         this.directiveService = new MarieDirectiveService(this.council);
         const iso9001 = new MarieISO9001(this.provider);
@@ -118,6 +119,7 @@ export class MarieEngine {
         if (depth > 15) {
             throw new Error("Extreme Stability Alert: Maximum chatLoop depth reached. Possible infinite reasoning loop detected.");
         }
+        this.lockManager = new MarieLockManager(tracker);
         const dispatcher = new MarieEventDispatcher(tracker);
         MarieStabilityMonitor.start();
 
@@ -185,6 +187,38 @@ export class MarieEngine {
         let turnFailureCount = 0;
         let totalToolCount = 0;
         let lastTokenTime = Date.now();
+        const tryParseToolInput = (rawInput: string, toolName?: string): { input: any; repaired: boolean } | null => {
+            const cached = parsedInputCache.get(rawInput);
+            if (cached) return { input: cached, repaired: false };
+
+            try {
+                const parsed = JSON.parse(rawInput);
+                parsedInputCache.set(rawInput, parsed);
+                if (parsedInputCache.size > 50) {
+                    const firstKey = parsedInputCache.keys().next().value;
+                    if (firstKey) parsedInputCache.delete(firstKey);
+                }
+                return { input: parsed, repaired: false };
+            } catch {
+                const repaired = this.toolMender.repairJsonString(rawInput);
+                if (repaired === rawInput) return null;
+
+                try {
+                    const parsed = JSON.parse(repaired);
+                    parsedInputCache.set(rawInput, parsed);
+                    if (parsedInputCache.size > 50) {
+                        const firstKey = parsedInputCache.keys().next().value;
+                        if (firstKey) parsedInputCache.delete(firstKey);
+                    }
+                    return { input: parsed, repaired: true };
+                } catch {
+                    if (toolName) {
+                        console.warn(`[MarieEngine] Failed spectral repair parse for tool ${toolName}.`);
+                    }
+                    return null;
+                }
+            }
+        };
 
         const executeTool = async (toolCall: any) => {
             const tool = this.toolRegistry.getTool(toolCall.name);
@@ -201,6 +235,7 @@ export class MarieEngine {
             try {
                 let toolResult = await processor.process(toolCall, signal);
 
+                // Buffer Hard-Cap Audit
                 if (typeof toolResult === 'string' && toolResult.length > 1024 * 1024) {
                     console.warn(`[MarieStability] Tool result for ${toolCall.name} exceeded 1MB. Truncating...`);
                     toolResult = toolResult.substring(0, 1024 * 1024) + "\n\n🚨 STABILITY WARNING: Tool output truncated at 1MB to prevent memory exhaustion.";
@@ -239,7 +274,7 @@ export class MarieEngine {
             }
         };
 
-        const session = new MarieSession(this.provider, saveHistory, messages, tracker);
+        const session = new MarieSession(this.provider, saveHistory, messages, tracker, this.providerFactory);
         try {
             const stream = session.executeLoop(messages, signal, snapshot);
             for await (const event of stream) {
@@ -249,6 +284,7 @@ export class MarieEngine {
                 this.pulseService?.startHeartbeat();
 
                 if (event.type === 'content_delta') {
+                    // Engine Buffer Hard-Cap
                     if (finalContent.length < 2 * 1024 * 1024) finalContent += event.text;
                     if (this.contentBuffer.length < 2 * 1024 * 1024) this.contentBuffer += event.text;
 
@@ -278,36 +314,30 @@ export class MarieEngine {
                     }
                     if (event.argumentsDelta) tb.inputString += event.argumentsDelta;
 
-                    if (tb.name && tb.inputString.trim().endsWith('}')) {
-                        try {
-                            let input = parsedInputCache.get(tb.inputString);
-                            if (!input) {
-                                input = JSON.parse(tb.inputString);
-                                parsedInputCache.set(tb.inputString, input);
-                                if (parsedInputCache.size > 50) {
-                                    const firstKey = parsedInputCache.keys().next().value;
-                                    if (firstKey) parsedInputCache.delete(firstKey);
-                                }
-                            }
-                            if (tb.inputString.split('{').length === tb.inputString.split('}').length) {
-                                toolBuffer.delete(event.index);
-                                totalToolCount++;
-                                tracker.emitEvent({
-                                    type: 'reasoning', runId: tracker.getRun().runId,
-                                    text: `⚡ NEURAL DISPATCH: Streaming execution for ${tb.name}...`,
-                                    elapsedMs: tracker.elapsedMs()
-                                });
+                    if (tb.name && this.isLikelyCompleteJson(tb.inputString)) {
+                        const parsed = tryParseToolInput(tb.inputString, tb.name);
+                        if (!parsed) continue;
 
-                                const target = input.path || input.targetFile || input.file || 'GLOBAL';
-                                (async () => {
-                                    const isWrite = ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'run_command', 'delete_file'].includes(tb.name);
-                                    await this.lockManager.acquireLock(target, isWrite, signal);
-                                    const selfPromise = executeTool({ id: tb.id, name: tb.name, input })
-                                        .then(res => { toolResultBlocks.push(res); return res; });
-                                    this.lockManager.registerExecution(target, isWrite, selfPromise);
-                                })();
-                            }
-                        } catch (e) { /* continue buffering */ }
+                        if (parsed.repaired) {
+                            tracker.emitEvent({
+                                type: 'reasoning', runId: tracker.getRun().runId,
+                                text: `🩹 SPECTRAL REPAIR: Fixed malformed JSON for ${tb.name}. Dispatched.`,
+                                elapsedMs: tracker.elapsedMs()
+                            });
+                        }
+
+                        const input = parsed.input;
+                        toolBuffer.delete(event.index);
+                        totalToolCount++;
+
+                        const target = input.path || input.targetFile || input.file || 'GLOBAL';
+                        (async () => {
+                            const isWrite = ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'run_command', 'delete_file'].includes(tb.name);
+                            await this.lockManager.acquireLock(target, isWrite, signal);
+                            const selfPromise = executeTool({ id: tb.id, name: tb.name, input })
+                                .then(res => { toolResultBlocks.push(res); return res; });
+                            this.lockManager.registerExecution(target, isWrite, selfPromise);
+                        })();
                     }
                 } else if (event.type === 'usage') {
                     tracker.getRun().usage = event.usage;
@@ -324,9 +354,18 @@ export class MarieEngine {
 
         await this.lockManager.waitForAll();
 
+        // Final Flush for any remaining tools in buffer
         for (const [index, tb] of Array.from(toolBuffer.entries())) {
             try {
-                let input = parsedInputCache.get(tb.inputString) || JSON.parse(tb.inputString);
+                let input = parsedInputCache.get(tb.inputString);
+                if (!input) {
+                    const parsed = tryParseToolInput(tb.inputString, tb.name);
+                    if (!parsed) {
+                        console.warn(`[MarieEngine] Final flush skipped malformed tool payload for ${tb.name}.`);
+                        continue;
+                    }
+                    input = parsed.input;
+                }
                 const res = await executeTool({ id: tb.id, name: tb.name, input });
                 toolResultBlocks.push(res);
                 totalToolCount++;
@@ -398,5 +437,50 @@ export class MarieEngine {
         this.council.recordToolExecution(toolCall.name, durationMs, true, successFile);
         if (successFile && this.lastFailedFile === successFile) this.lastFailedFile = undefined;
         if (successFile) this.council.recordFileContext(successFile);
+    }
+
+    private isLikelyCompleteJson(input: string): boolean {
+        const text = input.trim();
+        if (!text) return false;
+        const startsLikeJson = text.startsWith('{') || text.startsWith('[');
+        if (!startsLikeJson) return false;
+
+        let inString = false;
+        let escapeNext = false;
+        const stack: string[] = [];
+
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+
+            if (inString) {
+                if (escapeNext) {
+                    escapeNext = false;
+                    continue;
+                }
+                if (ch === '\\') {
+                    escapeNext = true;
+                    continue;
+                }
+                if (ch === '"') {
+                    inString = false;
+                }
+                continue;
+            }
+
+            if (ch === '"') {
+                inString = true;
+                continue;
+            }
+
+            if (ch === '{' || ch === '[') {
+                stack.push(ch);
+            } else if (ch === '}') {
+                if (stack.pop() !== '{') return false;
+            } else if (ch === ']') {
+                if (stack.pop() !== '[') return false;
+            }
+        }
+
+        return !inString && stack.length === 0;
     }
 }

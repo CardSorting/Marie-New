@@ -8302,7 +8302,7 @@ var ToolRegistry = class {
   }
   getTools() {
     if (!this.cachedRegisteredTools) {
-      this.cachedRegisteredTools = [...this.tools.values()].map((t2) => ({
+      this.cachedRegisteredTools = Array.from(this.tools.values()).map((t2) => ({
         name: t2.name,
         description: t2.description,
         input_schema: t2.input_schema
@@ -16111,7 +16111,7 @@ var CerebrasProvider = class {
           tool_uses: choice.tool_calls.map((tc) => ({
             id: tc.id,
             name: tc.function.name,
-            input: JSON.parse(tc.function.arguments)
+            input: JsonUtils.safeParseJson(tc.function.arguments)
           }))
         };
       }
@@ -16325,7 +16325,7 @@ var ContextManager = class {
     const maxTokens = ConfigService.getMaxContextTokens();
     const tokensPerChar = ConfigService.getTokensPerChar();
     const currentTokens = this.getTotalTokens(messages, tokensPerChar);
-    if (currentTokens < maxTokens) {
+    if (currentTokens < maxTokens * 0.9) {
       return messages;
     }
     vscode2.window.showInformationMessage(`Marie is tidying up conversation history (${currentTokens} tokens)...`);
@@ -16475,11 +16475,12 @@ var MarieResponse = class _MarieResponse {
 
 // src/infrastructure/ai/core/MarieSession.ts
 var MarieSession = class {
-  constructor(provider, saveHistory, messages, tracker) {
+  constructor(provider, saveHistory, messages, tracker, providerFactory) {
     this.provider = provider;
     this.saveHistory = saveHistory;
     this.messages = messages;
     this.tracker = tracker;
+    this.providerFactory = providerFactory;
   }
   async *executeLoop(messages, signal, councilSnapshot) {
     const managedMessages = await ContextManager.manage(messages, this.provider, councilSnapshot);
@@ -16504,15 +16505,41 @@ var MarieSession = class {
       }
     };
     signal?.addEventListener("abort", onAbort);
-    let streamPromise;
-    try {
-      streamPromise = this.provider.createMessageStream(params, (event) => {
-        eventQueue.push(event);
-        if (resolver) {
-          resolver({ value: eventQueue.shift(), done: false });
-          resolver = null;
+    let streamPromise = null;
+    let attempts = 0;
+    const maxAttempts = 3;
+    while (attempts < maxAttempts) {
+      try {
+        streamPromise = this.provider.createMessageStream(params, (event) => {
+          eventQueue.push(event);
+          if (resolver) {
+            resolver({ value: eventQueue.shift(), done: false });
+            resolver = null;
+          }
+        }, signal);
+        break;
+      } catch (e2) {
+        attempts++;
+        const isRetryable = e2.status === 429 || e2.status >= 500 || e2.message?.includes("rate limit");
+        if (isRetryable && attempts < maxAttempts && this.providerFactory) {
+          const currentType = ConfigService.getAiProvider();
+          const failoverType = currentType === "anthropic" ? "openrouter" : currentType === "openrouter" ? "cerebras" : "anthropic";
+          console.warn(`[SpectralFailover] Attempt ${attempts} failed for ${currentType}. Switching to ${failoverType}.`);
+          this.tracker?.emitEvent({
+            type: "reasoning",
+            runId: this.tracker.getRun().runId,
+            text: `\u{1F504} SPECTRAL FAILOVER: ${currentType} is struggling. Switching to ${failoverType} mid-turn...`,
+            elapsedMs: this.tracker.elapsedMs()
+          });
+          this.provider = this.providerFactory(failoverType);
+          continue;
         }
-      }, signal);
+        throw e2;
+      }
+    }
+    if (!streamPromise)
+      throw new Error("Failed to initialize AI stream.");
+    try {
       while (true) {
         if (signal?.aborted)
           break;
@@ -16551,10 +16578,7 @@ var MarieSession = class {
       }
       finalContent = blocks;
     }
-    messages.push({
-      role: "assistant",
-      content: finalContent
-    });
+    messages.push({ role: "assistant", content: finalContent });
     await this.saveHistory(this.tracker?.getRun());
   }
   /**
@@ -16784,9 +16808,14 @@ var MarieGhostService = class {
       }
     };
     activeEditor.setDecorations(this.thoughtDecoration, [decoration]);
-    setTimeout(() => {
+    const timeoutKey = `${activeEditor.document.uri.toString()}:${line}`;
+    if (this.thoughtTimeouts.has(timeoutKey))
+      clearTimeout(this.thoughtTimeouts.get(timeoutKey));
+    const timeout = setTimeout(() => {
       activeEditor.setDecorations(this.thoughtDecoration, []);
+      this.thoughtTimeouts.delete(timeoutKey);
     }, 4e3);
+    this.thoughtTimeouts.set(timeoutKey, timeout);
   }
   static pendingDeltas = /* @__PURE__ */ new Map();
   static updateTimer = null;
@@ -16801,7 +16830,7 @@ var MarieGhostService = class {
   }
   static flushUpdates() {
     this.updateTimer = null;
-    for (const [toolCallId, delta] of this.pendingDeltas.entries()) {
+    for (const [toolCallId, delta] of Array.from(this.pendingDeltas.entries())) {
       const input = this.parser.append(toolCallId, delta);
       const hasContent = input.content !== void 0 || input.replace !== void 0;
       if (input.path && hasContent) {
@@ -16867,6 +16896,15 @@ var MarieGhostService = class {
     this.parser.clearAll();
     uris.forEach((u2) => this.refreshDecorations(vscode4.Uri.parse(u2)));
     MarieSCMProvider.getInstance()?.clearAll();
+  }
+  static thoughtTimeouts = /* @__PURE__ */ new Map();
+  static dispose() {
+    this.ghostDecoration.dispose();
+    this.thoughtDecoration.dispose();
+    this.thoughtTimeouts.forEach((t2) => clearTimeout(t2));
+    this.thoughtTimeouts.clear();
+    if (this.updateTimer)
+      clearTimeout(this.updateTimer);
   }
 };
 
@@ -17916,7 +17954,7 @@ ${heatmap}`);
       entry.totalDuration += exec4.durationMs;
       toolMap.set(exec4.name, entry);
     });
-    return [...toolMap.entries()].sort((a2, b2) => b2[1].total - a2[1].total).slice(0, 5).map(([name, stats]) => {
+    return Array.from(toolMap.entries()).sort((a2, b2) => b2[1].total - a2[1].total).slice(0, 5).map(([name, stats]) => {
       const avgMs = Math.round(stats.totalDuration / stats.total);
       const rate = Math.round(stats.successes / stats.total * 100);
       return `  - \`${name}\`: ${stats.total} calls, ${avgMs}ms avg, ${rate}% success`;
@@ -18466,18 +18504,84 @@ var CouncilState = class {
   streamCadence = 0;
   // average ms per token/chunk
   constructor() {
+    const MAX_NOTE_BYTES = 5120;
+    const MAX_TOTAL_BYTES = 51200;
+    const MAX_ROUTINE_BYTES = 10240;
+    const MAX_KEY_LENGTH = 512;
+    const sanitizeKey = (rawKey) => {
+      const key = typeof rawKey === "string" ? rawKey.trim() : String(rawKey ?? "").trim();
+      if (!key)
+        return null;
+      return key.length > MAX_KEY_LENGTH ? key.substring(0, MAX_KEY_LENGTH) : key;
+    };
+    const safeSerialize = (value) => {
+      try {
+        const seen = /* @__PURE__ */ new WeakSet();
+        return JSON.stringify(value, (_k, v2) => {
+          if (typeof v2 === "object" && v2 !== null) {
+            if (seen.has(v2))
+              return "[Circular]";
+            seen.add(v2);
+          }
+          return v2;
+        });
+      } catch (e2) {
+        console.error("[MarieBlackboard] Serialization failed:", e2);
+        return null;
+      }
+    };
     this.blackboard = {
       notes: {},
       routines: {},
       write: (k2, v2) => {
-        this.blackboard.notes[k2] = v2;
+        const key = sanitizeKey(k2);
+        if (!key) {
+          console.warn("[MarieBlackboard] Rejecting write with empty/invalid key.");
+          return;
+        }
+        const serialized = safeSerialize(v2);
+        if (serialized === null)
+          return;
+        let nextValue = v2;
+        let nextSerialized = serialized;
+        if (nextSerialized.length > MAX_NOTE_BYTES) {
+          console.warn(`[MarieBlackboard] Note "${key}" exceeded 5KB limit. Truncating.`);
+          if (typeof v2 === "string") {
+            nextValue = v2.substring(0, MAX_NOTE_BYTES) + "... [TRUNCATED]";
+          } else {
+            nextValue = { __truncated: true, preview: nextSerialized.substring(0, MAX_NOTE_BYTES) };
+          }
+          const truncatedSerialized = safeSerialize(nextValue);
+          if (truncatedSerialized === null)
+            return;
+          nextSerialized = truncatedSerialized;
+        }
+        const projectedNotes = { ...this.blackboard.notes, [key]: nextValue };
+        const projectedSize = safeSerialize(projectedNotes)?.length ?? Number.MAX_SAFE_INTEGER;
+        if (projectedSize > MAX_TOTAL_BYTES) {
+          console.error("[MarieBlackboard] TOTAL CAPACITY EXCEEDED (50KB). Rejecting write.");
+          return;
+        }
+        this.blackboard.notes[key] = nextValue;
       },
       read: (k2) => this.blackboard.notes[k2],
       clear: (k2) => {
         delete this.blackboard.notes[k2];
       },
       writeRoutine: (name, data) => {
-        this.blackboard.routines[name] = { name, data, updatedAt: Date.now() };
+        const key = sanitizeKey(name);
+        if (!key) {
+          console.warn("[MarieBlackboard] Rejecting routine write with empty/invalid key.");
+          return;
+        }
+        const serialized = safeSerialize(data);
+        if (serialized === null)
+          return;
+        if (serialized.length > MAX_ROUTINE_BYTES) {
+          console.warn(`[MarieBlackboard] Routine "${key}" exceeded 10KB limit. Rejecting write.`);
+          return;
+        }
+        this.blackboard.routines[key] = { name: key, data, updatedAt: Date.now() };
       },
       getRoutine: (name) => this.blackboard.routines[name]
     };
@@ -18539,6 +18643,17 @@ var CouncilState = class {
       }
       this.memory.errorHotspots = nextHotspots;
     }
+  }
+  getPersistentSnapshot() {
+    return {
+      recoveryPatterns: Array.from(this.recoveryPatterns.values()),
+      toolExecutions: this.memory.toolExecutions.map((e2) => ({
+        name: e2.name,
+        durationMs: e2.durationMs,
+        success: e2.success
+      })),
+      intuition: Object.fromEntries(this.intuition.entries())
+    };
   }
 };
 
@@ -19067,7 +19182,7 @@ var MarieCouncil = class {
     return Array.from(this.state.recoveryPatterns.values());
   }
   getRecoveryHint(failedTool, filePath) {
-    for (const p2 of this.state.recoveryPatterns.values()) {
+    for (const p2 of Array.from(this.state.recoveryPatterns.values())) {
       if (p2.failedTool === failedTool)
         return `Suggested Recovery: Use ${p2.recoveryTool} (learned from history).`;
     }
@@ -19139,6 +19254,19 @@ ${diffs.join("\n")}`;
 - Wiring Alerts: ${wiringAlerts.length > 0 ? wiringAlerts.join("; ") : "All systems wired."}
 - Recent Strategy: ${snapshot.strategy}`;
   }
+  /**
+   * ATMOSPHERIC PERSISTENCE: Flushes learned heuristics to disk.
+   */
+  async persistAsync() {
+    const snapshot = this.state.getPersistentSnapshot();
+    const sessionScore = this.getSessionScore();
+    await MarieMemoryStore.syncRun(
+      snapshot.recoveryPatterns,
+      snapshot.toolExecutions,
+      sessionScore,
+      snapshot.intuition
+    );
+  }
 };
 
 // src/infrastructure/ai/agents/MarieAgentSwarm.ts
@@ -19163,7 +19291,8 @@ var MarieAgentSwarm = class {
       elapsedMs: tracker.elapsedMs()
     });
     const startTime = Date.now();
-    const snapshot = this.council.getSnapshot();
+    const snapshotRaw = this.council.getSnapshot();
+    const snapshot = JSON.parse(JSON.stringify(snapshotRaw));
     const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
     if (activeFile && (snapshot.errorHotspots[activeFile] || 0) > 2) {
       this.council.registerVote("Auditor", "DEBUG", `Predictive Shield: Hotspot detected in ${activeFile}`, 2);
@@ -19409,7 +19538,7 @@ var MarieAgentSwarm = class {
    */
   async runQASREEvaluation(tracker, messages) {
     const snapshot = this.council.getSnapshot();
-    const wasModified = snapshot.writtenFiles?.size > 0;
+    const wasModified = Array.isArray(snapshot.writtenFiles) ? snapshot.writtenFiles.length > 0 : false;
     if (wasModified || snapshot.flowState > 50 || snapshot.successStreak > 2) {
       const context = this.council.getRecentChangesSummary();
       const evaluation = await this.qasre.evaluate(messages, context);
@@ -19435,7 +19564,7 @@ var MarieAgentSwarm = class {
    */
   async runISO9001Evaluation(tracker, messages) {
     const snapshot = this.council.getSnapshot();
-    const wasModified = snapshot.writtenFiles.size > 0;
+    const wasModified = Array.from(snapshot.writtenFiles).length > 0;
     if (wasModified || snapshot.flowState < 40 || tracker.getRun().objectives.every((o2) => o2.status === "completed")) {
       const context = this.council.getReadinessContext();
       const verification = await this.iso9001.verifyReadiness(messages, context);
@@ -19753,31 +19882,371 @@ Required Actions must be <= ${maxRequiredActions}.`;
   }
 };
 
+// src/infrastructure/ai/core/MarieLockManager.ts
+var MarieLockManager = class {
+  constructor(tracker) {
+    this.tracker = tracker;
+  }
+  toolsInFlight = /* @__PURE__ */ new Map();
+  getLock(target) {
+    let lock = this.toolsInFlight.get(target);
+    if (!lock) {
+      lock = { write: null, reads: /* @__PURE__ */ new Set() };
+      this.toolsInFlight.set(target, lock);
+    }
+    return lock;
+  }
+  async acquireLock(target, isWrite, signal) {
+    let lock = this.getLock(target);
+    const startAcquire = Date.now();
+    const waitWithTimeout = async (promise) => {
+      if (!promise)
+        return;
+      const monitorId = setInterval(() => {
+        const elapsed = Date.now() - startAcquire;
+        if (elapsed > 5e3) {
+          console.warn(`[MarieLockManager] SLOW LOCK: Acquisition on ${target} taking ${elapsed}ms...`);
+          if (this.tracker) {
+            this.tracker.emitEvent({
+              type: "reasoning",
+              runId: this.tracker.getRun().runId,
+              text: `\u26A0\uFE0F SLOW LOCK: Acquisition on ${target} is delayed...`,
+              elapsedMs: this.tracker.elapsedMs()
+            });
+          }
+        }
+      }, 5e3);
+      const timeout = new Promise(
+        (_2, reject) => setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 3e4)
+      );
+      try {
+        return await Promise.race([promise, timeout]);
+      } finally {
+        clearInterval(monitorId);
+      }
+    };
+    if (isWrite) {
+      if (lock.write)
+        await waitWithTimeout(lock.write);
+      await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
+      lock = this.getLock(target);
+      while (lock.write || lock.reads.size > 0) {
+        if (signal?.aborted)
+          throw new Error("Aborted while waiting for lock");
+        if (lock.write)
+          await waitWithTimeout(lock.write);
+        if (lock.reads.size > 0)
+          await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
+        lock = this.getLock(target);
+      }
+    } else {
+      if (lock.write)
+        await waitWithTimeout(lock.write);
+    }
+  }
+  registerExecution(target, isWrite, promise) {
+    const lock = this.getLock(target);
+    if (isWrite) {
+      lock.write = promise;
+    } else {
+      lock.reads.add(promise);
+    }
+    promise.finally(() => {
+      this.releaseLock(target, isWrite, promise);
+    });
+  }
+  releaseLock(target, isWrite, promise) {
+    const lock = this.toolsInFlight.get(target);
+    if (!lock)
+      return;
+    if (isWrite) {
+      if (lock.write === promise)
+        lock.write = null;
+    } else {
+      lock.reads.delete(promise);
+    }
+    if (!lock.write && lock.reads.size === 0) {
+      this.toolsInFlight.delete(target);
+    }
+  }
+  async waitForAll() {
+    const allPromises = [];
+    for (const lock of Array.from(this.toolsInFlight.values())) {
+      if (lock.write)
+        allPromises.push(lock.write);
+      lock.reads.forEach((p2) => allPromises.push(p2));
+    }
+    await Promise.allSettled(allPromises);
+  }
+};
+
+// src/infrastructure/ai/core/MarieToolMender.ts
+var MarieToolMender = class {
+  constructor(toolRegistry, council) {
+    this.toolRegistry = toolRegistry;
+    this.council = council;
+  }
+  /**
+   * Attempts to automatically correct minor typos in tool calls using Levenshtein similarity.
+   */
+  async performFuzzyRepair(toolCall, error, tracker, processor, cachedSnapshot, signal) {
+    const registeredTools = this.toolRegistry.getTools();
+    let bestToolName = "";
+    let bestToolSim = 0;
+    for (const t2 of registeredTools) {
+      const sim = StringUtils.similarity(toolCall.name, t2.name);
+      if (sim > bestToolSim) {
+        bestToolSim = sim;
+        bestToolName = t2.name;
+      }
+    }
+    const bestToolMatch = bestToolName ? { name: bestToolName, similarity: bestToolSim } : null;
+    if (bestToolMatch && bestToolMatch.similarity > 0.8 && bestToolMatch.name !== toolCall.name) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: `\u{1FA79} FUZZY REPAIR: Fixing tool name hallucination: ${toolCall.name} -> ${bestToolMatch.name}`,
+        elapsedMs: tracker.elapsedMs()
+      });
+      toolCall.name = bestToolMatch.name;
+      return await processor.process(toolCall, signal);
+    }
+    if (error.includes("ENOENT") || error.includes("not found")) {
+      const problematicPath = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
+      if (problematicPath && typeof problematicPath === "string") {
+        const recentFiles = (cachedSnapshot || this.council.getSnapshot()).recentFiles || [];
+        let bestPathName = "";
+        let bestPathSim = 0;
+        for (const f2 of recentFiles) {
+          const sim = StringUtils.similarity(problematicPath, f2);
+          if (sim > bestPathSim) {
+            bestPathSim = sim;
+            bestPathName = f2;
+          }
+        }
+        const bestPathMatch = bestPathName ? { path: bestPathName, similarity: bestPathSim } : null;
+        if (bestPathMatch && bestPathMatch.similarity > 0.85 && bestPathMatch.path !== problematicPath) {
+          tracker.emitEvent({
+            type: "reasoning",
+            runId: tracker.getRun().runId,
+            text: `\u{1FA79} FUZZY REPAIR: Fixing path hallucination: ${problematicPath} -> ${bestPathMatch.path}`,
+            elapsedMs: tracker.elapsedMs()
+          });
+          if (toolCall.input.path)
+            toolCall.input.path = bestPathMatch.path;
+          if (toolCall.input.targetFile)
+            toolCall.input.targetFile = bestPathMatch.path;
+          if (toolCall.input.file)
+            toolCall.input.file = bestPathMatch.path;
+          return await processor.process(toolCall, signal);
+        }
+      }
+    }
+    return null;
+  }
+  /**
+   * ATMOSPHERIC REPAIR: Fixes malformed JSON strings from the model (e.g. missing commas, unquoted keys).
+   */
+  repairJsonString(json) {
+    const { repaired } = JsonUtils.repairJsonDetailed(json);
+    try {
+      JSON.parse(repaired);
+      return repaired;
+    } catch {
+      return json;
+    }
+  }
+};
+
+// src/infrastructure/ai/core/MarieDirectiveService.ts
+var MarieDirectiveService = class {
+  constructor(council) {
+    this.council = council;
+  }
+  buildCouncilDirective(snapshot) {
+    const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_2, count]) => count >= 3);
+    if (snapshot.strategy === "EXECUTE" && snapshot.flowState > 60 && hotFiles.length === 0 && snapshot.mood === "AGGRESSIVE") {
+      return null;
+    }
+    const parts = [`\u{1F4CA} Strategy: ${snapshot.strategy}, Mood: ${snapshot.mood}, Flow: ${snapshot.flowState}`];
+    if (hotFiles.length > 0) {
+      parts.push(`\u26A0\uFE0F Hotspots: ${hotFiles.map(([f2]) => f2.split("/").pop()).join(", ")}`);
+    }
+    const yoloWeight = snapshot.agentWeights?.YOLO;
+    if (typeof yoloWeight === "number") {
+      parts.push(`\u26A1 Founder Signal Weight: ${yoloWeight.toFixed(2)}`);
+    }
+    const yoloDecision = snapshot.lastYoloDecision;
+    if (yoloDecision) {
+      parts.push(`\u{1F9ED} YOLO: ${yoloDecision.strategy} @ ${yoloDecision.confidence.toFixed(2)} (${yoloDecision.profile})`);
+      if (yoloDecision.dampened && yoloDecision.dampenReason) {
+        parts.push(`\u{1F6E1}\uFE0F YOLO Dampening: ${yoloDecision.dampenReason}`);
+      }
+    }
+    const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
+    if (activeFile) {
+      const intuition = this.council.getIntuition(activeFile);
+      if (intuition.length > 0) {
+        parts.push(`\u{1F9E0} HIVE INTUITION for ${activeFile.split("/").pop()}: ${intuition.join("; ")}`);
+      }
+    }
+    const toolExecutions = Array.isArray(snapshot.toolExecutions) ? snapshot.toolExecutions : [];
+    const staleFiles = snapshot.recentFiles.filter(
+      (f2) => !toolExecutions.slice(-15).some((e2) => e2.filePath === f2)
+    );
+    if (staleFiles.length > 4) {
+      parts.push(`\u{1F4A1} CONTEXT ADVISORY: ${staleFiles.length} files are stale. Consider cleanup.`);
+    }
+    const activeCritique = this.council.blackboard.read("activeCritique");
+    if (activeCritique) {
+      parts.push(`
+\u{1F6A8} CRITICAL GHOST CRITIC FEEDBACK: "${activeCritique}"
+Immediate correction required.`);
+      this.council.blackboard.clear("activeCritique");
+    }
+    return "[COUNCIL DIRECTIVE]\n" + parts.join("\n");
+  }
+  getErrorMemorySummary(snapshot) {
+    const hotspots = (snapshot || this.council.getSnapshot()).errorHotspots;
+    return Object.entries(hotspots).sort(([, a2], [, b2]) => b2 - a2).slice(0, 2).map(([f2, c2]) => `${f2.split("/").pop()}(${c2}x)`).join("; ");
+  }
+};
+
+// src/infrastructure/ai/core/MariePulseService.ts
+var MariePulseService = class {
+  constructor(tracker) {
+    this.tracker = tracker;
+  }
+  heartbeatTimer = null;
+  /**
+   * SUB-ATOMIC INTEGRITY: Reactive Lock Recovery
+   * If the engine lock is held for >120s, it's likely a zombie turn. Force-release.
+   */
+  startTurnWatchdog(onRecover) {
+    return setTimeout(() => {
+      console.error("[MariePulseService] LOCK RECOVERY: AI Engine lock held for >120s. Force-releasing...");
+      this.tracker.emitEvent({
+        type: "reasoning",
+        runId: this.tracker.getRun().runId,
+        text: "\u{1F6A8} LOCK RECOVERY: Stale reasoning process detected (>120s). Force-releasing engine lock.",
+        elapsedMs: this.tracker.elapsedMs()
+      });
+      onRecover();
+    }, 12e4);
+  }
+  /**
+   * REASONING HEARTBEAT: Detect AI hangs during streaming.
+   */
+  startHeartbeat() {
+    this.stopHeartbeat();
+    this.heartbeatTimer = setTimeout(() => {
+      this.tracker.emitEvent({
+        type: "reasoning",
+        runId: this.tracker.getRun().runId,
+        text: "\u{1F6A8} PLANETARY STABILITY HAZARD: AI reasoning hang detected (>60s).",
+        elapsedMs: this.tracker.elapsedMs()
+      });
+    }, 6e4);
+  }
+  stopHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearTimeout(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+  /**
+   * GHOST GUARD: Absolute Resource Sanctity
+   */
+  cleanup() {
+    this.stopHeartbeat();
+    MarieGhostService.clearAll();
+  }
+};
+
+// src/infrastructure/ai/core/MarieStabilityMonitor.ts
+var MarieStabilityMonitor = class {
+  static lag = 0;
+  static interval = null;
+  static lastTick = Date.now();
+  static cooldownActive = false;
+  static start() {
+    if (this.interval)
+      return;
+    this.lastTick = Date.now();
+    this.interval = setInterval(() => {
+      const now = Date.now();
+      const drift = now - this.lastTick - 1e3;
+      this.lag = Math.max(0, drift);
+      this.lastTick = now;
+      if (this.lag > 150) {
+        console.warn(`[MarieStabilityMonitor] CRITICAL EVENT LOOP LAG: ${this.lag}ms. Triggering UI preservation cooldown.`);
+        this.cooldownActive = true;
+      } else if (this.lag < 50) {
+        this.cooldownActive = false;
+      }
+    }, 1e3);
+  }
+  static stop() {
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = null;
+    }
+  }
+  static isHighPressure() {
+    const mem = process.memoryUsage();
+    const heapPressure = mem.heapUsed / mem.heapTotal > 0.85;
+    return this.lag > 100 || heapPressure || this.cooldownActive;
+  }
+  static getLag() {
+    return this.lag;
+  }
+  static getMetrics() {
+    const mem = process.memoryUsage();
+    return {
+      lagMs: this.lag,
+      heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
+      heapTotalMb: Math.round(mem.heapTotal / 1024 / 1024),
+      cooldown: this.cooldownActive
+    };
+  }
+};
+
 // src/infrastructure/ai/core/MarieEngine.ts
 var MarieEngine = class _MarieEngine {
-  constructor(provider, toolRegistry, approvalRequester) {
+  constructor(provider, toolRegistry, approvalRequester, providerFactory) {
     this.provider = provider;
     this.toolRegistry = toolRegistry;
     this.approvalRequester = approvalRequester;
+    this.providerFactory = providerFactory;
     this.council = new MarieCouncil();
-    this.scribe = new MarieScribe(provider, this.council);
+    this.scribe = new MarieScribe(this.provider, this.council);
     this.strategist = new MarieStrategist(this.council);
+    this.lockManager = new MarieLockManager();
+    this.toolMender = new MarieToolMender(this.toolRegistry, this.council);
+    this.directiveService = new MarieDirectiveService(this.council);
+    const iso9001 = new MarieISO9001(this.provider);
+    const yolo = new MarieYOLO(this.provider);
+    const qasre = new MarieQASRE(this.provider, this.council);
+    const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
     this.swarm = new MarieAgentSwarm(
       this.council,
       this.strategist,
-      new MarieAuditor(provider, toolRegistry, approvalRequester, this.council),
-      new MarieQASRE(provider, this.council),
-      new MarieISO9001(provider),
-      new MarieYOLO(provider)
+      auditor,
+      qasre,
+      iso9001,
+      yolo
     );
   }
   scribe;
   strategist;
   council;
   swarm;
+  lockManager;
+  toolMender;
+  directiveService;
+  pulseService;
   toolCallCounter = 0;
   lastFailedFile;
-  toolsInFlight = /* @__PURE__ */ new Map();
   contentBuffer = "";
   lastContentEmit = 0;
   static activeTurn = null;
@@ -19790,16 +20259,11 @@ var MarieEngine = class _MarieEngine {
         text: "\u23F3 TURN COLLISION: Another AI turn is active. Queuing reasoning loop...",
         elapsedMs: tracker.elapsedMs()
       });
-      const watchdog = setTimeout(() => {
-        console.error("[MarieStability] LOCK RECOVERY: AI Engine lock held for >120s. Force-releasing...");
+      if (!this.pulseService)
+        this.pulseService = new MariePulseService(tracker);
+      const watchdog = this.pulseService.startTurnWatchdog(() => {
         _MarieEngine.activeTurn = null;
-        tracker.emitEvent({
-          type: "reasoning",
-          runId: tracker.getRun().runId,
-          text: "\u{1F6A8} LOCK RECOVERY: Stale reasoning process detected (>120s). Force-releasing engine lock.",
-          elapsedMs: tracker.elapsedMs()
-        });
-      }, 12e4);
+      });
       try {
         await _MarieEngine.activeTurn;
       } finally {
@@ -19812,7 +20276,9 @@ var MarieEngine = class _MarieEngine {
       resolveTurn = resolve2;
     });
     try {
-      return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount, depth);
+      const result = await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount, depth);
+      await this.council.persistAsync().catch((e2) => console.error("[MarieEngine] Persistence Error:", e2));
+      return result;
     } finally {
       resolveTurn();
       _MarieEngine.activeTurn = null;
@@ -19822,15 +20288,16 @@ var MarieEngine = class _MarieEngine {
     if (depth > 15) {
       throw new Error("Extreme Stability Alert: Maximum chatLoop depth reached. Possible infinite reasoning loop detected.");
     }
+    this.lockManager = new MarieLockManager(tracker);
     const dispatcher = new MarieEventDispatcher(tracker);
-    const session = new MarieSession(this.provider, saveHistory, messages, tracker);
+    MarieStabilityMonitor.start();
     if (tracker.getRun().steps === 0 && !tracker.getRun().isResuming) {
       this.strategist.hypeStart(tracker);
     }
     this.council.decayFlowIfStale();
     this.council.clearTurnState();
     const snapshot = this.council.getSnapshot();
-    const directive = this.buildCouncilDirective(snapshot);
+    const directive = this.directiveService.buildCouncilDirective(snapshot);
     if (directive) {
       messages.push({ role: "user", content: directive });
     }
@@ -19878,6 +20345,40 @@ var MarieEngine = class _MarieEngine {
     let turnFailureCount = 0;
     let totalToolCount = 0;
     let lastTokenTime = Date.now();
+    const tryParseToolInput = (rawInput, toolName) => {
+      const cached = parsedInputCache.get(rawInput);
+      if (cached)
+        return { input: cached, repaired: false };
+      try {
+        const parsed = JSON.parse(rawInput);
+        parsedInputCache.set(rawInput, parsed);
+        if (parsedInputCache.size > 50) {
+          const firstKey = parsedInputCache.keys().next().value;
+          if (firstKey)
+            parsedInputCache.delete(firstKey);
+        }
+        return { input: parsed, repaired: false };
+      } catch {
+        const repaired = this.toolMender.repairJsonString(rawInput);
+        if (repaired === rawInput)
+          return null;
+        try {
+          const parsed = JSON.parse(repaired);
+          parsedInputCache.set(rawInput, parsed);
+          if (parsedInputCache.size > 50) {
+            const firstKey = parsedInputCache.keys().next().value;
+            if (firstKey)
+              parsedInputCache.delete(firstKey);
+          }
+          return { input: parsed, repaired: true };
+        } catch {
+          if (toolName) {
+            console.warn(`[MarieEngine] Failed spectral repair parse for tool ${toolName}.`);
+          }
+          return null;
+        }
+      }
+    };
     const executeTool = async (toolCall) => {
       const tool = this.toolRegistry.getTool(toolCall.name);
       if (!tool) {
@@ -19887,372 +20388,281 @@ var MarieEngine = class _MarieEngine {
       this.strategist.announceToolStart(tracker, toolCall.name, toolCall.input);
       const startTime = Date.now();
       this.council.recordToolCall(toolCall.name);
-      let toolResult = await processor.process(toolCall, signal);
-      const durationMs = Date.now() - startTime;
-      const errorFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
-      if (typeof toolResult === "string" && toolResult.startsWith("HALT:")) {
-        this.strategist.trackFailure(tracker, toolCall.name, errorFile);
-        this.council.updateFlowState(-30);
-        return { halt: true, result: toolResult };
-      }
-      if (typeof toolResult === "string" && toolResult.startsWith("Error")) {
-        const repairedResult = await this.performFuzzyRepair(toolCall, toolResult, tracker, processor, snapshot, signal);
-        if (repairedResult)
-          toolResult = repairedResult;
-      }
-      if (typeof toolResult === "string" && toolResult.startsWith("Error")) {
-        this.strategist.trackFailure(tracker, toolCall.name, errorFile);
-        this.council.updateFlowState(-20);
-        turnFailureCount++;
-        if (errorFile) {
-          this.council.recordError(errorFile, toolResult, toolCall.name);
-          this.lastFailedFile = errorFile;
+      this.pulseService?.startHeartbeat();
+      try {
+        let toolResult = await processor.process(toolCall, signal);
+        if (typeof toolResult === "string" && toolResult.length > 1024 * 1024) {
+          console.warn(`[MarieStability] Tool result for ${toolCall.name} exceeded 1MB. Truncating...`);
+          toolResult = toolResult.substring(0, 1024 * 1024) + "\n\n\u{1F6A8} STABILITY WARNING: Tool output truncated at 1MB to prevent memory exhaustion.";
         }
-      } else {
-        this.handleSuccess(tracker, toolCall, durationMs, errorFile);
+        const durationMs = Date.now() - startTime;
+        const errorFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
+        if (typeof toolResult === "string" && toolResult.startsWith("HALT:")) {
+          this.strategist.trackFailure(tracker, toolCall.name, errorFile);
+          this.council.updateFlowState(-30);
+          return { halt: true, result: toolResult };
+        }
+        if (typeof toolResult === "string" && toolResult.startsWith("Error")) {
+          const repairedResult = await this.toolMender.performFuzzyRepair(toolCall, toolResult, tracker, processor, snapshot, signal);
+          if (repairedResult)
+            toolResult = repairedResult;
+        }
+        if (typeof toolResult === "string" && toolResult.startsWith("Error")) {
+          this.strategist.trackFailure(tracker, toolCall.name, errorFile);
+          this.council.updateFlowState(-20);
+          turnFailureCount++;
+          if (errorFile) {
+            this.council.recordError(errorFile, toolResult, toolCall.name);
+            this.lastFailedFile = errorFile;
+          }
+        } else {
+          this.handleSuccess(tracker, toolCall, durationMs, errorFile);
+        }
+        this.toolCallCounter++;
+        return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
+      } finally {
+        this.pulseService?.stopHeartbeat();
       }
-      this.toolCallCounter++;
-      return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
     };
-    let heartbeatTimer = null;
-    const startHeartbeat = () => {
-      if (heartbeatTimer)
-        clearTimeout(heartbeatTimer);
-      heartbeatTimer = setTimeout(() => {
-        tracker.emitEvent({
-          type: "reasoning",
-          runId: tracker.getRun().runId,
-          text: "\u{1F6A8} PLANETARY STABILITY HAZARD: AI reasoning hang detected (>60s). Terminating turn...",
-          elapsedMs: tracker.elapsedMs()
-        });
-      }, 6e4);
-    };
+    const session = new MarieSession(this.provider, saveHistory, messages, tracker, this.providerFactory);
     try {
       const stream = session.executeLoop(messages, signal, snapshot);
       for await (const event of stream) {
         const now = Date.now();
         const tokenDuration = now - lastTokenTime;
         lastTokenTime = now;
-        startHeartbeat();
-        try {
-          if (event.type === "content_delta") {
+        this.pulseService?.startHeartbeat();
+        if (event.type === "content_delta") {
+          if (finalContent.length < 2 * 1024 * 1024)
             finalContent += event.text;
+          if (this.contentBuffer.length < 2 * 1024 * 1024)
             this.contentBuffer += event.text;
-            if (now - this.lastContentEmit > 100) {
-              tracker.emitStream(this.contentBuffer);
-              this.contentBuffer = "";
-              this.lastContentEmit = now;
+          if (this.contentBuffer.length >= 2 * 1024 * 1024) {
+            console.warn("[MarieStability] Buffer Hard-Cap hit (2MB). Force-finalizing turn.");
+            tracker.emitEvent({
+              type: "reasoning",
+              runId: tracker.getRun().runId,
+              text: "\u{1F6A8} STABILITY ALERT: Content buffer exceeded 2MB. Finalizing results early to preserve memory.",
+              elapsedMs: tracker.elapsedMs()
+            });
+            break;
+          }
+          if (now - this.lastContentEmit > 100) {
+            tracker.emitStream(this.contentBuffer);
+            this.contentBuffer = "";
+            this.lastContentEmit = now;
+          }
+          this.council.trackStreamCadence(tokenDuration, false);
+        } else if (event.type === "tool_call_delta") {
+          this.council.trackStreamCadence(tokenDuration, true);
+          let tb = toolBuffer.get(event.index);
+          if (!tb) {
+            tb = { id: event.id, name: event.name, inputString: "" };
+            toolBuffer.set(event.index, tb);
+          }
+          if (event.argumentsDelta)
+            tb.inputString += event.argumentsDelta;
+          if (tb.name && this.isLikelyCompleteJson(tb.inputString)) {
+            const parsed = tryParseToolInput(tb.inputString, tb.name);
+            if (!parsed)
+              continue;
+            if (parsed.repaired) {
+              tracker.emitEvent({
+                type: "reasoning",
+                runId: tracker.getRun().runId,
+                text: `\u{1FA79} SPECTRAL REPAIR: Fixed malformed JSON for ${tb.name}. Dispatched.`,
+                elapsedMs: tracker.elapsedMs()
+              });
             }
-            this.council.trackStreamCadence(tokenDuration, false);
-          } else if (event.type === "tool_call_delta") {
-            this.council.trackStreamCadence(tokenDuration, true);
-            let tb = toolBuffer.get(event.index);
-            if (!tb) {
-              tb = { id: event.id, name: event.name, inputString: "" };
-              toolBuffer.set(event.index, tb);
-            }
-            if (event.argumentsDelta)
-              tb.inputString += event.argumentsDelta;
-            if (tb.name && tb.inputString.trim().endsWith("}")) {
-              try {
-                let input = parsedInputCache.get(tb.inputString);
-                if (!input) {
-                  input = JSON.parse(tb.inputString);
-                  parsedInputCache.set(tb.inputString, input);
-                  if (parsedInputCache.size > 50) {
-                    const firstKey = parsedInputCache.keys().next().value;
-                    if (firstKey)
-                      parsedInputCache.delete(firstKey);
-                  }
-                }
-                if (tb.inputString.split("{").length === tb.inputString.split("}").length) {
-                  toolBuffer.delete(event.index);
-                  totalToolCount++;
-                  tracker.emitEvent({
-                    type: "reasoning",
-                    runId: tracker.getRun().runId,
-                    text: `\u26A1 NEURAL DISPATCH: Streaming execution for ${tb.name}...`,
-                    elapsedMs: tracker.elapsedMs()
-                  });
-                  const target = input.path || input.targetFile || input.file || "GLOBAL";
-                  const isWrite = ["write_to_file", "replace_file_content", "multi_replace_file_content", "run_command", "delete_file"].includes(tb.name);
-                  const executePromise = (async () => {
-                    let lock = this.toolsInFlight.get(target);
-                    if (!lock) {
-                      lock = { write: null, reads: /* @__PURE__ */ new Set() };
-                      this.toolsInFlight.set(target, lock);
-                    }
-                    const waitWithTimeout = async (promise) => {
-                      if (!promise)
-                        return;
-                      const startAcquire = Date.now();
-                      const monitorId = setInterval(() => {
-                        const elapsed = Date.now() - startAcquire;
-                        if (elapsed > 5e3) {
-                          console.warn(`[Marie] SLOW LOCK: Acquisition on ${target} taking ${elapsed}ms...`);
-                          tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: `\u26A0\uFE0F SLOW LOCK: Acquisition on ${target} is delayed...`, elapsedMs: tracker.elapsedMs() });
-                        }
-                      }, 5e3);
-                      const timeout = new Promise(
-                        (_2, reject) => setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 3e4)
-                      );
-                      try {
-                        return await Promise.race([promise, timeout]);
-                      } finally {
-                        clearInterval(monitorId);
-                      }
-                    };
-                    if (isWrite) {
-                      if (lock.write)
-                        await waitWithTimeout(lock.write);
-                      await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
-                      lock = this.toolsInFlight.get(target);
-                      while (lock.write || lock.reads.size > 0) {
-                        if (signal?.aborted)
-                          throw new Error("Aborted while waiting for lock");
-                        if (lock.write)
-                          await waitWithTimeout(lock.write);
-                        if (lock.reads.size > 0)
-                          await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
-                        lock = this.toolsInFlight.get(target);
-                      }
-                    } else {
-                      if (lock.write)
-                        await waitWithTimeout(lock.write);
-                    }
-                    const selfPromise = executeTool({ id: tb.id, name: tb.name, input }).then((res) => {
-                      toolResultBlocks.push(res);
-                      return res;
-                    });
-                    if (isWrite) {
-                      lock.write = selfPromise;
-                    } else {
-                      lock.reads.add(selfPromise);
-                    }
-                    try {
-                      await selfPromise;
-                    } finally {
-                      if (isWrite) {
-                        lock.write = null;
-                      } else {
-                        lock.reads.delete(selfPromise);
-                      }
-                      if (!lock.write && lock.reads.size === 0) {
-                        this.toolsInFlight.delete(target);
-                      }
-                    }
-                  })();
-                }
-              } catch (e2) {
-              }
-            }
-          } else if (event.type === "usage") {
-            tracker.getRun().usage = event.usage;
+            const input = parsed.input;
+            toolBuffer.delete(event.index);
+            totalToolCount++;
+            const target = input.path || input.targetFile || input.file || "GLOBAL";
+            (async () => {
+              const isWrite = ["write_to_file", "replace_file_content", "multi_replace_file_content", "run_command", "delete_file"].includes(tb.name);
+              await this.lockManager.acquireLock(target, isWrite, signal);
+              const selfPromise = executeTool({ id: tb.id, name: tb.name, input }).then((res) => {
+                toolResultBlocks.push(res);
+                return res;
+              });
+              this.lockManager.registerExecution(target, isWrite, selfPromise);
+            })();
           }
-        } finally {
+        } else if (event.type === "usage") {
+          tracker.getRun().usage = event.usage;
         }
-      }
-      if (heartbeatTimer)
-        clearTimeout(heartbeatTimer);
-      if (this.contentBuffer.length > 0) {
-        tracker.emitStream(this.contentBuffer);
-        this.contentBuffer = "";
-        this.lastContentEmit = Date.now();
-      }
-      const allPromises = [];
-      for (const lock of this.toolsInFlight.values()) {
-        if (lock.write)
-          allPromises.push(lock.write);
-        lock.reads.forEach((p2) => allPromises.push(p2));
-      }
-      await Promise.all(allPromises);
-      for (const [index, tb] of Array.from(toolBuffer.entries())) {
-        try {
-          let input = parsedInputCache.get(tb.inputString);
-          if (!input) {
-            input = JSON.parse(tb.inputString);
-            parsedInputCache.set(tb.inputString, input);
-          }
-          const res = await executeTool({ id: tb.id, name: tb.name, input });
-          toolResultBlocks.push(res);
-          totalToolCount++;
-        } catch (e2) {
-          console.error(`Final flush failed for tool ${tb.name}:`, e2);
-        }
-      }
-      if (totalToolCount > 0) {
-        this.council.recordQualityResponse();
-        const nextErrorCount = turnFailureCount === totalToolCount ? consecutiveErrorCount + 1 : 0;
-        messages.push({ role: "user", content: toolResultBlocks });
-        tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: "\u26A1 OMNI-SPEED: Swarm Evaluation dispatched to background thread.", elapsedMs: tracker.elapsedMs() });
-        this.swarm.evaluateSwarm(tracker, nextErrorCount, messages).catch((e2) => console.error("Swarm Eval Async Error", e2));
-        if (turnFailureCount > 0 && this.strategist.isYolo) {
-          const firstFailure = toolResultBlocks.find((r2) => r2.content?.includes("Error") || r2.halt);
-          const failedFile = firstFailure?.content?.match(/path: (.*)/)?.[1] || this.lastFailedFile;
-          if (failedFile) {
-            const shotgunTools = await this.swarm.runShotgunRecovery(tracker, failedFile);
-            const shotgunResults = await Promise.all(shotgunTools.map((t2) => executeTool({ ...t2, id: `shotgun-${Date.now()}-${Math.random()}` })));
-            toolResultBlocks.push(...shotgunResults);
-          }
-        }
-        const councilStrategy = this.council.getStrategy();
-        if (councilStrategy === "PANIC") {
-          this.council.activatePanicCoolDown(3);
-          const sessionScore = this.council.getSessionScore();
-          const errorMemory = this.getErrorMemorySummary(snapshot);
-          messages.push({ role: "user", content: `\u{1F6A8} COUNCIL PANIC PROTOCOL: Session Score: ${sessionScore.grade}(${sessionScore.score}/100).
-Error hotspots: ${errorMemory}
-
-You MUST call \`perform_strategic_planning\` to create an entirely new plan.` });
-          return await this._executeChatLoop(messages, tracker, saveHistory, signal, 0, depth + 1);
-        }
-        saveHistory(tracker.getRun()).catch((e2) => console.error("History Save Async Error", e2));
-        return await this._executeChatLoop(messages, tracker, saveHistory, signal, nextErrorCount, depth + 1);
-      }
-      if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5 && finalContent.trim().length < 10) {
-        this.council.recordShakyResponse();
-        messages.push({ role: "user", content: "\u26A0\uFE0F SYSTEM ALERT: Objectives remain incomplete and response was empty. Please continue until verified." });
-        return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
-      }
-      if (consecutiveErrorCount < 3 && finalContent.length > 20) {
-        const needsAudit = snapshot.mood === "CAUTIOUS" || snapshot.mood === "DOUBT" || snapshot.mood === "FRICTION" || snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0;
-        if (needsAudit) {
-          tracker.emitEvent({
-            type: "reasoning",
-            runId: tracker.getRun().runId,
-            text: `\u{1F575}\uFE0F AUDITOR INTERVENTION: Mood is ${snapshot.mood}, Flow is ${snapshot.flowState}. Verifying...`,
-            elapsedMs: tracker.elapsedMs()
-          });
-          const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
-          const rejection = await auditor.audit(messages, tracker, saveHistory);
-          if (rejection) {
-            messages.push({ role: "user", content: `\u26A0\uFE0F AUDITOR FEEDBACK: ${rejection}` });
-            return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
-          }
-        } else {
-          tracker.emitEvent({
-            type: "reasoning",
-            runId: tracker.getRun().runId,
-            text: `\u26A1 SWARM TRUST: High flow (${snapshot.flowState}) & good mood (${snapshot.mood}). Skipping blocking audit.`,
-            elapsedMs: tracker.elapsedMs()
-          });
-        }
-        tracker.getRun().councilSnapshot = snapshot;
-        this.scribe.generateReport(tracker).catch((e2) => console.error("Scribe async error:", e2));
       }
     } finally {
-      if (heartbeatTimer)
-        clearTimeout(heartbeatTimer);
-      MarieGhostService.clearAll();
-      dispatcher.clear();
+      this.pulseService?.cleanup();
+    }
+    if (this.contentBuffer.length > 0) {
+      tracker.emitStream(this.contentBuffer);
+      this.contentBuffer = "";
+    }
+    await this.lockManager.waitForAll();
+    for (const [index, tb] of Array.from(toolBuffer.entries())) {
+      try {
+        let input = parsedInputCache.get(tb.inputString);
+        if (!input) {
+          const parsed = tryParseToolInput(tb.inputString, tb.name);
+          if (!parsed) {
+            console.warn(`[MarieEngine] Final flush skipped malformed tool payload for ${tb.name}.`);
+            continue;
+          }
+          input = parsed.input;
+        }
+        const res = await executeTool({ id: tb.id, name: tb.name, input });
+        toolResultBlocks.push(res);
+        totalToolCount++;
+      } catch (e2) {
+        console.error(`Final flush failed for tool ${tb.name}:`, e2);
+      }
+    }
+    if (totalToolCount > 0) {
+      this.council.recordQualityResponse();
+      const nextErrorCount = turnFailureCount === totalToolCount ? consecutiveErrorCount + 1 : 0;
+      messages.push({ role: "user", content: toolResultBlocks });
+      this.swarm.evaluateSwarm(tracker, nextErrorCount, messages).catch((e2) => console.error("Swarm Eval Async Error", e2));
+      if (turnFailureCount > 0 && this.strategist.isYolo) {
+        const firstFailure = toolResultBlocks.find((r2) => r2.content?.includes("Error") || r2.halt);
+        const failedFile = firstFailure?.content?.match(/path: (.*)/)?.[1] || this.lastFailedFile;
+        if (failedFile) {
+          const shotgunTools = await this.swarm.runShotgunRecovery(tracker, failedFile);
+          const shotgunResults = await Promise.all(shotgunTools.map((t2) => executeTool({ ...t2, id: `shotgun-${Date.now()}` })));
+          toolResultBlocks.push(...shotgunResults);
+        }
+      }
+      const councilStrategy = this.council.getStrategy();
+      if (councilStrategy === "PANIC") {
+        this.council.activatePanicCoolDown(3);
+        const errorMemory = this.directiveService.getErrorMemorySummary(snapshot);
+        messages.push({ role: "user", content: `\u{1F6A8} COUNCIL PANIC PROTOCOL: Error hotspots: ${errorMemory}
+
+You MUST call \`perform_strategic_planning\`.` });
+        return await this._executeChatLoop(messages, tracker, saveHistory, signal, 0, depth + 1);
+      }
+      saveHistory(tracker.getRun()).catch((e2) => console.error("History Save Async Error", e2));
+      return await this._executeChatLoop(messages, tracker, saveHistory, signal, nextErrorCount, depth + 1);
+    }
+    if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5 && finalContent.trim().length < 10) {
+      this.council.recordShakyResponse();
+      messages.push({ role: "user", content: "\u26A0\uFE0F SYSTEM ALERT: Objectives remain incomplete. Please continue." });
+      return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
+    }
+    if (consecutiveErrorCount < 3 && finalContent.length > 20) {
+      const needsAudit = snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0;
+      if (needsAudit) {
+        const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
+        const rejection = await auditor.audit(messages, tracker, saveHistory);
+        if (rejection) {
+          messages.push({ role: "user", content: `\u26A0\uFE0F AUDITOR FEEDBACK: ${rejection}` });
+          return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
+        }
+      }
+      this.scribe.generateReport(tracker).catch((e2) => console.error("Scribe async error:", e2));
     }
     tracker.setObjectiveStatus("execute_plan", "completed");
     tracker.setObjectiveStatus("deliver_result", "completed");
     this.strategist.celebrateVictory(tracker);
     this.council.recordStrategyOutcome(true);
+    dispatcher.clear();
     return finalContent;
-  }
-  buildCouncilDirective(snapshot) {
-    const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_2, count]) => count >= 3);
-    if (snapshot.strategy === "EXECUTE" && snapshot.flowState > 60 && hotFiles.length === 0 && snapshot.mood === "AGGRESSIVE")
-      return null;
-    const parts = [`\u{1F4CA} Strategy: ${snapshot.strategy}, Mood: ${snapshot.mood}, Flow: ${snapshot.flowState}`];
-    if (hotFiles.length > 0)
-      parts.push(`\u26A0\uFE0F Hotspots: ${hotFiles.map(([f2]) => f2).join(", ")}`);
-    const yoloWeight = snapshot.agentWeights?.YOLO;
-    if (typeof yoloWeight === "number") {
-      parts.push(`\u26A1 Founder Signal Weight (YOLO): ${yoloWeight.toFixed(2)}`);
-    }
-    const yoloDecision = snapshot.lastYoloDecision;
-    if (yoloDecision) {
-      parts.push(`\u{1F9ED} YOLO: ${yoloDecision.strategy} @ ${yoloDecision.confidence.toFixed(2)} (${yoloDecision.profile})`);
-      if (yoloDecision.dampened && yoloDecision.dampenReason) {
-        parts.push(`\u{1F6E1}\uFE0F YOLO Dampening: ${yoloDecision.dampenReason}`);
-      }
-    }
-    const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
-    if (activeFile) {
-      const intuition = this.council.getIntuition(activeFile);
-      if (intuition.length > 0)
-        parts.push(`\u{1F9E0} HIVE INTUITION for ${activeFile}: ${intuition.join("; ")}`);
-    }
-    const staleFiles = snapshot.recentFiles.filter((f2) => !snapshot.toolExecutions.slice(-15).some((e2) => e2.filePath === f2));
-    if (staleFiles.length > 4)
-      parts.push(`\u{1F4A1} CONTEXT ADVISORY: ${staleFiles.length} files are stale. Consider cleanup.`);
-    const activeCritique = this.council.blackboard.read("activeCritique");
-    if (activeCritique) {
-      parts.push(`
-\u{1F6A8} CRITICAL GHOST CRITIC FEEDBACK: "${activeCritique}"
-Immediate correction required.`);
-      this.council.blackboard.clear("activeCritique");
-    }
-    return "[COUNCIL DIRECTIVE]\n" + parts.join("\n");
   }
   handleSuccess(tracker, toolCall, durationMs, successFile) {
     this.strategist.trackSuccess(tracker, toolCall.name, durationMs);
     this.council.recordToolExecution(toolCall.name, durationMs, true, successFile);
     if (successFile && this.lastFailedFile === successFile)
       this.lastFailedFile = void 0;
-    const filePath = toolCall.input?.path || toolCall.input?.targetFile;
-    if (filePath) {
-      this.council.recordFileContext(filePath);
-      if (this.council.getSuccessStreak() > 5) {
-        this.council.recordIntuition(filePath, `Stable patterns detected via ${toolCall.name}`);
+    if (successFile)
+      this.council.recordFileContext(successFile);
+  }
+  isLikelyCompleteJson(input) {
+    const text = input.trim();
+    if (!text)
+      return false;
+    const startsLikeJson = text.startsWith("{") || text.startsWith("[");
+    if (!startsLikeJson)
+      return false;
+    let inString = false;
+    let escapeNext = false;
+    const stack = [];
+    for (let i2 = 0; i2 < text.length; i2++) {
+      const ch = text[i2];
+      if (inString) {
+        if (escapeNext) {
+          escapeNext = false;
+          continue;
+        }
+        if (ch === "\\") {
+          escapeNext = true;
+          continue;
+        }
+        if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
+      if (ch === "{" || ch === "[") {
+        stack.push(ch);
+      } else if (ch === "}") {
+        if (stack.pop() !== "{")
+          return false;
+      } else if (ch === "]") {
+        if (stack.pop() !== "[")
+          return false;
       }
     }
+    return !inString && stack.length === 0;
   }
-  getErrorMemorySummary(snapshot) {
-    const hotspots = (snapshot || this.council.getSnapshot()).errorHotspots;
-    return Object.entries(hotspots).sort(([, a2], [, b2]) => b2 - a2).slice(0, 2).map(([f2, c2]) => `${f2}(${c2}x)`).join("; ");
-  }
+};
+
+// src/infrastructure/ai/core/MarieSanitizer.ts
+var MarieSanitizer = class {
   /**
-   * Phase 6: Fuzzy Hallucination Repair
-   * Attempts to automatically correct minor typos in tool calls using Levenshtein similarity.
+   * Sanitizes an object for safe JSON serialization and bridge transport.
    */
-  async performFuzzyRepair(toolCall, error, tracker, processor, cachedSnapshot, signal) {
-    const registeredTools = this.toolRegistry.getTools();
-    let bestToolName = "";
-    let bestToolSim = 0;
-    for (const t2 of registeredTools) {
-      const sim = StringUtils.similarity(toolCall.name, t2.name);
-      if (sim > bestToolSim) {
-        bestToolSim = sim;
-        bestToolName = t2.name;
+  static sanitize(obj, maxDepth = 10) {
+    const seen = /* @__PURE__ */ new WeakSet();
+    const process2 = (value, depth) => {
+      if (value === null || typeof value !== "object") {
+        if (typeof value === "string" && value.length > 51200) {
+          return value.substring(0, 51200) + "... [TRUNCATED BY MARIE-SANITIZER]";
+        }
+        return value;
       }
-    }
-    const bestToolMatch = bestToolName ? { name: bestToolName, similarity: bestToolSim } : null;
-    if (bestToolMatch && bestToolMatch.similarity > 0.8 && bestToolMatch.name !== toolCall.name) {
-      tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: `\u{1FA79} FUZZY REPAIR: Fixing tool name hallucination: ${toolCall.name} -> ${bestToolMatch.name}`, elapsedMs: tracker.elapsedMs() });
-      toolCall.name = bestToolMatch.name;
-      return await processor.process(toolCall, signal);
-    }
-    if (error.includes("ENOENT") || error.includes("not found")) {
-      const problematicPath = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
-      if (problematicPath && typeof problematicPath === "string") {
-        const recentFiles = (cachedSnapshot || this.council.getSnapshot()).recentFiles || [];
-        let bestPathName = "";
-        let bestPathSim = 0;
-        for (const f2 of recentFiles) {
-          const sim = StringUtils.similarity(problematicPath, f2);
-          if (sim > bestPathSim) {
-            bestPathSim = sim;
-            bestPathName = f2;
+      if (seen.has(value)) {
+        return "[Circular Reference Detected]";
+      }
+      if (depth > maxDepth) {
+        return "[Depth Limit Exceeded]";
+      }
+      if (Array.isArray(value)) {
+        seen.add(value);
+        const result = value.map((item) => process2(item, depth + 1));
+        return result;
+      }
+      seen.add(value);
+      const sanitizedObj = {};
+      for (const key in value) {
+        if (Object.prototype.hasOwnProperty.call(value, key)) {
+          if (key.startsWith("_") || key === "extensionContext" || key === "provider") {
+            continue;
           }
-        }
-        const bestPathMatch = bestPathName ? { path: bestPathName, similarity: bestPathSim } : null;
-        if (bestPathMatch && bestPathMatch.similarity > 0.85 && bestPathMatch.path !== problematicPath) {
-          tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: `\u{1FA79} FUZZY REPAIR: Fixing path hallucination: ${problematicPath} -> ${bestPathMatch.path}`, elapsedMs: tracker.elapsedMs() });
-          if (toolCall.input.path)
-            toolCall.input.path = bestPathMatch.path;
-          if (toolCall.input.targetFile)
-            toolCall.input.targetFile = bestPathMatch.path;
-          if (toolCall.input.file)
-            toolCall.input.file = bestPathMatch.path;
-          return await processor.process(toolCall, signal);
+          sanitizedObj[key] = process2(value[key], depth + 1);
         }
       }
+      return sanitizedObj;
+    };
+    try {
+      return process2(obj, 0);
+    } catch (e2) {
+      console.error("[MarieSanitizer] Critical failure during sanitation:", e2);
+      return "[Sanitization Failure]";
     }
-    return null;
   }
 };
 
@@ -20266,7 +20676,26 @@ var MarieProgressTracker = class {
     return this.run;
   }
   emitEvent(event) {
-    this.callbacks?.onEvent?.(event);
+    if (this.shouldDropEvent(event))
+      return;
+    const sanitizedEvent = MarieSanitizer.sanitize(event);
+    this.callbacks?.onEvent?.(sanitizedEvent);
+  }
+  eventCountInLastSecond = 0;
+  lastSecondTimestamp = Date.now();
+  shouldDropEvent(event) {
+    const now = Date.now();
+    if (now - this.lastSecondTimestamp > 1e3) {
+      this.eventCountInLastSecond = 0;
+      this.lastSecondTimestamp = now;
+    }
+    this.eventCountInLastSecond++;
+    if (this.eventCountInLastSecond > 30) {
+      if (event.type === "reasoning" || event.type === "content_delta" || event.type === "tool_delta") {
+        return true;
+      }
+    }
+    return false;
   }
   setObjectiveStatus(objectiveId, status, context) {
     const objective = this.run.objectives.find((o2) => o2.id === objectiveId);
@@ -22437,6 +22866,16 @@ var Marie = class {
   registerTools() {
     registerMarieTools(this.toolRegistry, this.automationService);
   }
+  createProvider(providerType) {
+    const key = providerType === "openrouter" ? ConfigService.getOpenRouterApiKey() || "" : providerType === "cerebras" ? ConfigService.getCerebrasApiKey() || "" : ConfigService.getApiKey() || "";
+    if (providerType === "openrouter") {
+      return new OpenRouterProvider(key);
+    } else if (providerType === "cerebras") {
+      return new CerebrasProvider(key);
+    } else {
+      return new AnthropicProvider(key);
+    }
+  }
   initializeProvider() {
     const providerType = ConfigService.getAiProvider();
     const key = providerType === "openrouter" ? ConfigService.getOpenRouterApiKey() || "" : providerType === "cerebras" ? ConfigService.getCerebrasApiKey() || "" : ConfigService.getApiKey() || "";
@@ -22445,13 +22884,7 @@ var Marie = class {
       return;
     }
     this._lastProviderKey = cacheKey;
-    if (providerType === "openrouter") {
-      this.provider = new OpenRouterProvider(key);
-    } else if (providerType === "cerebras") {
-      this.provider = new CerebrasProvider(key);
-    } else {
-      this.provider = new AnthropicProvider(key);
-    }
+    this.provider = this.createProvider(providerType);
   }
   async loadHistory() {
     const historyMap = this.context.workspaceState.get("marie.sessions") || {};
@@ -22600,7 +23033,7 @@ var Marie = class {
         }
       });
     };
-    const engine = new MarieEngine(this.provider, this.toolRegistry, approvalRequester);
+    const engine = new MarieEngine(this.provider, this.toolRegistry, approvalRequester, this.createProvider.bind(this));
     tracker.emitEvent({ type: "run_started", runId: run.runId, startedAt: run.startedAt });
     tracker.emitProgressUpdate("Thinking...");
     this.messages.push({ role: "user", content: text });
@@ -22723,7 +23156,8 @@ var SidebarProvider = class {
   }
   postMessage(message) {
     if (this._view) {
-      this._view.webview.postMessage(message);
+      const sanitized = MarieSanitizer.sanitize(message);
+      this._view.webview.postMessage(sanitized);
     }
   }
   resolveWebviewView(webviewView, _context, _token) {
@@ -23395,6 +23829,7 @@ function activate(context) {
 }
 function deactivate() {
   TerminalService.cleanup();
+  MarieGhostService.dispose();
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {

@@ -80,7 +80,8 @@ export class ContextManager {
         const tokensPerChar = ConfigService.getTokensPerChar(); // Hoisted config access
         const currentTokens = this.getTotalTokens(messages, tokensPerChar);
 
-        if (currentTokens < maxTokens) {
+        // PROACTIVE PRUNING: Summarize at 90% capacity to ensure zero 400 errors
+        if (currentTokens < maxTokens * 0.9) {
             return messages;
         }
 
