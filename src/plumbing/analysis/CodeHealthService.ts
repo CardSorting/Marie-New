@@ -23,7 +23,7 @@ export interface HealthReport {
     };
 }
 
-export async function checkCodeHealth(path: string): Promise<string> {
+export async function checkCodeHealth(path: string): Promise<HealthReport> {
     try {
         const content = await fs.readFile(path, 'utf-8');
         const lines = content.split('\n');
@@ -62,7 +62,7 @@ export async function checkCodeHealth(path: string): Promise<string> {
         else if (filePath.includes('/infrastructure/')) zoningHealth.currentZone = 'infrastructure';
         else if (filePath.includes('/plumbing/')) zoningHealth.currentZone = 'plumbing';
 
-        const imports = content.match(/import\s+.*\s+from\s+['"](.*)['"]/g) || [];
+        const imports = content.match(/import\s+.*\s+from\s+['"](.*)['"]*/g) || [];
         imports.forEach(imp => {
             const match = imp.match(/from\s+['"](.*)['"]/);
             if (!match) return;
@@ -125,7 +125,7 @@ export async function checkCodeHealth(path: string): Promise<string> {
             tips.push("• Looks good, just minor energetic tweaks needed.");
         }
 
-        return JSON.stringify({
+        return {
             path,
             lines: totalLines,
             todos,
@@ -139,7 +139,7 @@ export async function checkCodeHealth(path: string): Promise<string> {
             joyStatus,
             tips,
             zoningHealth
-        });
+        };
 
     } catch (error) {
         console.error("Error checking code health:", error);

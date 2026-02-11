@@ -99,13 +99,10 @@ export class ContextManager {
             const summaryResponse = await provider.createMessage({
                 model: ConfigService.getModel(),
                 max_tokens: 1024,
-                messages: [
-                    ...olderMessages,
-                    {
-                        role: "user",
-                        content: SUMMARIZATION_USER_PROMPT
-                    }
-                ],
+                messages: olderMessages.concat({
+                    role: "user",
+                    content: SUMMARIZATION_USER_PROMPT
+                }),
                 system: SUMMARIZATION_SYSTEM_PROMPT
             });
 

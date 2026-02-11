@@ -13,6 +13,18 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
     private _view?: vscode.WebviewView
     private _statusBar?: vscode.StatusBarItem
 
+    /** Refresh the session list in the webview — extracted to avoid 6× duplication */
+    private async refreshSessionList(): Promise<void> {
+        const sessions = await this._marie.listSessions();
+        this._view?.webview.postMessage({
+            type: 'onSessionsList',
+            value: {
+                sessions,
+                currentSessionId: this._marie.getCurrentSessionId()
+            }
+        });
+    }
+
     constructor(
         private readonly _extensionUri: vscode.Uri,
         private readonly _marie: Marie,
@@ -56,15 +68,7 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 sessions: []
             }
         });
-        this._marie.listSessions().then(sessions => {
-            this.postMessage({
-                type: 'onSessionsList',
-                value: {
-                    sessions,
-                    currentSessionId: this._marie.getCurrentSessionId()
-                }
-            });
-        });
+        this.refreshSessionList();
 
         webviewView.webview.onDidReceiveMessage(async (data) => {
             switch (data.type) {
@@ -296,29 +300,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                     break;
                 }
                 case "listSessions": {
-                    const sessions = await this._marie.listSessions();
-                    webviewView.webview.postMessage({
-                        type: 'onSessionsList',
-                        value: {
-                            sessions,
-                            currentSessionId: this._marie.getCurrentSessionId()
-                        }
-                    });
+                    await this.refreshSessionList();
                     break;
                 }
                 case "loadSession": {
-                    const currentId = await this._marie.loadSession(data.value);
-                    const sessions = await this._marie.listSessions();
-                    webviewView.webview.postMessage({
-                        type: 'onSessionsList',
-                        value: {
-                            sessions,
-                            currentSessionId: currentId
-                        }
-                    });
-                    // Refresh chat history in the webview
-                    // Since handleMessage logic in Marie.ts uses this.messages, 
-                    // we need to tell the webview to reset its message state
+                    await this._marie.loadSession(data.value);
+                    await this.refreshSessionList();
                     this._view?.webview.postMessage({
                         type: 'onSessionLoaded',
                         value: this._marie.getMessages()
@@ -327,27 +314,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 }
                 case "newSession": {
                     await this._marie.createSession();
-                    const sessions = await this._marie.listSessions();
-                    webviewView.webview.postMessage({
-                        type: 'onSessionsList',
-                        value: {
-                            sessions,
-                            currentSessionId: this._marie.getCurrentSessionId()
-                        }
-                    });
+                    await this.refreshSessionList();
                     this._view?.webview.postMessage({ type: 'onSessionLoaded', value: [] });
                     break;
                 }
                 case "deleteSession": {
                     await this._marie.deleteSession(data.value);
-                    const sessions = await this._marie.listSessions();
-                    webviewView.webview.postMessage({
-                        type: 'onSessionsList',
-                        value: {
-                            sessions,
-                            currentSessionId: this._marie.getCurrentSessionId()
-                        }
-                    });
+                    await this.refreshSessionList();
                     this._view?.webview.postMessage({
                         type: 'onSessionLoaded',
                         value: this._marie.getMessages()
@@ -357,26 +330,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 case "renameSession": {
                     const { id, title } = data.value;
                     await this._marie.renameSession(id, title);
-                    const sessions = await this._marie.listSessions();
-                    webviewView.webview.postMessage({
-                        type: 'onSessionsList',
-                        value: {
-                            sessions,
-                            currentSessionId: this._marie.getCurrentSessionId()
-                        }
-                    });
+                    await this.refreshSessionList();
                     break;
                 }
                 case "togglePinSession": {
                     await this._marie.togglePinSession(data.value);
-                    const sessions = await this._marie.listSessions();
-                    webviewView.webview.postMessage({
-                        type: 'onSessionsList',
-                        value: {
-                            sessions,
-                            currentSessionId: this._marie.getCurrentSessionId()
-                        }
-                    });
+                    await this.refreshSessionList();
                     break;
                 }
             }

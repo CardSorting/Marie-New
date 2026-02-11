@@ -1,8 +1,23 @@
 import * as vscode from 'vscode';
 
 export class ConfigService {
+    /** Cached excluded files list — invalidated on config change */
+    private static _excludedFilesCache: string[] | null = null;
+
+    private static _configChangeListener: vscode.Disposable | null = null;
+
     private static getConfig() {
         return vscode.workspace.getConfiguration("marie");
+    }
+
+    private static ensureConfigListener(): void {
+        if (!this._configChangeListener) {
+            this._configChangeListener = vscode.workspace.onDidChangeConfiguration(e => {
+                if (e.affectsConfiguration("files.exclude") || e.affectsConfiguration("marie")) {
+                    this._excludedFilesCache = null;
+                }
+            });
+        }
     }
 
     static getApiKey(): string | undefined {
@@ -34,6 +49,12 @@ export class ConfigService {
     }
 
     static getExcludedFiles(): string[] {
+        this.ensureConfigListener();
+
+        if (this._excludedFilesCache) {
+            return this._excludedFilesCache;
+        }
+
         const filesExclude = vscode.workspace.getConfiguration("files").get<Record<string, boolean>>("exclude", {});
         const userExclusions = Object.keys(filesExclude).filter(key => filesExclude[key]);
 
@@ -41,7 +62,8 @@ export class ConfigService {
             'node_modules', 'dist', 'build', 'out', 'coverage', '.git', '.vscode', '.idea', '.DS_Store'
         ];
 
-        return Array.from(new Set([...defaultExclusions, ...userExclusions]));
+        this._excludedFilesCache = Array.from(new Set([...defaultExclusions, ...userExclusions]));
+        return this._excludedFilesCache;
     }
 
     static getKeepRecentMessages(): number {

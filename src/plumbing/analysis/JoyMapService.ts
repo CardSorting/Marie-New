@@ -25,8 +25,7 @@ export class JoyMapService {
 
         for (const file of targetFiles) {
             try {
-                const healthJson = await checkCodeHealth(file);
-                const health = JSON.parse(healthJson);
+                const health = await checkCodeHealth(file);
                 results.push({
                     path: path.relative(workspaceRoot, file),
                     joyScore: health.joyScore,

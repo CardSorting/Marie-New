@@ -12,6 +12,7 @@ import { withRetry, RetryConfig } from "../../plumbing/utils/RetryUtils";
  * Handles the validation and execution of AI tool calls.
  */
 export class MarieToolProcessor {
+    private static readonly RETRY_CONFIG = new RetryConfig();
     constructor(
         private toolRegistry: ToolRegistry,
         private tracker: MarieProgressTracker,
@@ -72,11 +73,11 @@ export class MarieToolProcessor {
 
             this.tracker.recordToolUsage(toolCall.name);
 
-            const retryConfig = new RetryConfig();
+
 
             const result = await withRetry(
                 () => tool.execute(input),
-                retryConfig,
+                MarieToolProcessor.RETRY_CONFIG,
                 `Tool: ${toolCall.name}`
             );
 

@@ -30,14 +30,16 @@ export class DiscoveryService {
             return a.name.localeCompare(b.name);
         });
 
-        for (const entry of sortedEntries) {
-            const isLast = sortedEntries.indexOf(entry) === sortedEntries.length - 1;
+        // Filter first to get accurate isLast calculation
+        const visibleEntries = sortedEntries.filter(e =>
+            !e.name.startsWith('.') && e.name !== 'node_modules' && e.name !== 'dist' && e.name !== 'out'
+        );
+
+        for (let i = 0; i < visibleEntries.length; i++) {
+            const entry = visibleEntries[i];
+            const isLast = i === visibleEntries.length - 1;
             const prefix = isLast ? "└── " : "├── ";
             const nextIndent = indent + (isLast ? "    " : "│   ");
-
-            if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist' || entry.name === 'out') {
-                continue;
-            }
 
             result += `${indent}${prefix}${entry.name}${entry.isDirectory() ? "/" : ""}\n`;
 

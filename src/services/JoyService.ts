@@ -32,8 +32,7 @@ export class JoyService {
 
                 const config = vscode.workspace.getConfiguration('marie');
                 if (config.get('strictMode')) {
-                    const healthJson = await checkCodeHealth(doc.fileName);
-                    const health: HealthReport = JSON.parse(healthJson);
+                    const health = await checkCodeHealth(doc.fileName);
                     if (health.zoningHealth?.isBackflowPresent) {
                         vscode.window.showWarningMessage(`⚠️ Strict Mode: Zoning Violation detected in ${vscode.workspace.asRelativePath(doc.fileName)}. Please respect the Downward Flow Law.`);
                     }
@@ -70,8 +69,7 @@ export class JoyService {
 
         for (const file of files.slice(0, 30)) {
             try {
-                const healthJson = await checkCodeHealth(file.fsPath);
-                const health: HealthReport = JSON.parse(healthJson);
+                const health = await checkCodeHealth(file.fsPath);
                 totalScore += health.joyScore;
                 fileCount++;
 
@@ -161,8 +159,7 @@ export class JoyService {
         // Only check supported files for Joy Score
         if (doc.uri.scheme === 'file' && this.isSupportedFile(doc.fileName)) {
             try {
-                const healthJson = await checkCodeHealth(doc.fileName);
-                const health: HealthReport = JSON.parse(healthJson);
+                const health = await checkCodeHealth(doc.fileName);
 
                 const score = health.joyScore;
 
@@ -198,7 +195,7 @@ export class JoyService {
 
     private isSupportedFile(fileName: string): boolean {
         return fileName.endsWith('.ts') ||
-            fileName.endsWith('') ||
+            fileName.endsWith('.js') ||
             fileName.endsWith('.tsx') ||
             fileName.endsWith('.jsx');
     }

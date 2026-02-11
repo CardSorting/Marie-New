@@ -56,7 +56,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const p = getStringArg(args, 'path');
             const start = args.startLine as number | undefined;
             const end = args.endLine as number | undefined;
-            const { readFile } = await import("../../plumbing/filesystem/FileService");
+            const { readFile } = await import("../../plumbing/filesystem/FileService.js");
             return await readFile(p, start, end);
         }
     });
@@ -73,7 +73,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const { listFiles } = await import("../../plumbing/filesystem/FileService");
+            const { listFiles } = await import("../../plumbing/filesystem/FileService.js");
             return await listFiles(p);
         }
     });
@@ -95,7 +95,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             if (!p) {
                 p = vscode.workspace.workspaceFolders?.[0].uri.fsPath || "";
             }
-            const { searchFiles } = await import("../../plumbing/filesystem/FileService");
+            const { searchFiles } = await import("../../plumbing/filesystem/FileService.js");
             return await searchFiles(q, p);
         }
     });
@@ -268,7 +268,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const mod = await import("../../plumbing/git/GitService");
+            const mod = await import("../../plumbing/git/GitService.js");
             return await mod.getFileHistory(process.cwd(), p);
         }
     });
@@ -340,8 +340,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
 
             const violations: string[] = [];
             for (const file of files) {
-                const healthRaw = await checkCodeHealth(file);
-                const health = JSON.parse(healthRaw);
+                const health = await checkCodeHealth(file);
                 if (health.zoningHealth.isBackflowPresent) {
                     violations.push(`**${path.relative(process.cwd(), file)}**: ${health.zoningHealth.illegalImports.join(', ')}`);
                 }
@@ -541,7 +540,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'path');
-            const mod = await import("../../plumbing/git/GitService");
+            const mod = await import("../../plumbing/git/GitService.js");
             const history = await mod.getFileHistory(process.cwd(), p);
 
             let result = `# 📜 Evolution Chronicle: ${path.basename(p)}\n\n`;
@@ -1061,7 +1060,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const p = getStringArg(args, 'directoryPath');
-            const { proposeClustering } = await import("../../domain/joy/JoyTools");
+            const { proposeClustering } = await import("../../domain/joy/JoyTools.js");
             const clusters = await proposeClustering(p);
 
             if (clusters.length === 0) return "No significant clustering opportunities detected. The architecture appears naturally granular. ✨";
@@ -1069,7 +1068,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             let result = `# 🧘‍♂️ Convergence Ritual: Clustering Proposal\n\n`;
             result += `Based on semantic co-dependency and zoning laws, the following 'Logic Clusters' are proposed for \`${p.split('/').pop()}\`:\n\n`;
 
-            clusters.forEach(c => {
+            clusters.forEach((c: any) => {
                 result += `### ${c.zone} Zone Fragment\n`;
                 result += `- **File Count**: ${c.fileCount}\n`;
                 result += `- **Suggested Clusters**: ${c.suggestedClusters.join(', ')}\n`;
@@ -1149,7 +1148,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         description: "Perform a non-destructive health check (build/lint) to ensure recent changes haven't introduced regressions.",
         input_schema: { type: "object", properties: {} },
         execute: async () => {
-            const mod = await import("../../plumbing/terminal/TerminalService");
+            const mod = await import("../../plumbing/terminal/TerminalService.js");
             // Heuristic health check: run 'npm run build' or 'tsc' if available
             return await mod.TerminalService.runCommand("npm run build -- --noEmit || npx tsc --noEmit");
         }
@@ -1168,7 +1167,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         },
         execute: async (args) => {
             const command = getStringArg(args, 'command');
-            const mod = await import("../../plumbing/terminal/TerminalService");
+            const mod = await import("../../plumbing/terminal/TerminalService.js");
             return await mod.TerminalService.runCommand(command);
         }
     });
@@ -1287,7 +1286,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
             if (!root) return "No workspace detected.";
 
-            const { isProjectJoyful, proposeClustering } = await import("../../domain/joy/JoyTools");
+            const { isProjectJoyful, proposeClustering } = await import("../../domain/joy/JoyTools.js");
             const isJoyful = await isProjectJoyful(root);
             const clustering = await proposeClustering(root);
 
@@ -1439,7 +1438,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
         name: "check_code_health",
         description: "Analyze a file for complexity and technical debt.",
         input_schema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
-        execute: async (args) => await checkCodeHealth(getStringArg(args, 'path'))
+        execute: async (args) => JSON.stringify(await checkCodeHealth(getStringArg(args, 'path')))
     });
 
     registry.register({
@@ -1459,7 +1458,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             const p = getStringArg(args, 'path');
             const s = getStringArg(args, 'search');
             const r = getStringArg(args, 'replace');
-            const { replaceInFile } = await import("../../plumbing/filesystem/FileService");
+            const { replaceInFile } = await import("../../plumbing/filesystem/FileService.js");
             return await replaceInFile(p, s, r);
         }
     });

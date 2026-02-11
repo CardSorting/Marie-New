@@ -18,6 +18,9 @@ const INTERACTIVE_PATTERNS = [
 
 const MAX_OUTPUT_LENGTH = 10000; // ~10KB limit for context safety
 
+/** Strip ANSI escape codes from terminal output (hoisted to avoid per-call allocation) */
+const stripAnsi = (t: string) => t.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, '');
+
 export class TerminalService {
     private static terminal: vscode.Terminal | undefined;
 
@@ -55,7 +58,6 @@ export class TerminalService {
 
             const formatOutput = (text: string, label: string) => {
                 if (!text) return "";
-                const stripAnsi = (t: string) => t.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, '');
                 let content = stripAnsi(text);
                 if (content.length > MAX_OUTPUT_LENGTH) {
                     content = `... [Truncated for brevity] ...\n` + content.substring(content.length - MAX_OUTPUT_LENGTH);
@@ -70,9 +72,7 @@ export class TerminalService {
         } catch (error: any) {
             const errStderr = error.stderr || "";
             const exitCode = error.code !== undefined ? error.code : "unknown";
-            let errorMsg = error.message;
 
-            const stripAnsi = (t: string) => t.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, '');
             let cleanedStderr = stripAnsi(errStderr);
 
             if (cleanedStderr.length > MAX_OUTPUT_LENGTH) {

@@ -9,6 +9,13 @@ export interface DependencyViolation {
 }
 
 export class RitualService {
+    /** Zone ranking hierarchy — hoisted to avoid per-call allocation */
+    private static readonly ZONE_RANKINGS: Record<JoyZone, number> = {
+        'joyful': 3,
+        'infrastructure': 2,
+        'plumbing': 1
+    };
+
     /**
      * Dependency Law: Joyful -> Infrastructure -> Plumbing.
      * Never point upward.
@@ -42,14 +49,8 @@ export class RitualService {
     }
 
     private static isUpward(source: JoyZone, target: JoyZone): boolean {
-        const rankings: Record<JoyZone, number> = {
-            'joyful': 3,
-            'infrastructure': 2,
-            'plumbing': 1
-        };
-
         // Upward if target has a higher (more joyful) ranking than source
-        return rankings[target] > rankings[source];
+        return this.ZONE_RANKINGS[target] > this.ZONE_RANKINGS[source];
     }
 
     public static getRitualGratefulnessPrompt(projectName: string, stage: string): string {

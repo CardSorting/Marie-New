@@ -40,8 +40,20 @@ var init_ConfigService = __esm({
     "use strict";
     vscode = __toESM(require("vscode"));
     ConfigService = class {
+      /** Cached excluded files list — invalidated on config change */
+      static _excludedFilesCache = null;
+      static _configChangeListener = null;
       static getConfig() {
         return vscode.workspace.getConfiguration("marie");
+      }
+      static ensureConfigListener() {
+        if (!this._configChangeListener) {
+          this._configChangeListener = vscode.workspace.onDidChangeConfiguration((e2) => {
+            if (e2.affectsConfiguration("files.exclude") || e2.affectsConfiguration("marie")) {
+              this._excludedFilesCache = null;
+            }
+          });
+        }
       }
       static getApiKey() {
         return this.getConfig().get("apiKey");
@@ -65,6 +77,10 @@ var init_ConfigService = __esm({
         return this.getConfig().get("maxContextTokens", 1e5);
       }
       static getExcludedFiles() {
+        this.ensureConfigListener();
+        if (this._excludedFilesCache) {
+          return this._excludedFilesCache;
+        }
         const filesExclude = vscode.workspace.getConfiguration("files").get("exclude", {});
         const userExclusions = Object.keys(filesExclude).filter((key) => filesExclude[key]);
         const defaultExclusions = [
@@ -78,7 +94,8 @@ var init_ConfigService = __esm({
           ".idea",
           ".DS_Store"
         ];
-        return Array.from(/* @__PURE__ */ new Set([...defaultExclusions, ...userExclusions]));
+        this._excludedFilesCache = Array.from(/* @__PURE__ */ new Set([...defaultExclusions, ...userExclusions]));
+        return this._excludedFilesCache;
       }
       static getKeepRecentMessages() {
         return this.getConfig().get("keepRecentMessages", 30);
@@ -7216,7 +7233,7 @@ async function checkCodeHealth(path12) {
       zoningHealth.currentZone = "infrastructure";
     else if (filePath.includes("/plumbing/"))
       zoningHealth.currentZone = "plumbing";
-    const imports = content.match(/import\s+.*\s+from\s+['"](.*)['"]/g) || [];
+    const imports = content.match(/import\s+.*\s+from\s+['"](.*)['"]*/g) || [];
     imports.forEach((imp) => {
       const match = imp.match(/from\s+['"](.*)['"]/);
       if (!match)
@@ -7272,7 +7289,7 @@ async function checkCodeHealth(path12) {
     } else if (tips.length === 0) {
       tips.push("\u2022 Looks good, just minor energetic tweaks needed.");
     }
-    return JSON.stringify({
+    return {
       path: path12,
       lines: totalLines,
       todos,
@@ -7286,7 +7303,7 @@ async function checkCodeHealth(path12) {
       joyStatus,
       tips,
       zoningHealth
-    });
+    };
   } catch (error) {
     console.error("Error checking code health:", error);
     throw error;
@@ -7346,10 +7363,9 @@ async function generateJoyDashboard(rootPath) {
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
       continue;
-    if (file.endsWith(".ts") || file.endsWith("") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
+    if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
       try {
-        const healthJson = await checkCodeHealth(file);
-        const health = JSON.parse(healthJson);
+        const health = await checkCodeHealth(file);
         totalScore += health.joyScore;
         scoredFiles++;
         if (health.joyScore === 100) {
@@ -7449,10 +7465,9 @@ async function generateTidyChecklist(rootPath) {
       }
     } catch {
     }
-    if (file.endsWith(".ts") || file.endsWith("") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
+    if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
       try {
-        const healthJson = await checkCodeHealth(file);
-        const health = JSON.parse(healthJson);
+        const health = await checkCodeHealth(file);
         if (health.joyScore < 80) {
           clothes.push(`- [ ] **${path5.basename(file)}** (Score: ${health.joyScore}): ${health.joyStatus}`);
         }
@@ -7546,7 +7561,7 @@ async function proposeReorganization(rootPath) {
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
       continue;
-    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(""))
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(".js"))
       continue;
     const relativePath = path5.relative(rootPath, file);
     const content = await fs5.readFile(file, "utf-8");
@@ -7740,7 +7755,7 @@ async function executeGenesisRitual(rootPath) {
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
       continue;
-    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(""))
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(".js"))
       continue;
     const relativePath = path5.relative(rootPath, file);
     if (relativePath.startsWith("src/domain") || relativePath.startsWith("src/infrastructure") || relativePath.startsWith("src/plumbing"))
@@ -7882,7 +7897,7 @@ var TerminalService_exports = {};
 __export(TerminalService_exports, {
   TerminalService: () => TerminalService
 });
-var vscode11, import_child_process2, import_util4, execAsync2, INTERACTIVE_PATTERNS, MAX_OUTPUT_LENGTH, TerminalService;
+var vscode11, import_child_process2, import_util4, execAsync2, INTERACTIVE_PATTERNS, MAX_OUTPUT_LENGTH, stripAnsi, TerminalService;
 var init_TerminalService = __esm({
   "src/plumbing/terminal/TerminalService.ts"() {
     "use strict";
@@ -7902,6 +7917,7 @@ var init_TerminalService = __esm({
       /\bnode\b(?!.*-e)/
     ];
     MAX_OUTPUT_LENGTH = 1e4;
+    stripAnsi = (t2) => t2.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, "");
     TerminalService = class {
       static terminal;
       static getTerminal() {
@@ -7933,7 +7949,6 @@ var init_TerminalService = __esm({
           const formatOutput = (text, label) => {
             if (!text)
               return "";
-            const stripAnsi = (t2) => t2.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, "");
             let content = stripAnsi(text);
             if (content.length > MAX_OUTPUT_LENGTH) {
               content = `... [Truncated for brevity] ...
@@ -7951,8 +7966,6 @@ ${content}
         } catch (error) {
           const errStderr = error.stderr || "";
           const exitCode = error.code !== void 0 ? error.code : "unknown";
-          let errorMsg = error.message;
-          const stripAnsi = (t2) => t2.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, "");
           let cleanedStderr = stripAnsi(errStderr);
           if (cleanedStderr.length > MAX_OUTPUT_LENGTH) {
             cleanedStderr = `... [Truncated] ...
@@ -13228,7 +13241,7 @@ var StringUtils = class {
 };
 
 // src/plumbing/utils/PrefixTree.ts
-var PrefixTree = class {
+var PrefixTree = class _PrefixTree {
   root = { children: /* @__PURE__ */ new Map(), isEndOfTag: false };
   tags = [];
   constructor(tags) {
@@ -13325,10 +13338,11 @@ var PrefixTree = class {
     return matchLength;
   }
   editDistanceCache = /* @__PURE__ */ new Map();
+  static MAX_CACHE_SIZE = 1e3;
   /**
    * Find similar tags using edit distance (Levenshtein).
    * Returns tags with edit distance <= maxDistance.
-   * Uses caching for improved performance.
+   * Uses caching with eviction for improved performance.
    */
   findSimilarTags(input, maxDistance = 2) {
     const similar = [];
@@ -13337,6 +13351,12 @@ var PrefixTree = class {
       let distance = this.editDistanceCache.get(cacheKey);
       if (distance === void 0) {
         distance = this.editDistance(input, tag);
+        if (this.editDistanceCache.size >= _PrefixTree.MAX_CACHE_SIZE) {
+          const keysToDelete = Array.from(this.editDistanceCache.keys()).slice(0, _PrefixTree.MAX_CACHE_SIZE / 2);
+          for (const key of keysToDelete) {
+            this.editDistanceCache.delete(key);
+          }
+        }
         this.editDistanceCache.set(cacheKey, distance);
       }
       if (distance <= maxDistance) {
@@ -15956,13 +15976,10 @@ var ContextManager = class {
       const summaryResponse = await provider.createMessage({
         model: ConfigService.getModel(),
         max_tokens: 1024,
-        messages: [
-          ...olderMessages,
-          {
-            role: "user",
-            content: SUMMARIZATION_USER_PROMPT
-          }
-        ],
+        messages: olderMessages.concat({
+          role: "user",
+          content: SUMMARIZATION_USER_PROMPT
+        }),
         system: SUMMARIZATION_SYSTEM_PROMPT
       });
       const summaryText = StringUtils.extractText(summaryResponse.content) || "Summary unavailable.";
@@ -16687,13 +16704,14 @@ function sleep3(ms) {
 }
 
 // src/infrastructure/ai/MarieToolProcessor.ts
-var MarieToolProcessor = class {
+var MarieToolProcessor = class _MarieToolProcessor {
   constructor(toolRegistry, tracker, approvalRequester, council) {
     this.toolRegistry = toolRegistry;
     this.tracker = tracker;
     this.approvalRequester = approvalRequester;
     this.council = council;
   }
+  static RETRY_CONFIG = new RetryConfig();
   async process(toolCall) {
     const { name, start_line, end_line, repaired } = toolCall;
     const input = toolCall.input;
@@ -16736,10 +16754,9 @@ var MarieToolProcessor = class {
         elapsedMs: this.tracker.elapsedMs()
       });
       this.tracker.recordToolUsage(toolCall.name);
-      const retryConfig = new RetryConfig();
       const result = await withRetry(
         () => tool.execute(input),
-        retryConfig,
+        _MarieToolProcessor.RETRY_CONFIG,
         `Tool: ${toolCall.name}`
       );
       const toolDurationMs = Date.now() - toolStartTime;
@@ -19516,13 +19533,14 @@ var DiscoveryService = class {
         return 1;
       return a2.name.localeCompare(b2.name);
     });
-    for (const entry of sortedEntries) {
-      const isLast = sortedEntries.indexOf(entry) === sortedEntries.length - 1;
+    const visibleEntries = sortedEntries.filter(
+      (e2) => !e2.name.startsWith(".") && e2.name !== "node_modules" && e2.name !== "dist" && e2.name !== "out"
+    );
+    for (let i2 = 0; i2 < visibleEntries.length; i2++) {
+      const entry = visibleEntries[i2];
+      const isLast = i2 === visibleEntries.length - 1;
       const prefix = isLast ? "\u2514\u2500\u2500 " : "\u251C\u2500\u2500 ";
       const nextIndent = indent + (isLast ? "    " : "\u2502   ");
-      if (entry.name.startsWith(".") || entry.name === "node_modules" || entry.name === "dist" || entry.name === "out") {
-        continue;
-      }
       result += `${indent}${prefix}${entry.name}${entry.isDirectory() ? "/" : ""}
 `;
       if (entry.isDirectory()) {
@@ -19654,8 +19672,7 @@ var JoyMapService = class {
     const targetFiles = files.slice(0, 50);
     for (const file of targetFiles) {
       try {
-        const healthJson = await checkCodeHealth(file);
-        const health = JSON.parse(healthJson);
+        const health = await checkCodeHealth(file);
         results.push({
           path: path8.relative(workspaceRoot, file),
           joyScore: health.joyScore,
@@ -20119,8 +20136,7 @@ ${unstaged}
       }
       const violations = [];
       for (const file of files) {
-        const healthRaw = await checkCodeHealth(file);
-        const health = JSON.parse(healthRaw);
+        const health = await checkCodeHealth(file);
         if (health.zoningHealth.isBackflowPresent) {
           violations.push(`**${path10.relative(process.cwd(), file)}**: ${health.zoningHealth.illegalImports.join(", ")}`);
         }
@@ -21238,7 +21254,7 @@ Module created at \`${path10.relative(process.cwd(), p2)}\`.
     name: "check_code_health",
     description: "Analyze a file for complexity and technical debt.",
     input_schema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
-    execute: async (args) => await checkCodeHealth(getStringArg(args, "path"))
+    execute: async (args) => JSON.stringify(await checkCodeHealth(getStringArg(args, "path")))
   });
   registry.register({
     name: "replace_in_file",
@@ -21387,6 +21403,7 @@ var Marie = class {
     this.loadHistory();
   }
   provider;
+  _lastProviderKey;
   toolRegistry;
   automationService;
   currentSessionId = "default";
@@ -21397,27 +21414,18 @@ var Marie = class {
   }
   initializeProvider() {
     const providerType = ConfigService.getAiProvider();
+    const key = providerType === "openrouter" ? ConfigService.getOpenRouterApiKey() || "" : providerType === "cerebras" ? ConfigService.getCerebrasApiKey() || "" : ConfigService.getApiKey() || "";
+    const cacheKey = `${providerType}:${key}`;
+    if (this.provider && this._lastProviderKey === cacheKey) {
+      return;
+    }
+    this._lastProviderKey = cacheKey;
     if (providerType === "openrouter") {
-      const key = ConfigService.getOpenRouterApiKey();
-      if (!key) {
-        this.provider = new OpenRouterProvider("");
-      } else {
-        this.provider = new OpenRouterProvider(key);
-      }
+      this.provider = new OpenRouterProvider(key);
     } else if (providerType === "cerebras") {
-      const key = ConfigService.getCerebrasApiKey();
-      if (!key) {
-        this.provider = new CerebrasProvider("");
-      } else {
-        this.provider = new CerebrasProvider(key);
-      }
+      this.provider = new CerebrasProvider(key);
     } else {
-      const key = ConfigService.getApiKey();
-      if (!key) {
-        this.provider = new AnthropicProvider("");
-      } else {
-        this.provider = new AnthropicProvider(key);
-      }
+      this.provider = new AnthropicProvider(key);
     }
   }
   async loadHistory() {
@@ -21640,6 +21648,10 @@ var Marie = class {
       this.abortController.abort();
       this.abortController = null;
     }
+    for (const [id, resolve2] of this.pendingApprovals) {
+      resolve2(false);
+    }
+    this.pendingApprovals.clear();
   }
   updateSettings() {
     this.initializeProvider();
@@ -21669,6 +21681,17 @@ var SidebarProvider = class {
   }
   _view;
   _statusBar;
+  /** Refresh the session list in the webview — extracted to avoid 6× duplication */
+  async refreshSessionList() {
+    const sessions = await this._marie.listSessions();
+    this._view?.webview.postMessage({
+      type: "onSessionsList",
+      value: {
+        sessions,
+        currentSessionId: this._marie.getCurrentSessionId()
+      }
+    });
+  }
   setStatusBar(item) {
     this._statusBar = item;
   }
@@ -21696,15 +21719,7 @@ var SidebarProvider = class {
         sessions: []
       }
     });
-    this._marie.listSessions().then((sessions) => {
-      this.postMessage({
-        type: "onSessionsList",
-        value: {
-          sessions,
-          currentSessionId: this._marie.getCurrentSessionId()
-        }
-      });
-    });
+    this.refreshSessionList();
     webviewView.webview.onDidReceiveMessage(async (data) => {
       switch (data.type) {
         case "stop": {
@@ -21928,26 +21943,12 @@ var SidebarProvider = class {
           break;
         }
         case "listSessions": {
-          const sessions = await this._marie.listSessions();
-          webviewView.webview.postMessage({
-            type: "onSessionsList",
-            value: {
-              sessions,
-              currentSessionId: this._marie.getCurrentSessionId()
-            }
-          });
+          await this.refreshSessionList();
           break;
         }
         case "loadSession": {
-          const currentId = await this._marie.loadSession(data.value);
-          const sessions = await this._marie.listSessions();
-          webviewView.webview.postMessage({
-            type: "onSessionsList",
-            value: {
-              sessions,
-              currentSessionId: currentId
-            }
-          });
+          await this._marie.loadSession(data.value);
+          await this.refreshSessionList();
           this._view?.webview.postMessage({
             type: "onSessionLoaded",
             value: this._marie.getMessages()
@@ -21956,27 +21957,13 @@ var SidebarProvider = class {
         }
         case "newSession": {
           await this._marie.createSession();
-          const sessions = await this._marie.listSessions();
-          webviewView.webview.postMessage({
-            type: "onSessionsList",
-            value: {
-              sessions,
-              currentSessionId: this._marie.getCurrentSessionId()
-            }
-          });
+          await this.refreshSessionList();
           this._view?.webview.postMessage({ type: "onSessionLoaded", value: [] });
           break;
         }
         case "deleteSession": {
           await this._marie.deleteSession(data.value);
-          const sessions = await this._marie.listSessions();
-          webviewView.webview.postMessage({
-            type: "onSessionsList",
-            value: {
-              sessions,
-              currentSessionId: this._marie.getCurrentSessionId()
-            }
-          });
+          await this.refreshSessionList();
           this._view?.webview.postMessage({
             type: "onSessionLoaded",
             value: this._marie.getMessages()
@@ -21986,26 +21973,12 @@ var SidebarProvider = class {
         case "renameSession": {
           const { id, title } = data.value;
           await this._marie.renameSession(id, title);
-          const sessions = await this._marie.listSessions();
-          webviewView.webview.postMessage({
-            type: "onSessionsList",
-            value: {
-              sessions,
-              currentSessionId: this._marie.getCurrentSessionId()
-            }
-          });
+          await this.refreshSessionList();
           break;
         }
         case "togglePinSession": {
           await this._marie.togglePinSession(data.value);
-          const sessions = await this._marie.listSessions();
-          webviewView.webview.postMessage({
-            type: "onSessionsList",
-            value: {
-              sessions,
-              currentSessionId: this._marie.getCurrentSessionId()
-            }
-          });
+          await this.refreshSessionList();
           break;
         }
       }
@@ -22089,8 +22062,7 @@ var JoyService = class {
         await this.updateJoyStatus();
         const config = vscode16.workspace.getConfiguration("marie");
         if (config.get("strictMode")) {
-          const healthJson = await checkCodeHealth(doc.fileName);
-          const health = JSON.parse(healthJson);
+          const health = await checkCodeHealth(doc.fileName);
           if (health.zoningHealth?.isBackflowPresent) {
             vscode16.window.showWarningMessage(`\u26A0\uFE0F Strict Mode: Zoning Violation detected in ${vscode16.workspace.asRelativePath(doc.fileName)}. Please respect the Downward Flow Law.`);
           }
@@ -22125,8 +22097,7 @@ var JoyService = class {
     const migrationAlerts = [];
     for (const file of files.slice(0, 30)) {
       try {
-        const healthJson = await checkCodeHealth(file.fsPath);
-        const health = JSON.parse(healthJson);
+        const health = await checkCodeHealth(file.fsPath);
         totalScore += health.joyScore;
         fileCount++;
         if (health.zoningHealth?.isBackflowPresent) {
@@ -22198,8 +22169,7 @@ var JoyService = class {
     const doc = editor.document;
     if (doc.uri.scheme === "file" && this.isSupportedFile(doc.fileName)) {
       try {
-        const healthJson = await checkCodeHealth(doc.fileName);
-        const health = JSON.parse(healthJson);
+        const health = await checkCodeHealth(doc.fileName);
         const score = health.joyScore;
         if (score === 100) {
           await this.joyLog.addAchievement(`Reached 100% Joy in ${vscode16.workspace.asRelativePath(doc.fileName)}! \u2764\uFE0F`, 20);
@@ -22230,7 +22200,7 @@ ${health.tips.join("\n")}`;
     }
   }
   isSupportedFile(fileName) {
-    return fileName.endsWith(".ts") || fileName.endsWith("") || fileName.endsWith(".tsx") || fileName.endsWith(".jsx");
+    return fileName.endsWith(".ts") || fileName.endsWith(".js") || fileName.endsWith(".tsx") || fileName.endsWith(".jsx");
   }
 };
 

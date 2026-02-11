@@ -125,11 +125,12 @@ export class PrefixTree {
     }
 
     private editDistanceCache: Map<string, number> = new Map();
+    private static readonly MAX_CACHE_SIZE = 1000;
 
     /**
      * Find similar tags using edit distance (Levenshtein).
      * Returns tags with edit distance <= maxDistance.
-     * Uses caching for improved performance.
+     * Uses caching with eviction for improved performance.
      */
     public findSimilarTags(input: string, maxDistance: number = 2): string[] {
         const similar: string[] = [];
@@ -139,6 +140,15 @@ export class PrefixTree {
 
             if (distance === undefined) {
                 distance = this.editDistance(input, tag);
+
+                // Evict oldest half when cache exceeds max size
+                if (this.editDistanceCache.size >= PrefixTree.MAX_CACHE_SIZE) {
+                    const keysToDelete = Array.from(this.editDistanceCache.keys()).slice(0, PrefixTree.MAX_CACHE_SIZE / 2);
+                    for (const key of keysToDelete) {
+                        this.editDistanceCache.delete(key);
+                    }
+                }
+
                 this.editDistanceCache.set(cacheKey, distance);
             }
 

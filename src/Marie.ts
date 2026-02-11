@@ -16,6 +16,7 @@ import { MarieResponse } from "./infrastructure/ai/MarieResponse";
 
 export class Marie {
     private provider: AIProvider | undefined;
+    private _lastProviderKey: string | undefined;
     private toolRegistry: ToolRegistry;
     private automationService: JoyAutomationService;
     private currentSessionId: string = 'default';
@@ -36,30 +37,24 @@ export class Marie {
 
     private initializeProvider() {
         const providerType = ConfigService.getAiProvider();
+        const key = providerType === 'openrouter'
+            ? ConfigService.getOpenRouterApiKey() || ''
+            : providerType === 'cerebras'
+                ? ConfigService.getCerebrasApiKey() || ''
+                : ConfigService.getApiKey() || '';
+
+        const cacheKey = `${providerType}:${key}`;
+        if (this.provider && this._lastProviderKey === cacheKey) {
+            return; // Provider unchanged — skip re-creation
+        }
+        this._lastProviderKey = cacheKey;
 
         if (providerType === 'openrouter') {
-            const key = ConfigService.getOpenRouterApiKey();
-            if (!key) {
-                // Fallback or error
-                this.provider = new OpenRouterProvider("");
-            } else {
-                this.provider = new OpenRouterProvider(key);
-            }
+            this.provider = new OpenRouterProvider(key);
         } else if (providerType === 'cerebras') {
-            const key = ConfigService.getCerebrasApiKey();
-            if (!key) {
-                // Fallback or error
-                this.provider = new CerebrasProvider("");
-            } else {
-                this.provider = new CerebrasProvider(key);
-            }
+            this.provider = new CerebrasProvider(key);
         } else {
-            const key = ConfigService.getApiKey();
-            if (!key) {
-                this.provider = new AnthropicProvider("");
-            } else {
-                this.provider = new AnthropicProvider(key);
-            }
+            this.provider = new AnthropicProvider(key);
         }
     }
 
@@ -328,6 +323,11 @@ export class Marie {
             this.abortController.abort();
             this.abortController = null;
         }
+        // Reject any pending approval promises to prevent leaked resolvers
+        for (const [id, resolve] of this.pendingApprovals) {
+            resolve(false);
+        }
+        this.pendingApprovals.clear();
     }
 
     public updateSettings() {
