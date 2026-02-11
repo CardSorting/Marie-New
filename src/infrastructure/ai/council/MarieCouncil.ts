@@ -378,4 +378,18 @@ export class MarieCouncil {
 - Wiring Alerts: ${wiringAlerts.length > 0 ? wiringAlerts.join('; ') : 'All systems wired.'}
 - Recent Strategy: ${snapshot.strategy}`;
     }
+
+    /**
+     * ATMOSPHERIC PERSISTENCE: Flushes learned heuristics to disk.
+     */
+    public async persistAsync() {
+        const snapshot = this.state.getPersistentSnapshot();
+        const sessionScore = this.getSessionScore();
+        await MarieMemoryStore.syncRun(
+            snapshot.recoveryPatterns,
+            snapshot.toolExecutions,
+            sessionScore,
+            snapshot.intuition
+        );
+    }
 }

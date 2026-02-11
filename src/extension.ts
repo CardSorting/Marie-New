@@ -114,4 +114,5 @@ export function activate(context: vscode.ExtensionContext) {
 
 export function deactivate() {
     TerminalService.cleanup();
+    MarieGhostService.dispose();
 }

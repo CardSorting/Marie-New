@@ -3,6 +3,7 @@ import * as path from "path"
 import { Marie } from "../Marie"
 import { getErrorMessage } from "../plumbing/utils/ErrorUtils"
 import { ConfigService } from "../infrastructure/config/ConfigService"
+import { MarieSanitizer } from "../infrastructure/ai/core/MarieSanitizer"
 
 export interface WebviewMessage {
     type: string;
@@ -38,7 +39,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
 
     public postMessage(message: WebviewMessage) {
         if (this._view) {
-            this._view.webview.postMessage(message);
+            const sanitized = MarieSanitizer.sanitize(message);
+            this._view.webview.postMessage(sanitized);
         }
     }
 

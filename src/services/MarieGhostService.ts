@@ -59,10 +59,15 @@ export class MarieGhostService {
 
         activeEditor.setDecorations(this.thoughtDecoration, [decoration]);
 
-        // Auto-clear after 4 seconds (thoughts are fleeting)
-        setTimeout(() => {
+        const timeoutKey = `${activeEditor.document.uri.toString()}:${line}`;
+        if (this.thoughtTimeouts.has(timeoutKey)) clearTimeout(this.thoughtTimeouts.get(timeoutKey)!);
+
+        const timeout = setTimeout(() => {
             activeEditor.setDecorations(this.thoughtDecoration, []);
+            this.thoughtTimeouts.delete(timeoutKey);
         }, 4000);
+
+        this.thoughtTimeouts.set(timeoutKey, timeout);
     }
 
     private static pendingDeltas = new Map<string, string>();
@@ -163,5 +168,15 @@ export class MarieGhostService {
         this.parser.clearAll();
         uris.forEach(u => this.refreshDecorations(vscode.Uri.parse(u)));
         MarieSCMProvider.getInstance()?.clearAll();
+    }
+
+    private static thoughtTimeouts = new Map<string, NodeJS.Timeout>();
+
+    public static dispose() {
+        this.ghostDecoration.dispose();
+        this.thoughtDecoration.dispose();
+        this.thoughtTimeouts.forEach(t => clearTimeout(t));
+        this.thoughtTimeouts.clear();
+        if (this.updateTimer) clearTimeout(this.updateTimer);
     }
 }

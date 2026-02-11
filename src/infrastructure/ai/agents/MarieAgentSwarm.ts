@@ -35,7 +35,9 @@ export class MarieAgentSwarm {
         const startTime = Date.now();
 
         // 1. Predictive Error Shielding (Phase 8) - Sync Check
-        const snapshot = this.council.getSnapshot();
+        // Quantum Isolation: Deep clone snapshot to prevent parallel mutation leaks
+        const snapshotRaw = this.council.getSnapshot();
+        const snapshot = JSON.parse(JSON.stringify(snapshotRaw));
         const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
         if (activeFile && (snapshot.errorHotspots[activeFile] || 0) > 2) {
             this.council.registerVote('Auditor', 'DEBUG', `Predictive Shield: Hotspot detected in ${activeFile}`, 2.0);

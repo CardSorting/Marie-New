@@ -17,6 +17,7 @@ import { MarieLockManager } from "./MarieLockManager";
 import { MarieToolMender } from "./MarieToolMender";
 import { MarieDirectiveService } from "./MarieDirectiveService";
 import { MariePulseService } from "./MariePulseService";
+import { MarieStabilityMonitor } from "./MarieStabilityMonitor";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.
@@ -97,7 +98,9 @@ export class MarieEngine {
         MarieEngine.activeTurn = new Promise<void>(resolve => { resolveTurn = resolve; });
 
         try {
-            return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount, depth);
+            const result = await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount, depth);
+            await this.council.persistAsync().catch(e => console.error("[MarieEngine] Persistence Error:", e));
+            return result;
         } finally {
             resolveTurn();
             MarieEngine.activeTurn = null;
@@ -116,6 +119,7 @@ export class MarieEngine {
             throw new Error("Extreme Stability Alert: Maximum chatLoop depth reached. Possible infinite reasoning loop detected.");
         }
         const dispatcher = new MarieEventDispatcher(tracker);
+        MarieStabilityMonitor.start();
 
         // Phase 12: Hype Start
         if (tracker.getRun().steps === 0 && !tracker.getRun().isResuming) {
@@ -245,8 +249,19 @@ export class MarieEngine {
                 this.pulseService?.startHeartbeat();
 
                 if (event.type === 'content_delta') {
-                    if (finalContent.length < 1024 * 1024) finalContent += event.text;
-                    if (this.contentBuffer.length < 1024 * 1024) this.contentBuffer += event.text;
+                    if (finalContent.length < 2 * 1024 * 1024) finalContent += event.text;
+                    if (this.contentBuffer.length < 2 * 1024 * 1024) this.contentBuffer += event.text;
+
+                    if (this.contentBuffer.length >= 2 * 1024 * 1024) {
+                        console.warn("[MarieStability] Buffer Hard-Cap hit (2MB). Force-finalizing turn.");
+                        tracker.emitEvent({
+                            type: 'reasoning',
+                            runId: tracker.getRun().runId,
+                            text: "🚨 STABILITY ALERT: Content buffer exceeded 2MB. Finalizing results early to preserve memory.",
+                            elapsedMs: tracker.elapsedMs()
+                        });
+                        break; // Exit stream loop
+                    }
 
                     if (now - this.lastContentEmit > 100) {
                         tracker.emitStream(this.contentBuffer);

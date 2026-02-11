@@ -1,4 +1,5 @@
 import { MarieCallbacks, MarieStreamEvent, RunTelemetry, ObjectiveStatus, ProgressObjective } from "../../../domain/marie/MarieTypes";
+import { MarieSanitizer } from "./MarieSanitizer";
 
 export class MarieProgressTracker {
     constructor(
@@ -11,7 +12,30 @@ export class MarieProgressTracker {
     }
 
     public emitEvent(event: MarieStreamEvent) {
-        this.callbacks?.onEvent?.(event);
+        if (this.shouldDropEvent(event)) return;
+        const sanitizedEvent = MarieSanitizer.sanitize(event);
+        this.callbacks?.onEvent?.(sanitizedEvent);
+    }
+
+    private eventCountInLastSecond: number = 0;
+    private lastSecondTimestamp: number = Date.now();
+
+    private shouldDropEvent(event: MarieStreamEvent): boolean {
+        const now = Date.now();
+        if (now - this.lastSecondTimestamp > 1000) {
+            this.eventCountInLastSecond = 0;
+            this.lastSecondTimestamp = now;
+        }
+
+        this.eventCountInLastSecond++;
+
+        // Backpressure: If more than 30 events/sec, start dropping reasoning/stream deltas
+        if (this.eventCountInLastSecond > 30) {
+            if (event.type === 'reasoning' || event.type === 'content_delta' || event.type === 'tool_delta') {
+                return true;
+            }
+        }
+        return false;
     }
 
     public setObjectiveStatus(objectiveId: string, status: ObjectiveStatus, context?: string) {

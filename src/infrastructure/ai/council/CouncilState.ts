@@ -111,4 +111,16 @@ export class CouncilState {
             this.memory.errorHotspots = nextHotspots;
         }
     }
+
+    public getPersistentSnapshot() {
+        return {
+            recoveryPatterns: Array.from(this.recoveryPatterns.values()),
+            toolExecutions: this.memory.toolExecutions.map(e => ({
+                name: e.name,
+                durationMs: e.durationMs,
+                success: e.success
+            })),
+            intuition: Object.fromEntries(this.intuition.entries())
+        };
+    }
 }
