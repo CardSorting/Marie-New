@@ -128,7 +128,14 @@ export class CouncilConsensus {
 
             const accuracy = stats.success / Math.max(1, stats.total);
             const base: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2, 'YOLO': 1.7 };
-            this.agentWeights[agent] = (base[agent] || 1.0) * (0.8 + (accuracy * 0.4));
+            let newWeight = (base[agent] || 1.0) * (0.8 + (accuracy * 0.4));
+
+            // STABILITY GUARD: Ensure the weight is a finite number
+            if (!Number.isFinite(newWeight)) {
+                console.error(`[Council] INVALID WEIGHT DETECTED for ${agent}: ${newWeight}. Resetting to base.`);
+                newWeight = base[agent] || 1.0;
+            }
+            this.agentWeights[agent] = newWeight;
         }
     }
 }

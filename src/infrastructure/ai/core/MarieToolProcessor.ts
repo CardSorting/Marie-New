@@ -13,6 +13,7 @@ import { withRetry, RetryConfig } from "../../../plumbing/utils/RetryUtils";
  */
 export class MarieToolProcessor {
     private static readonly RETRY_CONFIG = new RetryConfig();
+    private failureCircuitBreaker: Map<string, { count: number, lastInput: string }> = new Map();
     constructor(
         private toolRegistry: ToolRegistry,
         private tracker: MarieProgressTracker,
@@ -23,9 +24,17 @@ export class MarieToolProcessor {
     public async process(toolCall: { id: string, name: string, input: any, repaired?: boolean }, signal?: AbortSignal): Promise<string> {
         const { name, start_line, end_line, repaired } = toolCall as any;
         const input = toolCall.input;
+        const inputStr = JSON.stringify(input);
 
         if (repaired) {
             this.tracker.recordHeuristicFix(toolCall.name);
+        }
+
+        // SUB-ATOMIC INTEGRITY: Tool Circuit Breaker
+        const failureState = this.failureCircuitBreaker.get(name);
+        if (failureState && failureState.lastInput === inputStr && failureState.count >= 3) {
+            this.recordError(name, `CIRCUIT BREAKER: ${name} has failed 3 times with the same input. Possible death spiral.`, true);
+            return `HALT: Protocol Violation. Circuit breaker tripped for ${name} after repeated failures. Diversify your approach immediately.`;
         }
 
         const tool = this.toolRegistry.getTool(toolCall.name);
@@ -73,14 +82,15 @@ export class MarieToolProcessor {
 
             this.tracker.recordToolUsage(toolCall.name);
 
-
-
             const result = await withRetry(
                 () => tool.execute(input, undefined, signal),
                 MarieToolProcessor.RETRY_CONFIG,
                 `Tool: ${toolCall.name}`,
                 signal
             );
+
+            // CIRCUIT BREAKER FLUSH: Tool succeeded
+            this.failureCircuitBreaker.delete(name);
 
             const toolDurationMs = Date.now() - toolStartTime;
             console.log(`[Marie] Tool ${toolCall.name} completed in ${toolDurationMs}ms.`);
@@ -131,16 +141,28 @@ export class MarieToolProcessor {
         } catch (error) {
             const rawMsg = getErrorMessage(error);
             const isTerminal = this.isTerminalError(name, rawMsg);
+
+            // CIRCUIT BREAKER RECORD: Increment failure count for same tool/input
+            const state = this.failureCircuitBreaker.get(name) || { count: 0, lastInput: inputStr };
+            if (state.lastInput === inputStr) {
+                state.count++;
+            } else {
+                state.count = 1;
+                state.lastInput = inputStr;
+            }
+            this.failureCircuitBreaker.set(name, state);
+
             this.recordError(name, rawMsg, isTerminal);
             console.error(`[Marie] Tool ${name} failed: ${rawMsg}`);
 
-            if (isTerminal) {
+            if (isTerminal || state.count >= 3) {
                 // Council: Record failed execution for tracking
                 if (this.council) {
                     const failFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
                     this.council.recordToolExecution(name, 0, false, failFile);
                 }
-                return `HALT: Critical protocol or parsing failure in ${name}: ${rawMsg}`;
+                const circuitBreakerSuffix = state.count >= 3 ? " [CIRCUIT BREAKER TRIPPED]" : "";
+                return `HALT: Critical protocol or parsing failure in ${name}: ${rawMsg}${circuitBreakerSuffix}`;
             }
 
             // Constructive Feedback Layer
@@ -185,6 +207,10 @@ export class MarieToolProcessor {
                 msgParts.push(`\n\n💡 Reflection Hint: You missed a required argument. Check the tool schema.`);
             } else {
                 msgParts.push(`\n\n💡 Reflection Hint: Please analyze why this failed and propose a diverse alternative strategy.`);
+            }
+
+            if (state.count > 1) {
+                msgParts.push(`\n\n⚠️ REPEATED FAILURE: This exact tool call has failed ${state.count} times. If it fails again, the circuit breaker will trip and you will be forced to change strategy.`);
             }
 
             return msgParts.join('');

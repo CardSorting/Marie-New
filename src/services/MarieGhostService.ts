@@ -84,7 +84,7 @@ export class MarieGhostService {
     private static flushUpdates() {
         this.updateTimer = null;
 
-        for (const [toolCallId, delta] of this.pendingDeltas.entries()) {
+        for (const [toolCallId, delta] of Array.from(this.pendingDeltas.entries())) {
             const input = this.parser.append(toolCallId, delta);
             const hasContent = input.content !== undefined || input.replace !== undefined;
 

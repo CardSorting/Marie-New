@@ -30,7 +30,7 @@ export class ToolRegistry {
 
     getTools(): RegisteredTool[] {
         if (!this.cachedRegisteredTools) {
-            this.cachedRegisteredTools = [...this.tools.values()].map(t => ({
+            this.cachedRegisteredTools = Array.from(this.tools.values()).map(t => ({
                 name: t.name,
                 description: t.description,
                 input_schema: t.input_schema

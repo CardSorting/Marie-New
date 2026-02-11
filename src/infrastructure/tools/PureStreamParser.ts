@@ -26,7 +26,22 @@ export class PureStreamParser {
     private static readonly LINE_START_REGEX = /[{"\s,]"line_start"\s*:\s*(\d+)/;
 
     public append(toolCallId: string, delta: string): PartialToolInput {
-        const currentBuffer = (this.buffers.get(toolCallId) || "") + delta;
+        let currentBuffer = (this.buffers.get(toolCallId) || "") + delta;
+
+        // STABILITY: If the buffer ends with an unescaped backslash, don't parse it yet
+        // as it might be the start of a multi-token escape sequence like \uXXXX or \n
+        if (currentBuffer.endsWith('\\')) {
+            let backslashes = 0;
+            for (let i = currentBuffer.length - 1; i >= 0 && currentBuffer[i] === '\\'; i--) {
+                backslashes++;
+            }
+            if (backslashes % 2 !== 0) {
+                // Odd number of backslashes at the end - save the last one for the next chunk
+                this.buffers.set(toolCallId, currentBuffer.slice(0, -1));
+                return this.parse(currentBuffer.slice(0, -1));
+            }
+        }
+
         this.buffers.set(toolCallId, currentBuffer);
         return this.parse(currentBuffer);
     }
@@ -40,30 +55,33 @@ export class PureStreamParser {
         result.search = this.extractString(buffer, '"search":');
         result.replace = this.extractString(buffer, '"replace":');
 
-        // Hardened numeric parsing for line_start (ensure it's a key-value pair)
+        // Hardened numeric parsing for line_start (ensure it's a key-value pair and not hallucinated text)
         const lineStartMatch = buffer.match(PureStreamParser.LINE_START_REGEX);
         if (lineStartMatch) {
-            result.line_start = parseInt(lineStartMatch[1]);
+            const val = parseInt(lineStartMatch[1]);
+            if (!isNaN(val)) {
+                result.line_start = val;
+            }
         }
 
         return result;
     }
 
     private extractString(buffer: string, key: string): string | undefined {
-        // Find keys preceded by curly braces or commas to ensure they are property names
-        let keyPattern = PureStreamParser.KEY_PATTERNS.get(key);
-        if (!keyPattern) {
-            keyPattern = new RegExp(`[{"\\s,]${key}`);
+        const keyIndex = buffer.indexOf(key);
+        if (keyIndex === -1) return undefined;
+
+        // Ensure key is a property name (preceded by whitespace/delimiter)
+        if (keyIndex > 0) {
+            const prev = buffer[keyIndex - 1];
+            if (!['{', ',', ' ', '\t', '\n', '\r'].includes(prev)) return undefined;
         }
 
-        const keyMatch = buffer.match(keyPattern);
-        if (!keyMatch || keyMatch.index === undefined) return undefined;
-
-        const start = keyMatch.index + keyMatch[0].length;
+        const start = keyIndex + key.length;
         const firstQuote = buffer.indexOf('"', start);
         if (firstQuote === -1) return undefined;
 
-        let rawContent = buffer.substring(firstQuote + 1);
+        const rawContent = buffer.substring(firstQuote + 1);
         const closingQuoteIndex = this.findClosingQuote(rawContent);
 
         if (closingQuoteIndex !== -1) {

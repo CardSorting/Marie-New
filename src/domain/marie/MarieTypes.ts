@@ -59,8 +59,8 @@ export type MarieStreamEvent =
         runId: string;
         completionPercent: number;
         activeObjectiveId?: string;
-        objectives: ProgressObjective[];
-        achieved: string[];
+        objectives?: ProgressObjective[];
+        achieved?: string[];
         waitingForApproval?: boolean;
         context?: string;
         lifecycleStage?: 'sprout' | 'bloom' | 'compost';

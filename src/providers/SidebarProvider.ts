@@ -12,6 +12,7 @@ export interface WebviewMessage {
 export class SidebarProvider implements vscode.WebviewViewProvider {
     private _view?: vscode.WebviewView
     private _statusBar?: vscode.StatusBarItem
+    private _editorListener?: vscode.Disposable
 
     /** Refresh the session list in the webview — extracted to avoid 6× duplication */
     private async refreshSessionList(): Promise<void> {
@@ -344,9 +345,15 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         // Initial file sync
         this._sendActiveFileData(vscode.window.activeTextEditor?.document);
 
-        // Listen for active editor changes
-        vscode.window.onDidChangeActiveTextEditor(e => {
+        // Listen for active editor changes (Cleanup old listener first)
+        this._editorListener?.dispose();
+        this._editorListener = vscode.window.onDidChangeActiveTextEditor(e => {
             this._sendActiveFileData(e?.document);
+        });
+
+        webviewView.onDidDispose(() => {
+            this._editorListener?.dispose();
+            this._editorListener = undefined;
         });
     }
 

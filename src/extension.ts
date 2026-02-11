@@ -7,11 +7,28 @@ import { JoyLogService } from './services/JoyLogService'
 import { MarieGhostService } from './services/MarieGhostService'
 import { MarieSCMProvider } from './services/MarieSCMProvider'
 import { TerminalService } from './plumbing/terminal/TerminalService';
+import { HealthService } from './services/HealthService';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Marie is waking up... ✨');
 
+    // PLANETARY STABILITY: Pre-flight checks
+    HealthService.checkDependencies().catch(e => console.error('Health Check failed', e));
+
     const joyLogService = new JoyLogService(context);
+
+    // SUB-ATOMIC INTEGRITY: Global Exception Handlers
+    process.on('uncaughtException', (error) => {
+        console.error('[MarieCritical] Uncaught Exception:', error);
+        joyLogService.addAchievement(`🚨 CRITICAL FAULT: ${error.message || 'Unknown exception'}`, -100);
+        vscode.window.showErrorMessage(`Marie: A critical fault occurred. Checking logs... 🛠️`);
+    });
+
+    process.on('unhandledRejection', (reason) => {
+        console.error('[MarieCritical] Unhandled Rejection:', reason);
+        joyLogService.addAchievement(`⚠️ UNHANDLED REJECTION: ${reason}`, -50);
+    });
+
     const joyService = new JoyService(context, joyLogService);
     const marie = new Marie(context, joyService)
     const sidebarProvider = new SidebarProvider(context.extensionUri, marie, context)
@@ -23,21 +40,27 @@ export function activate(context: vscode.ExtensionContext) {
     const scmProvider = new MarieSCMProvider(context);
 
     // Pipe JoyService events to Sidebar
-    joyService.onJoyScoreChange(event => {
-        sidebarProvider.postMessage({ type: 'onJoyScore', value: event });
-    });
+    context.subscriptions.push(
+        joyService.onJoyScoreChange(event => {
+            sidebarProvider.postMessage({ type: 'onJoyScore', value: event });
+        })
+    );
 
-    joyService.onLettingGoRequest(event => {
-        sidebarProvider.postMessage({
-            type: 'requestLettingGo',
-            value: { fileName: vscode.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
-        });
-    });
+    context.subscriptions.push(
+        joyService.onLettingGoRequest(event => {
+            sidebarProvider.postMessage({
+                type: 'requestLettingGo',
+                value: { fileName: vscode.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
+            });
+        })
+    );
 
     // Pipe JoyLogService achievements to Sidebar
-    joyLogService.onAchievementAdded(achievement => {
-        sidebarProvider.postMessage({ type: 'onToast', value: achievement.description });
-    });
+    context.subscriptions.push(
+        joyLogService.onAchievementAdded(achievement => {
+            sidebarProvider.postMessage({ type: 'onToast', value: achievement.description });
+        })
+    );
 
     // Marie Status Bar Companion
     const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -89,4 +112,6 @@ export function activate(context: vscode.ExtensionContext) {
     );
 }
 
-export function deactivate() { }
+export function deactivate() {
+    TerminalService.cleanup();
+}

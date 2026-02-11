@@ -364,7 +364,7 @@ export class MarieAgentSwarm {
     private async runISO9001Evaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
         const snapshot = this.council.getSnapshot();
         // Trigger ISO check when nearing completion or after any file modification
-        const wasModified = snapshot.writtenFiles.size > 0;
+        const wasModified = Array.from(snapshot.writtenFiles).length > 0;
         if (wasModified || snapshot.flowState < 40 || tracker.getRun().objectives.every(o => o.status === 'completed')) {
             const context = this.council.getReadinessContext();
             const verification = await this.iso9001.verifyReadiness(messages, context);

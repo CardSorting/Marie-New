@@ -6,10 +6,57 @@ import { DecorationService } from "../ui/DecorationService";
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();
 
+// SPECTRAL INTEGRITY: Fine-Grained Path Locking (RWLock)
+class PathLock {
+    private readers = 0;
+    private writer = false;
+    private queue: (() => void)[] = [];
+
+    async acquireRead() {
+        while (this.writer) await new Promise<void>(res => this.queue.push(res));
+        this.readers++;
+    }
+    releaseRead() {
+        this.readers--;
+        this._next();
+    }
+    async acquireWrite() {
+        while (this.writer || this.readers > 0) await new Promise<void>(res => this.queue.push(res));
+        this.writer = true;
+    }
+    releaseWrite() {
+        this.writer = false;
+        this._next();
+    }
+    private _next() {
+        const q = [...this.queue];
+        this.queue = [];
+        q.forEach(resolve => resolve());
+    }
+}
+
+const pathLocks = new Map<string, PathLock>();
+const getLock = (path: string) => {
+    if (!pathLocks.has(path)) pathLocks.set(path, new PathLock());
+    return pathLocks.get(path)!;
+};
+
 export async function readFile(filePath: string, startLine?: number, endLine?: number, signal?: AbortSignal): Promise<string> {
     if (signal?.aborted) throw new Error(`AbortError: Read of ${filePath} aborted.`);
     const uri = resolvePath(filePath);
+    const lock = getLock(uri.fsPath);
+
+    await lock.acquireRead();
     try {
+        // INDUSTRIAL STABILITY: Prevent reading massive files that could crash the extension host
+        const MAX_READ_SIZE = 5 * 1024 * 1024; // 5MB
+        try {
+            const stat = await vscode.workspace.fs.stat(uri);
+            if (stat.size > MAX_READ_SIZE && startLine === undefined && endLine === undefined) {
+                return `Error: File ${filePath} is too large to read entirely (${(stat.size / 1024 / 1024).toFixed(1)} MB). Use line-based reading for large files.`;
+            }
+        } catch (e) { /* ignore stat error, readFile will catch it */ }
+
         const uint8Array = await vscode.workspace.fs.readFile(uri);
         if (signal?.aborted) throw new Error(`AbortError: Read of ${filePath} aborted.`);
         const text = textDecoder.decode(uint8Array);
@@ -24,15 +71,20 @@ export async function readFile(filePath: string, startLine?: number, endLine?: n
         return text;
     } catch (error) {
         throw new Error(`Failed to read file ${filePath}: ${error}`);
+    } finally {
+        lock.releaseRead();
     }
 }
 
 export async function writeFile(filePath: string, content: string, signal?: AbortSignal, expectedMtime?: number): Promise<void> {
     if (signal?.aborted) throw new Error(`AbortError: Write to ${filePath} aborted.`);
     const uri = resolvePath(filePath);
-    console.log(`[FileService] writeFile called with path: ${filePath}, resolved URI: ${uri.fsPath}`);
+    const lock = getLock(uri.fsPath);
 
+    await lock.acquireWrite();
     try {
+        console.log(`[FileService] writeFile called with path: ${filePath}, resolved URI: ${uri.fsPath}`);
+
         // Ensure the parent directory exists
         const parentDir = vscode.Uri.file(uri.fsPath.substring(0, uri.fsPath.lastIndexOf('/')));
         try {
@@ -49,22 +101,26 @@ export async function writeFile(filePath: string, content: string, signal?: Abor
             const currentStat = await vscode.workspace.fs.stat(uri);
             if (expectedMtime && currentStat.mtime > expectedMtime + 1000) { // 1s tolerance
                 console.warn(`[FileService] EXTERNAL MODIFICATION DETECTED for ${filePath}. File mtime: ${currentStat.mtime}, Expected: ${expectedMtime}`);
-                // For now, we log and proceed, but in a "Deep Stability" run we might want to throw or prompt.
             }
-        } catch (e) {
-            // File doesn't exist yet, which is fine
+        } catch (e) { /* File doesn't exist, proceed */ }
+
+        // SUB-ATOMIC INTEGRITY: Atomic Write Pattern
+        // Write to a .tmp file first, then rename to ensure target is never corrupt
+        const tmpUri = vscode.Uri.file(`${uri.fsPath}.tmp.${Math.random().toString(36).substring(2, 9)}`);
+
+        console.log(`[FileService] Performing ATOMIC write to ${filePath} via ${tmpUri.fsPath}`);
+        await vscode.workspace.fs.writeFile(tmpUri, textEncoder.encode(content));
+
+        if (signal?.aborted) {
+            try { await vscode.workspace.fs.delete(tmpUri); } catch (e) { /* ignore cleanup error */ }
+            throw new Error(`AbortError: Write to ${filePath} aborted during commit.`);
         }
 
-        // Write directly to the filesystem using vscode.workspace.fs
-        console.log(`[FileService] Writing ${content.length} bytes to ${uri.fsPath}`);
-        await vscode.workspace.fs.writeFile(uri, textEncoder.encode(content));
-        console.log(`[FileService] Write completed successfully`);
+        // Apply atomic move (rename)
+        await vscode.workspace.fs.rename(tmpUri, uri, { overwrite: true });
+        console.log(`[FileService] Atomic write completed successfully for ${filePath}`);
 
-        // Verify the file was written
-        const stat = await vscode.workspace.fs.stat(uri);
-        console.log(`[FileService] File stat after write: size=${stat.size}, type=${stat.type}, mtime=${stat.mtime}`);
-
-        // Open the document and show it to the user
+        // Verify and show the document
         const doc = await vscode.workspace.openTextDocument(uri);
         const editor = await vscode.window.showTextDocument(doc, { preview: false, viewColumn: vscode.ViewColumn.Active });
 
@@ -77,8 +133,10 @@ export async function writeFile(filePath: string, content: string, signal?: Abor
         DecorationService.decorateCreation(editor, range);
 
     } catch (error) {
-        console.error(`[FileService] Error writing file: ${error}`);
+        console.error(`[FileService] Error during atomic write: ${error}`);
         throw new Error(`Failed to write file ${filePath}: ${error}`);
+    } finally {
+        lock.releaseWrite();
     }
 }
 
@@ -109,10 +167,22 @@ export async function searchFiles(query: string, searchPath: string, signal?: Ab
     const results: { path: string, matches: { line: number, content: string }[] }[] = [];
 
     const excludedDirs = new Set(ConfigService.getExcludedFiles());
+    const visitedUris = new Set<string>();
 
-    async function searchDir(dirUri: vscode.Uri) {
+    async function searchDir(dirUri: vscode.Uri, depth: number) {
         if (signal?.aborted) return;
         if (results.length >= MAX_SEARCH_MATCHES) return;
+        if (depth > 5) {
+            console.warn(`[FileService] Max recursion depth reached at ${dirUri.fsPath}`);
+            return;
+        }
+
+        const dirKey = dirUri.toString();
+        if (visitedUris.has(dirKey)) {
+            console.warn(`[FileService] Circular symlink or redundant path ignored: ${dirKey}`);
+            return;
+        }
+        visitedUris.add(dirKey);
 
         let entries: [string, vscode.FileType][];
         try {
@@ -129,7 +199,7 @@ export async function searchFiles(query: string, searchPath: string, signal?: Ab
 
             if (type === vscode.FileType.Directory) {
                 if (excludedDirs.has(name)) continue;
-                await searchDir(fullUri);
+                await searchDir(fullUri, depth + 1);
             } else if (type === vscode.FileType.File) {
                 if (name.endsWith('.log') || name.endsWith('.lock')) continue;
 
@@ -157,7 +227,7 @@ export async function searchFiles(query: string, searchPath: string, signal?: Ab
         }
     }
 
-    await searchDir(startUri);
+    await searchDir(startUri, 0);
     if (signal?.aborted) return "Search aborted by user.";
 
     if (results.length === 0) return "No matches found.";
@@ -177,6 +247,9 @@ export async function searchFiles(query: string, searchPath: string, signal?: Ab
 
 export async function replaceInFile(filePath: string, search: string, replace: string): Promise<string> {
     const uri = resolvePath(filePath);
+    const lock = getLock(uri.fsPath);
+
+    await lock.acquireWrite();
     try {
         const doc = await vscode.workspace.openTextDocument(uri);
         const text = doc.getText();
@@ -214,12 +287,16 @@ export async function replaceInFile(filePath: string, search: string, replace: s
         return `Successfully replaced content in ${filePath}. ✨`;
     } catch (error) {
         throw new Error(`Failed to replace in file ${filePath}: ${error}`);
+    } finally {
+        lock.releaseWrite();
     }
 }
 
 export async function listFiles(dirPath: string, signal?: AbortSignal): Promise<string> {
     if (signal?.aborted) throw new Error(`AbortError: List directory ${dirPath} aborted.`);
     const uri = resolvePath(dirPath);
+    const visitedUris = new Set<string>();
+
     try {
         const entries = await vscode.workspace.fs.readDirectory(uri);
         const results = await Promise.all(entries.map(async ([name, type]) => {

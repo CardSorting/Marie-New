@@ -44,7 +44,26 @@ export class MarieCouncil {
         }
     }
 
+    public detectStaleStrategy(): boolean {
+        const current = this.state.strategyHistory[this.state.strategyHistory.length - 1];
+        if (!current) return false;
+
+        const stats = this.state.strategyStats[current.strategy];
+        // SPECTRAL INTEGRITY: If strategy has failed/stagnated for 4 attempts, it's stale
+        if (stats && stats.attempts >= 4) {
+            return true;
+        }
+        return false;
+    }
+
     public getStrategy(): CouncilStrategy {
+        if (this.detectStaleStrategy()) {
+            const current = this.state.strategyHistory[this.state.strategyHistory.length - 1];
+            const next = current?.strategy === 'RESEARCH' ? 'EXECUTE' : 'RESEARCH';
+            this.setStrategy(next, "Reasoning Stagnation: Forced rotation after 4 attempts.");
+            return next;
+        }
+
         const strategy = this.consensus.getWinningStrategy((s) => {
             return this.state.memory.lastActiveFile ? !!this.brain.predictFailure(s, this.state.memory.lastActiveFile) : false;
         });
@@ -287,7 +306,7 @@ export class MarieCouncil {
 
     public getRecoveryPatterns() { return Array.from(this.state.recoveryPatterns.values()); }
     public getRecoveryHint(failedTool: string, filePath: string): string | null {
-        for (const p of this.state.recoveryPatterns.values()) {
+        for (const p of Array.from(this.state.recoveryPatterns.values())) {
             if (p.failedTool === failedTool) return `Suggested Recovery: Use ${p.recoveryTool} (learned from history).`;
         }
         return null;

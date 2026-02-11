@@ -91,19 +91,56 @@ export class MarieProgressTracker {
         }, 150); // 150ms debounce for UI stability
     }
 
+    private lastObjectivesJson: string = "";
+    private lastAchievedJson: string = "";
+
     private internalEmitProgress() {
         const completed = this.run.objectives.filter(o => o.status === 'completed').length;
         const completionPercent = this.run.objectives.length > 0
             ? Math.round((completed / this.run.objectives.length) * 100)
             : 0;
 
+        // PLANETARY STABILITY: Context Pressure Monitor
+        const totalLogs = (this.run as any).logs?.length || 0;
+        const totalEvents = (this.run as any).events?.length || 0;
+        const pressure = totalLogs + totalEvents;
+
+        if (pressure > 1000) {
+            this.emitEvent({
+                type: 'reasoning',
+                runId: this.run.runId,
+                text: `⚠️ CONTEXT PRESSURE: ${pressure} items in memory. Trimming background telemetry...`,
+                elapsedMs: this.elapsedMs()
+            });
+            // Prune events to keep RAM low (keep first 50 and last 100)
+            if ((this.run as any).events && (this.run as any).events.length > 500) {
+                (this.run as any).events = [
+                    ...(this.run as any).events.slice(0, 50),
+                    { type: 'reasoning', text: '... [Planetary Pruning: Context recovered] ...' },
+                    ...(this.run as any).events.slice(-100)
+                ];
+            }
+        }
+
+        // SPECTRAL INTEGRITY: UI Delta Compression
+        const objectivesSnapshot = this.run.objectives.map(o => ({ ...o }));
+        const currentObjectivesJson = JSON.stringify(objectivesSnapshot);
+        const achievedSnapshot = [...this.run.achieved];
+        const currentAchievedJson = JSON.stringify(achievedSnapshot);
+
+        const objectivesChanged = currentObjectivesJson !== this.lastObjectivesJson;
+        const achievedChanged = currentAchievedJson !== this.lastAchievedJson;
+
+        this.lastObjectivesJson = currentObjectivesJson;
+        this.lastAchievedJson = currentAchievedJson;
+
         this.emitEvent({
             type: 'progress_update',
             runId: this.run.runId,
             completionPercent,
             activeObjectiveId: this.run.activeObjectiveId,
-            objectives: this.run.objectives.map(o => ({ ...o })),
-            achieved: [...this.run.achieved],
+            objectives: objectivesChanged ? objectivesSnapshot : undefined, // Compact if unchanged
+            achieved: achievedChanged ? achievedSnapshot : undefined, // Compact if unchanged
             waitingForApproval: this.run.waitingForApproval,
             context: this.run.currentContext,
             lifecycleStage: this.run.lifecycleStage,

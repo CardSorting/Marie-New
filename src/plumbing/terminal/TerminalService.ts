@@ -58,7 +58,8 @@ export class TerminalService {
                 childProcess = require('child_process').spawn(command, {
                     cwd: rootPath,
                     shell: shell,
-                    stdio: ['ignore', 'pipe', 'pipe']
+                    stdio: ['ignore', 'pipe', 'pipe'],
+                    detached: true // Spectral Integrity: Detach to allow PGID killing
                 });
 
                 let stdout = "";
@@ -92,13 +93,21 @@ export class TerminalService {
         });
 
         const onAbort = () => {
-            if (childProcess) {
-                console.log(`[Terminal] Killing process for command: ${command}`);
-                childProcess.kill('SIGTERM');
-                // Force kill if it doesn't shut down quickly
+            if (childProcess && childProcess.pid) {
+                console.log(`[Terminal] Killing process GROUP for command: ${command}`);
+                try {
+                    process.kill(-childProcess.pid, 'SIGTERM');
+                } catch (e) {
+                    childProcess.kill('SIGTERM');
+                }
+                // Force kill PG if it doesn't shut down quickly
                 setTimeout(() => {
-                    if (childProcess.exitCode === null) {
-                        childProcess.kill('SIGKILL');
+                    if (childProcess.exitCode === null && childProcess.pid) {
+                        try {
+                            process.kill(-childProcess.pid, 'SIGKILL');
+                        } catch (e) {
+                            childProcess.kill('SIGKILL');
+                        }
                     }
                 }, 2000);
             }

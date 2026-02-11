@@ -7138,7 +7138,17 @@ async function readFile(filePath, startLine, endLine, signal) {
   if (signal?.aborted)
     throw new Error(`AbortError: Read of ${filePath} aborted.`);
   const uri = resolvePath(filePath);
+  const lock = getLock(uri.fsPath);
+  await lock.acquireRead();
   try {
+    const MAX_READ_SIZE = 5 * 1024 * 1024;
+    try {
+      const stat3 = await vscode7.workspace.fs.stat(uri);
+      if (stat3.size > MAX_READ_SIZE && startLine === void 0 && endLine === void 0) {
+        return `Error: File ${filePath} is too large to read entirely (${(stat3.size / 1024 / 1024).toFixed(1)} MB). Use line-based reading for large files.`;
+      }
+    } catch (e2) {
+    }
     const uint8Array = await vscode7.workspace.fs.readFile(uri);
     if (signal?.aborted)
       throw new Error(`AbortError: Read of ${filePath} aborted.`);
@@ -7152,14 +7162,18 @@ async function readFile(filePath, startLine, endLine, signal) {
     return text;
   } catch (error) {
     throw new Error(`Failed to read file ${filePath}: ${error}`);
+  } finally {
+    lock.releaseRead();
   }
 }
 async function writeFile(filePath, content, signal, expectedMtime) {
   if (signal?.aborted)
     throw new Error(`AbortError: Write to ${filePath} aborted.`);
   const uri = resolvePath(filePath);
-  console.log(`[FileService] writeFile called with path: ${filePath}, resolved URI: ${uri.fsPath}`);
+  const lock = getLock(uri.fsPath);
+  await lock.acquireWrite();
   try {
+    console.log(`[FileService] writeFile called with path: ${filePath}, resolved URI: ${uri.fsPath}`);
     const parentDir = vscode7.Uri.file(uri.fsPath.substring(0, uri.fsPath.lastIndexOf("/")));
     try {
       await vscode7.workspace.fs.stat(parentDir);
@@ -7176,11 +7190,18 @@ async function writeFile(filePath, content, signal, expectedMtime) {
       }
     } catch (e2) {
     }
-    console.log(`[FileService] Writing ${content.length} bytes to ${uri.fsPath}`);
-    await vscode7.workspace.fs.writeFile(uri, textEncoder.encode(content));
-    console.log(`[FileService] Write completed successfully`);
-    const stat3 = await vscode7.workspace.fs.stat(uri);
-    console.log(`[FileService] File stat after write: size=${stat3.size}, type=${stat3.type}, mtime=${stat3.mtime}`);
+    const tmpUri = vscode7.Uri.file(`${uri.fsPath}.tmp.${Math.random().toString(36).substring(2, 9)}`);
+    console.log(`[FileService] Performing ATOMIC write to ${filePath} via ${tmpUri.fsPath}`);
+    await vscode7.workspace.fs.writeFile(tmpUri, textEncoder.encode(content));
+    if (signal?.aborted) {
+      try {
+        await vscode7.workspace.fs.delete(tmpUri);
+      } catch (e2) {
+      }
+      throw new Error(`AbortError: Write to ${filePath} aborted during commit.`);
+    }
+    await vscode7.workspace.fs.rename(tmpUri, uri, { overwrite: true });
+    console.log(`[FileService] Atomic write completed successfully for ${filePath}`);
     const doc = await vscode7.workspace.openTextDocument(uri);
     const editor = await vscode7.window.showTextDocument(doc, { preview: false, viewColumn: vscode7.ViewColumn.Active });
     const firstLine = doc.lineAt(0);
@@ -7189,8 +7210,10 @@ async function writeFile(filePath, content, signal, expectedMtime) {
     editor.revealRange(range, vscode7.TextEditorRevealType.Default);
     DecorationService.decorateCreation(editor, range);
   } catch (error) {
-    console.error(`[FileService] Error writing file: ${error}`);
+    console.error(`[FileService] Error during atomic write: ${error}`);
     throw new Error(`Failed to write file ${filePath}: ${error}`);
+  } finally {
+    lock.releaseWrite();
   }
 }
 async function deleteFile(filePath) {
@@ -7210,11 +7233,22 @@ async function searchFiles(query, searchPath, signal) {
   const startUri = resolvePath(searchPath);
   const results = [];
   const excludedDirs = new Set(ConfigService.getExcludedFiles());
-  async function searchDir(dirUri) {
+  const visitedUris = /* @__PURE__ */ new Set();
+  async function searchDir(dirUri, depth) {
     if (signal?.aborted)
       return;
     if (results.length >= MAX_SEARCH_MATCHES)
       return;
+    if (depth > 5) {
+      console.warn(`[FileService] Max recursion depth reached at ${dirUri.fsPath}`);
+      return;
+    }
+    const dirKey = dirUri.toString();
+    if (visitedUris.has(dirKey)) {
+      console.warn(`[FileService] Circular symlink or redundant path ignored: ${dirKey}`);
+      return;
+    }
+    visitedUris.add(dirKey);
     let entries;
     try {
       entries = await vscode7.workspace.fs.readDirectory(dirUri);
@@ -7230,7 +7264,7 @@ async function searchFiles(query, searchPath, signal) {
       if (type === vscode7.FileType.Directory) {
         if (excludedDirs.has(name))
           continue;
-        await searchDir(fullUri);
+        await searchDir(fullUri, depth + 1);
       } else if (type === vscode7.FileType.File) {
         if (name.endsWith(".log") || name.endsWith(".lock"))
           continue;
@@ -7254,7 +7288,7 @@ async function searchFiles(query, searchPath, signal) {
       }
     }
   }
-  await searchDir(startUri);
+  await searchDir(startUri, 0);
   if (signal?.aborted)
     return "Search aborted by user.";
   if (results.length === 0)
@@ -7275,6 +7309,8 @@ async function searchFiles(query, searchPath, signal) {
 }
 async function replaceInFile(filePath, search, replace) {
   const uri = resolvePath(filePath);
+  const lock = getLock(uri.fsPath);
+  await lock.acquireWrite();
   try {
     const doc = await vscode7.workspace.openTextDocument(uri);
     const text = doc.getText();
@@ -7304,12 +7340,15 @@ async function replaceInFile(filePath, search, replace) {
     return `Successfully replaced content in ${filePath}. \u2728`;
   } catch (error) {
     throw new Error(`Failed to replace in file ${filePath}: ${error}`);
+  } finally {
+    lock.releaseWrite();
   }
 }
 async function listFiles(dirPath, signal) {
   if (signal?.aborted)
     throw new Error(`AbortError: List directory ${dirPath} aborted.`);
   const uri = resolvePath(dirPath);
+  const visitedUris = /* @__PURE__ */ new Set();
   try {
     const entries = await vscode7.workspace.fs.readDirectory(uri);
     const results = await Promise.all(entries.map(async ([name, type]) => {
@@ -7331,7 +7370,7 @@ async function listFiles(dirPath, signal) {
     throw new Error(`Failed to list files in ${dirPath}: ${error}`);
   }
 }
-var vscode7, textDecoder, textEncoder, MAX_SEARCH_MATCHES;
+var vscode7, textDecoder, textEncoder, PathLock, pathLocks, getLock, MAX_SEARCH_MATCHES;
 var init_FileService = __esm({
   "src/plumbing/filesystem/FileService.ts"() {
     "use strict";
@@ -7341,6 +7380,40 @@ var init_FileService = __esm({
     init_DecorationService();
     textDecoder = new TextDecoder();
     textEncoder = new TextEncoder();
+    PathLock = class {
+      readers = 0;
+      writer = false;
+      queue = [];
+      async acquireRead() {
+        while (this.writer)
+          await new Promise((res) => this.queue.push(res));
+        this.readers++;
+      }
+      releaseRead() {
+        this.readers--;
+        this._next();
+      }
+      async acquireWrite() {
+        while (this.writer || this.readers > 0)
+          await new Promise((res) => this.queue.push(res));
+        this.writer = true;
+      }
+      releaseWrite() {
+        this.writer = false;
+        this._next();
+      }
+      _next() {
+        const q2 = [...this.queue];
+        this.queue = [];
+        q2.forEach((resolve2) => resolve2());
+      }
+    };
+    pathLocks = /* @__PURE__ */ new Map();
+    getLock = (path12) => {
+      if (!pathLocks.has(path12))
+        pathLocks.set(path12, new PathLock());
+      return pathLocks.get(path12);
+    };
     MAX_SEARCH_MATCHES = 50;
   }
 });
@@ -8092,7 +8165,9 @@ var init_TerminalService = __esm({
             childProcess = require("child_process").spawn(command, {
               cwd: rootPath,
               shell,
-              stdio: ["ignore", "pipe", "pipe"]
+              stdio: ["ignore", "pipe", "pipe"],
+              detached: true
+              // Spectral Integrity: Detach to allow PGID killing
             });
             let stdout = "";
             let stderr = "";
@@ -8119,12 +8194,20 @@ var init_TerminalService = __esm({
           }
         });
         const onAbort = () => {
-          if (childProcess) {
-            console.log(`[Terminal] Killing process for command: ${command}`);
-            childProcess.kill("SIGTERM");
+          if (childProcess && childProcess.pid) {
+            console.log(`[Terminal] Killing process GROUP for command: ${command}`);
+            try {
+              process.kill(-childProcess.pid, "SIGTERM");
+            } catch (e2) {
+              childProcess.kill("SIGTERM");
+            }
             setTimeout(() => {
-              if (childProcess.exitCode === null) {
-                childProcess.kill("SIGKILL");
+              if (childProcess.exitCode === null && childProcess.pid) {
+                try {
+                  process.kill(-childProcess.pid, "SIGKILL");
+                } catch (e2) {
+                  childProcess.kill("SIGKILL");
+                }
               }
             }, 2e3);
           }
@@ -8204,7 +8287,7 @@ __export(extension_exports, {
   deactivate: () => deactivate
 });
 module.exports = __toCommonJS(extension_exports);
-var vscode18 = __toESM(require("vscode"));
+var vscode19 = __toESM(require("vscode"));
 
 // src/infrastructure/tools/ToolRegistry.ts
 var ToolRegistry = class {
@@ -16519,7 +16602,17 @@ var PureStreamParser = class _PureStreamParser {
   ]);
   static LINE_START_REGEX = /[{"\s,]"line_start"\s*:\s*(\d+)/;
   append(toolCallId, delta) {
-    const currentBuffer = (this.buffers.get(toolCallId) || "") + delta;
+    let currentBuffer = (this.buffers.get(toolCallId) || "") + delta;
+    if (currentBuffer.endsWith("\\")) {
+      let backslashes = 0;
+      for (let i2 = currentBuffer.length - 1; i2 >= 0 && currentBuffer[i2] === "\\"; i2--) {
+        backslashes++;
+      }
+      if (backslashes % 2 !== 0) {
+        this.buffers.set(toolCallId, currentBuffer.slice(0, -1));
+        return this.parse(currentBuffer.slice(0, -1));
+      }
+    }
     this.buffers.set(toolCallId, currentBuffer);
     return this.parse(currentBuffer);
   }
@@ -16532,23 +16625,27 @@ var PureStreamParser = class _PureStreamParser {
     result.replace = this.extractString(buffer, '"replace":');
     const lineStartMatch = buffer.match(_PureStreamParser.LINE_START_REGEX);
     if (lineStartMatch) {
-      result.line_start = parseInt(lineStartMatch[1]);
+      const val = parseInt(lineStartMatch[1]);
+      if (!isNaN(val)) {
+        result.line_start = val;
+      }
     }
     return result;
   }
   extractString(buffer, key) {
-    let keyPattern = _PureStreamParser.KEY_PATTERNS.get(key);
-    if (!keyPattern) {
-      keyPattern = new RegExp(`[{"\\s,]${key}`);
-    }
-    const keyMatch = buffer.match(keyPattern);
-    if (!keyMatch || keyMatch.index === void 0)
+    const keyIndex = buffer.indexOf(key);
+    if (keyIndex === -1)
       return void 0;
-    const start = keyMatch.index + keyMatch[0].length;
+    if (keyIndex > 0) {
+      const prev = buffer[keyIndex - 1];
+      if (!["{", ",", " ", "	", "\n", "\r"].includes(prev))
+        return void 0;
+    }
+    const start = keyIndex + key.length;
     const firstQuote = buffer.indexOf('"', start);
     if (firstQuote === -1)
       return void 0;
-    let rawContent = buffer.substring(firstQuote + 1);
+    const rawContent = buffer.substring(firstQuote + 1);
     const closingQuoteIndex = this.findClosingQuote(rawContent);
     if (closingQuoteIndex !== -1) {
       return this.unescape(rawContent.substring(0, closingQuoteIndex));
@@ -16609,6 +16706,7 @@ var vscode3 = __toESM(require("vscode"));
 var MarieSCMProvider = class _MarieSCMProvider {
   static instance;
   scm;
+  static MAX_DIFF_URIS = 200;
   diffUris = /* @__PURE__ */ new Map();
   constructor(context) {
     this.scm = vscode3.scm.createSourceControl("marie", "Marie Proposed Edits");
@@ -16624,6 +16722,11 @@ var MarieSCMProvider = class _MarieSCMProvider {
     return this.instance;
   }
   registerDiff(activeUri, originalBaseUri) {
+    if (this.diffUris.size >= _MarieSCMProvider.MAX_DIFF_URIS) {
+      const firstKey = this.diffUris.keys().next().value;
+      if (firstKey)
+        this.diffUris.delete(firstKey);
+    }
     this.diffUris.set(activeUri.toString(), originalBaseUri);
   }
   clear(activeUri) {
@@ -17017,11 +17120,18 @@ var MarieToolProcessor = class _MarieToolProcessor {
     this.council = council;
   }
   static RETRY_CONFIG = new RetryConfig();
+  failureCircuitBreaker = /* @__PURE__ */ new Map();
   async process(toolCall, signal) {
     const { name, start_line, end_line, repaired } = toolCall;
     const input = toolCall.input;
+    const inputStr = JSON.stringify(input);
     if (repaired) {
       this.tracker.recordHeuristicFix(toolCall.name);
+    }
+    const failureState = this.failureCircuitBreaker.get(name);
+    if (failureState && failureState.lastInput === inputStr && failureState.count >= 3) {
+      this.recordError(name, `CIRCUIT BREAKER: ${name} has failed 3 times with the same input. Possible death spiral.`, true);
+      return `HALT: Protocol Violation. Circuit breaker tripped for ${name} after repeated failures. Diversify your approach immediately.`;
     }
     const tool = this.toolRegistry.getTool(toolCall.name);
     if (!tool) {
@@ -17065,6 +17175,7 @@ var MarieToolProcessor = class _MarieToolProcessor {
         `Tool: ${toolCall.name}`,
         signal
       );
+      this.failureCircuitBreaker.delete(name);
       const toolDurationMs = Date.now() - toolStartTime;
       console.log(`[Marie] Tool ${toolCall.name} completed in ${toolDurationMs}ms.`);
       this.tracker.emitEvent({
@@ -17104,14 +17215,23 @@ var MarieToolProcessor = class _MarieToolProcessor {
     } catch (error) {
       const rawMsg = getErrorMessage(error);
       const isTerminal = this.isTerminalError(name, rawMsg);
+      const state = this.failureCircuitBreaker.get(name) || { count: 0, lastInput: inputStr };
+      if (state.lastInput === inputStr) {
+        state.count++;
+      } else {
+        state.count = 1;
+        state.lastInput = inputStr;
+      }
+      this.failureCircuitBreaker.set(name, state);
       this.recordError(name, rawMsg, isTerminal);
       console.error(`[Marie] Tool ${name} failed: ${rawMsg}`);
-      if (isTerminal) {
+      if (isTerminal || state.count >= 3) {
         if (this.council) {
           const failFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
           this.council.recordToolExecution(name, 0, false, failFile);
         }
-        return `HALT: Critical protocol or parsing failure in ${name}: ${rawMsg}`;
+        const circuitBreakerSuffix = state.count >= 3 ? " [CIRCUIT BREAKER TRIPPED]" : "";
+        return `HALT: Critical protocol or parsing failure in ${name}: ${rawMsg}${circuitBreakerSuffix}`;
       }
       const msgParts = [`Error executing ${name}: ${rawMsg}`];
       if (this.council) {
@@ -17161,6 +17281,11 @@ var MarieToolProcessor = class _MarieToolProcessor {
         msgParts.push(`
 
 \u{1F4A1} Reflection Hint: Please analyze why this failed and propose a diverse alternative strategy.`);
+      }
+      if (state.count > 1) {
+        msgParts.push(`
+
+\u26A0\uFE0F REPEATED FAILURE: This exact tool call has failed ${state.count} times. If it fails again, the circuit breaker will trip and you will be forced to change strategy.`);
       }
       return msgParts.join("");
     }
@@ -17634,13 +17759,13 @@ var MarieMemoryStore = class {
         memory.recoveryPatterns.push(p2);
       }
     }
-    for (const exec3 of toolExecutions) {
-      const stats = memory.lifetimeToolStats[exec3.name] || { total: 0, successes: 0, totalDuration: 0 };
+    for (const exec4 of toolExecutions) {
+      const stats = memory.lifetimeToolStats[exec4.name] || { total: 0, successes: 0, totalDuration: 0 };
       stats.total++;
-      if (exec3.success)
+      if (exec4.success)
         stats.successes++;
-      stats.totalDuration += exec3.durationMs;
-      memory.lifetimeToolStats[exec3.name] = stats;
+      stats.totalDuration += exec4.durationMs;
+      memory.lifetimeToolStats[exec4.name] = stats;
     }
     memory.highScores.push({ ...sessionScore, timestamp: Date.now() });
     memory.highScores.sort((a2, b2) => b2.score - a2.score);
@@ -17783,13 +17908,13 @@ ${heatmap}`);
     if (executions.length === 0)
       return null;
     const toolMap = /* @__PURE__ */ new Map();
-    executions.forEach((exec3) => {
-      const entry = toolMap.get(exec3.name) || { total: 0, successes: 0, totalDuration: 0 };
+    executions.forEach((exec4) => {
+      const entry = toolMap.get(exec4.name) || { total: 0, successes: 0, totalDuration: 0 };
       entry.total++;
-      if (exec3.success)
+      if (exec4.success)
         entry.successes++;
-      entry.totalDuration += exec3.durationMs;
-      toolMap.set(exec3.name, entry);
+      entry.totalDuration += exec4.durationMs;
+      toolMap.set(exec4.name, entry);
     });
     return [...toolMap.entries()].sort((a2, b2) => b2[1].total - a2[1].total).slice(0, 5).map(([name, stats]) => {
       const avgMs = Math.round(stats.totalDuration / stats.total);
@@ -18530,7 +18655,12 @@ var CouncilConsensus = class {
       }
       const accuracy = stats.success / Math.max(1, stats.total);
       const base = { "Strategist": 2, "Auditor": 1.5, "Engine": 1, "QASRE": 1.2, "ISO9001": 1.2, "YOLO": 1.7 };
-      this.agentWeights[agent] = (base[agent] || 1) * (0.8 + accuracy * 0.4);
+      let newWeight = (base[agent] || 1) * (0.8 + accuracy * 0.4);
+      if (!Number.isFinite(newWeight)) {
+        console.error(`[Council] INVALID WEIGHT DETECTED for ${agent}: ${newWeight}. Resetting to base.`);
+        newWeight = base[agent] || 1;
+      }
+      this.agentWeights[agent] = newWeight;
     }
   }
 };
@@ -18696,7 +18826,23 @@ var MarieCouncil = class {
       this.setStrategy("RESEARCH", "Strategic Loop (A-B-A-B) detected by Brain.");
     }
   }
+  detectStaleStrategy() {
+    const current = this.state.strategyHistory[this.state.strategyHistory.length - 1];
+    if (!current)
+      return false;
+    const stats = this.state.strategyStats[current.strategy];
+    if (stats && stats.attempts >= 4) {
+      return true;
+    }
+    return false;
+  }
   getStrategy() {
+    if (this.detectStaleStrategy()) {
+      const current = this.state.strategyHistory[this.state.strategyHistory.length - 1];
+      const next = current?.strategy === "RESEARCH" ? "EXECUTE" : "RESEARCH";
+      this.setStrategy(next, "Reasoning Stagnation: Forced rotation after 4 attempts.");
+      return next;
+    }
     const strategy = this.consensus.getWinningStrategy((s2) => {
       return this.state.memory.lastActiveFile ? !!this.brain.predictFailure(s2, this.state.memory.lastActiveFile) : false;
     });
@@ -19608,7 +19754,7 @@ Required Actions must be <= ${maxRequiredActions}.`;
 };
 
 // src/infrastructure/ai/core/MarieEngine.ts
-var MarieEngine = class {
+var MarieEngine = class _MarieEngine {
   constructor(provider, toolRegistry, approvalRequester) {
     this.provider = provider;
     this.toolRegistry = toolRegistry;
@@ -19634,7 +19780,45 @@ var MarieEngine = class {
   toolsInFlight = /* @__PURE__ */ new Map();
   contentBuffer = "";
   lastContentEmit = 0;
+  static activeTurn = null;
   async chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount = 0, depth = 0) {
+    if (_MarieEngine.activeTurn) {
+      console.warn("[MarieEngine] TURN COLLISION DETECTED. Waiting for previous turn to finalize...");
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: "\u23F3 TURN COLLISION: Another AI turn is active. Queuing reasoning loop...",
+        elapsedMs: tracker.elapsedMs()
+      });
+      const watchdog = setTimeout(() => {
+        console.error("[MarieStability] LOCK RECOVERY: AI Engine lock held for >120s. Force-releasing...");
+        _MarieEngine.activeTurn = null;
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: "\u{1F6A8} LOCK RECOVERY: Stale reasoning process detected (>120s). Force-releasing engine lock.",
+          elapsedMs: tracker.elapsedMs()
+        });
+      }, 12e4);
+      try {
+        await _MarieEngine.activeTurn;
+      } finally {
+        clearTimeout(watchdog);
+      }
+    }
+    let resolveTurn = () => {
+    };
+    _MarieEngine.activeTurn = new Promise((resolve2) => {
+      resolveTurn = resolve2;
+    });
+    try {
+      return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount, depth);
+    } finally {
+      resolveTurn();
+      _MarieEngine.activeTurn = null;
+    }
+  }
+  async _executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount = 0, depth = 0) {
     if (depth > 15) {
       throw new Error("Extreme Stability Alert: Maximum chatLoop depth reached. Possible infinite reasoning loop detected.");
     }
@@ -19730,127 +19914,146 @@ var MarieEngine = class {
       this.toolCallCounter++;
       return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
     };
+    let heartbeatTimer = null;
+    const startHeartbeat = () => {
+      if (heartbeatTimer)
+        clearTimeout(heartbeatTimer);
+      heartbeatTimer = setTimeout(() => {
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: "\u{1F6A8} PLANETARY STABILITY HAZARD: AI reasoning hang detected (>60s). Terminating turn...",
+          elapsedMs: tracker.elapsedMs()
+        });
+      }, 6e4);
+    };
     try {
       const stream = session.executeLoop(messages, signal, snapshot);
       for await (const event of stream) {
         const now = Date.now();
         const tokenDuration = now - lastTokenTime;
         lastTokenTime = now;
-        if (event.type === "content_delta") {
-          finalContent += event.text;
-          this.contentBuffer += event.text;
-          if (now - this.lastContentEmit > 100) {
-            tracker.emitStream(this.contentBuffer);
-            this.contentBuffer = "";
-            this.lastContentEmit = now;
-          }
-          this.council.trackStreamCadence(tokenDuration, false);
-        } else if (event.type === "tool_call_delta") {
-          this.council.trackStreamCadence(tokenDuration, true);
-          let tb = toolBuffer.get(event.index);
-          if (!tb) {
-            tb = { id: event.id, name: event.name, inputString: "" };
-            toolBuffer.set(event.index, tb);
-          }
-          if (event.argumentsDelta)
-            tb.inputString += event.argumentsDelta;
-          if (tb.name && tb.inputString.trim().endsWith("}")) {
-            try {
-              let input = parsedInputCache.get(tb.inputString);
-              if (!input) {
-                input = JSON.parse(tb.inputString);
-                parsedInputCache.set(tb.inputString, input);
-                if (parsedInputCache.size > 50) {
-                  const firstKey = parsedInputCache.keys().next().value;
-                  if (firstKey)
-                    parsedInputCache.delete(firstKey);
-                }
-              }
-              if (tb.inputString.split("{").length === tb.inputString.split("}").length) {
-                toolBuffer.delete(event.index);
-                totalToolCount++;
-                tracker.emitEvent({
-                  type: "reasoning",
-                  runId: tracker.getRun().runId,
-                  text: `\u26A1 NEURAL DISPATCH: Streaming execution for ${tb.name}...`,
-                  elapsedMs: tracker.elapsedMs()
-                });
-                const target = input.path || input.targetFile || input.file || "GLOBAL";
-                const isWrite = ["write_to_file", "replace_file_content", "multi_replace_file_content", "run_command", "delete_file"].includes(tb.name);
-                const executePromise = (async () => {
-                  let lock = this.toolsInFlight.get(target);
-                  if (!lock) {
-                    lock = { write: null, reads: /* @__PURE__ */ new Set() };
-                    this.toolsInFlight.set(target, lock);
+        startHeartbeat();
+        try {
+          if (event.type === "content_delta") {
+            finalContent += event.text;
+            this.contentBuffer += event.text;
+            if (now - this.lastContentEmit > 100) {
+              tracker.emitStream(this.contentBuffer);
+              this.contentBuffer = "";
+              this.lastContentEmit = now;
+            }
+            this.council.trackStreamCadence(tokenDuration, false);
+          } else if (event.type === "tool_call_delta") {
+            this.council.trackStreamCadence(tokenDuration, true);
+            let tb = toolBuffer.get(event.index);
+            if (!tb) {
+              tb = { id: event.id, name: event.name, inputString: "" };
+              toolBuffer.set(event.index, tb);
+            }
+            if (event.argumentsDelta)
+              tb.inputString += event.argumentsDelta;
+            if (tb.name && tb.inputString.trim().endsWith("}")) {
+              try {
+                let input = parsedInputCache.get(tb.inputString);
+                if (!input) {
+                  input = JSON.parse(tb.inputString);
+                  parsedInputCache.set(tb.inputString, input);
+                  if (parsedInputCache.size > 50) {
+                    const firstKey = parsedInputCache.keys().next().value;
+                    if (firstKey)
+                      parsedInputCache.delete(firstKey);
                   }
-                  const waitWithTimeout = async (promise) => {
-                    if (!promise)
-                      return;
-                    const startAcquire = Date.now();
-                    const monitorId = setInterval(() => {
-                      const elapsed = Date.now() - startAcquire;
-                      if (elapsed > 5e3) {
-                        console.warn(`[Marie] SLOW LOCK: Acquisition on ${target} taking ${elapsed}ms...`);
-                        tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: `\u26A0\uFE0F SLOW LOCK: Acquisition on ${target} is delayed...`, elapsedMs: tracker.elapsedMs() });
-                      }
-                    }, 5e3);
-                    const timeout = new Promise(
-                      (_2, reject) => setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 3e4)
-                    );
-                    try {
-                      return await Promise.race([promise, timeout]);
-                    } finally {
-                      clearInterval(monitorId);
+                }
+                if (tb.inputString.split("{").length === tb.inputString.split("}").length) {
+                  toolBuffer.delete(event.index);
+                  totalToolCount++;
+                  tracker.emitEvent({
+                    type: "reasoning",
+                    runId: tracker.getRun().runId,
+                    text: `\u26A1 NEURAL DISPATCH: Streaming execution for ${tb.name}...`,
+                    elapsedMs: tracker.elapsedMs()
+                  });
+                  const target = input.path || input.targetFile || input.file || "GLOBAL";
+                  const isWrite = ["write_to_file", "replace_file_content", "multi_replace_file_content", "run_command", "delete_file"].includes(tb.name);
+                  const executePromise = (async () => {
+                    let lock = this.toolsInFlight.get(target);
+                    if (!lock) {
+                      lock = { write: null, reads: /* @__PURE__ */ new Set() };
+                      this.toolsInFlight.set(target, lock);
                     }
-                  };
-                  if (isWrite) {
-                    if (lock.write)
-                      await waitWithTimeout(lock.write);
-                    await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
-                    lock = this.toolsInFlight.get(target);
-                    while (lock.write || lock.reads.size > 0) {
-                      if (signal?.aborted)
-                        throw new Error("Aborted while waiting for lock");
+                    const waitWithTimeout = async (promise) => {
+                      if (!promise)
+                        return;
+                      const startAcquire = Date.now();
+                      const monitorId = setInterval(() => {
+                        const elapsed = Date.now() - startAcquire;
+                        if (elapsed > 5e3) {
+                          console.warn(`[Marie] SLOW LOCK: Acquisition on ${target} taking ${elapsed}ms...`);
+                          tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: `\u26A0\uFE0F SLOW LOCK: Acquisition on ${target} is delayed...`, elapsedMs: tracker.elapsedMs() });
+                        }
+                      }, 5e3);
+                      const timeout = new Promise(
+                        (_2, reject) => setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 3e4)
+                      );
+                      try {
+                        return await Promise.race([promise, timeout]);
+                      } finally {
+                        clearInterval(monitorId);
+                      }
+                    };
+                    if (isWrite) {
                       if (lock.write)
                         await waitWithTimeout(lock.write);
-                      if (lock.reads.size > 0)
-                        await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
+                      await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
                       lock = this.toolsInFlight.get(target);
-                    }
-                  } else {
-                    if (lock.write)
-                      await waitWithTimeout(lock.write);
-                  }
-                  const selfPromise = executeTool({ id: tb.id, name: tb.name, input }).then((res) => {
-                    toolResultBlocks.push(res);
-                    return res;
-                  });
-                  if (isWrite) {
-                    lock.write = selfPromise;
-                  } else {
-                    lock.reads.add(selfPromise);
-                  }
-                  try {
-                    await selfPromise;
-                  } finally {
-                    if (isWrite) {
-                      lock.write = null;
+                      while (lock.write || lock.reads.size > 0) {
+                        if (signal?.aborted)
+                          throw new Error("Aborted while waiting for lock");
+                        if (lock.write)
+                          await waitWithTimeout(lock.write);
+                        if (lock.reads.size > 0)
+                          await waitWithTimeout(Promise.allSettled(Array.from(lock.reads)));
+                        lock = this.toolsInFlight.get(target);
+                      }
                     } else {
-                      lock.reads.delete(selfPromise);
+                      if (lock.write)
+                        await waitWithTimeout(lock.write);
                     }
-                    if (!lock.write && lock.reads.size === 0) {
-                      this.toolsInFlight.delete(target);
+                    const selfPromise = executeTool({ id: tb.id, name: tb.name, input }).then((res) => {
+                      toolResultBlocks.push(res);
+                      return res;
+                    });
+                    if (isWrite) {
+                      lock.write = selfPromise;
+                    } else {
+                      lock.reads.add(selfPromise);
                     }
-                  }
-                })();
+                    try {
+                      await selfPromise;
+                    } finally {
+                      if (isWrite) {
+                        lock.write = null;
+                      } else {
+                        lock.reads.delete(selfPromise);
+                      }
+                      if (!lock.write && lock.reads.size === 0) {
+                        this.toolsInFlight.delete(target);
+                      }
+                    }
+                  })();
+                }
+              } catch (e2) {
               }
-            } catch (e2) {
             }
+          } else if (event.type === "usage") {
+            tracker.getRun().usage = event.usage;
           }
-        } else if (event.type === "usage") {
-          tracker.getRun().usage = event.usage;
+        } finally {
         }
       }
+      if (heartbeatTimer)
+        clearTimeout(heartbeatTimer);
       if (this.contentBuffer.length > 0) {
         tracker.emitStream(this.contentBuffer);
         this.contentBuffer = "";
@@ -19901,15 +20104,15 @@ var MarieEngine = class {
 Error hotspots: ${errorMemory}
 
 You MUST call \`perform_strategic_planning\` to create an entirely new plan.` });
-          return await this.chatLoop(messages, tracker, saveHistory, signal, 0, depth + 1);
+          return await this._executeChatLoop(messages, tracker, saveHistory, signal, 0, depth + 1);
         }
         saveHistory(tracker.getRun()).catch((e2) => console.error("History Save Async Error", e2));
-        return await this.chatLoop(messages, tracker, saveHistory, signal, nextErrorCount, depth + 1);
+        return await this._executeChatLoop(messages, tracker, saveHistory, signal, nextErrorCount, depth + 1);
       }
       if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5 && finalContent.trim().length < 10) {
         this.council.recordShakyResponse();
         messages.push({ role: "user", content: "\u26A0\uFE0F SYSTEM ALERT: Objectives remain incomplete and response was empty. Please continue until verified." });
-        return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
+        return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
       }
       if (consecutiveErrorCount < 3 && finalContent.length > 20) {
         const needsAudit = snapshot.mood === "CAUTIOUS" || snapshot.mood === "DOUBT" || snapshot.mood === "FRICTION" || snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0;
@@ -19924,7 +20127,7 @@ You MUST call \`perform_strategic_planning\` to create an entirely new plan.` })
           const rejection = await auditor.audit(messages, tracker, saveHistory);
           if (rejection) {
             messages.push({ role: "user", content: `\u26A0\uFE0F AUDITOR FEEDBACK: ${rejection}` });
-            return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
+            return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
           }
         } else {
           tracker.emitEvent({
@@ -19938,6 +20141,8 @@ You MUST call \`perform_strategic_planning\` to create an entirely new plan.` })
         this.scribe.generateReport(tracker).catch((e2) => console.error("Scribe async error:", e2));
       }
     } finally {
+      if (heartbeatTimer)
+        clearTimeout(heartbeatTimer);
       MarieGhostService.clearAll();
       dispatcher.clear();
     }
@@ -20132,16 +20337,46 @@ var MarieProgressTracker = class {
       }
     }, 150);
   }
+  lastObjectivesJson = "";
+  lastAchievedJson = "";
   internalEmitProgress() {
     const completed = this.run.objectives.filter((o2) => o2.status === "completed").length;
     const completionPercent = this.run.objectives.length > 0 ? Math.round(completed / this.run.objectives.length * 100) : 0;
+    const totalLogs = this.run.logs?.length || 0;
+    const totalEvents = this.run.events?.length || 0;
+    const pressure = totalLogs + totalEvents;
+    if (pressure > 1e3) {
+      this.emitEvent({
+        type: "reasoning",
+        runId: this.run.runId,
+        text: `\u26A0\uFE0F CONTEXT PRESSURE: ${pressure} items in memory. Trimming background telemetry...`,
+        elapsedMs: this.elapsedMs()
+      });
+      if (this.run.events && this.run.events.length > 500) {
+        this.run.events = [
+          ...this.run.events.slice(0, 50),
+          { type: "reasoning", text: "... [Planetary Pruning: Context recovered] ..." },
+          ...this.run.events.slice(-100)
+        ];
+      }
+    }
+    const objectivesSnapshot = this.run.objectives.map((o2) => ({ ...o2 }));
+    const currentObjectivesJson = JSON.stringify(objectivesSnapshot);
+    const achievedSnapshot = [...this.run.achieved];
+    const currentAchievedJson = JSON.stringify(achievedSnapshot);
+    const objectivesChanged = currentObjectivesJson !== this.lastObjectivesJson;
+    const achievedChanged = currentAchievedJson !== this.lastAchievedJson;
+    this.lastObjectivesJson = currentObjectivesJson;
+    this.lastAchievedJson = currentAchievedJson;
     this.emitEvent({
       type: "progress_update",
       runId: this.run.runId,
       completionPercent,
       activeObjectiveId: this.run.activeObjectiveId,
-      objectives: this.run.objectives.map((o2) => ({ ...o2 })),
-      achieved: [...this.run.achieved],
+      objectives: objectivesChanged ? objectivesSnapshot : void 0,
+      // Compact if unchanged
+      achieved: achievedChanged ? achievedSnapshot : void 0,
+      // Compact if unchanged
       waitingForApproval: this.run.waitingForApproval,
       context: this.run.currentContext,
       lifecycleStage: this.run.lifecycleStage,
@@ -22471,6 +22706,7 @@ var SidebarProvider = class {
   }
   _view;
   _statusBar;
+  _editorListener;
   /** Refresh the session list in the webview — extracted to avoid 6× duplication */
   async refreshSessionList() {
     const sessions = await this._marie.listSessions();
@@ -22774,8 +23010,13 @@ var SidebarProvider = class {
       }
     });
     this._sendActiveFileData(vscode15.window.activeTextEditor?.document);
-    vscode15.window.onDidChangeActiveTextEditor((e2) => {
+    this._editorListener?.dispose();
+    this._editorListener = vscode15.window.onDidChangeActiveTextEditor((e2) => {
       this._sendActiveFileData(e2?.document);
+    });
+    webviewView.onDidDispose(() => {
+      this._editorListener?.dispose();
+      this._editorListener = void 0;
     });
   }
   clearChat() {
@@ -23042,27 +23283,77 @@ var JoyLogService = class _JoyLogService {
 };
 
 // src/extension.ts
+init_TerminalService();
+
+// src/services/HealthService.ts
+var vscode18 = __toESM(require("vscode"));
+var import_child_process3 = require("child_process");
+var import_util5 = require("util");
+var execAsync3 = (0, import_util5.promisify)(import_child_process3.exec);
+var HealthService = class {
+  static async checkDependencies() {
+    const diagnostics = [];
+    try {
+      await execAsync3("rg --version");
+    } catch (e2) {
+      diagnostics.push("ripgrep (rg) is missing. Global search will be slow or disabled.");
+    }
+    try {
+      await execAsync3("fd --version");
+    } catch (e2) {
+      diagnostics.push("fd is missing. File discovery will be slow.");
+    }
+    try {
+      await execAsync3("npm --version");
+    } catch (e2) {
+      diagnostics.push("npm is missing. Building projects might fail.");
+    }
+    if (diagnostics.length > 0) {
+      vscode18.window.showWarningMessage(`Marie Stability Warning: ${diagnostics.join(" ")}`);
+    } else {
+      console.log("[MarieHealth] All planetary dependencies verified. \u{1F30D}");
+    }
+  }
+};
+
+// src/extension.ts
 function activate(context) {
   console.log("Marie is waking up... \u2728");
+  HealthService.checkDependencies().catch((e2) => console.error("Health Check failed", e2));
   const joyLogService = new JoyLogService(context);
+  process.on("uncaughtException", (error) => {
+    console.error("[MarieCritical] Uncaught Exception:", error);
+    joyLogService.addAchievement(`\u{1F6A8} CRITICAL FAULT: ${error.message || "Unknown exception"}`, -100);
+    vscode19.window.showErrorMessage(`Marie: A critical fault occurred. Checking logs... \u{1F6E0}\uFE0F`);
+  });
+  process.on("unhandledRejection", (reason) => {
+    console.error("[MarieCritical] Unhandled Rejection:", reason);
+    joyLogService.addAchievement(`\u26A0\uFE0F UNHANDLED REJECTION: ${reason}`, -50);
+  });
   const joyService = new JoyService(context, joyLogService);
   const marie = new Marie(context, joyService);
   const sidebarProvider = new SidebarProvider(context.extensionUri, marie, context);
   MarieGhostService.init(context);
   const scmProvider = new MarieSCMProvider(context);
-  joyService.onJoyScoreChange((event) => {
-    sidebarProvider.postMessage({ type: "onJoyScore", value: event });
-  });
-  joyService.onLettingGoRequest((event) => {
-    sidebarProvider.postMessage({
-      type: "requestLettingGo",
-      value: { fileName: vscode18.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
-    });
-  });
-  joyLogService.onAchievementAdded((achievement) => {
-    sidebarProvider.postMessage({ type: "onToast", value: achievement.description });
-  });
-  const statusBarItem = vscode18.window.createStatusBarItem(vscode18.StatusBarAlignment.Right, 100);
+  context.subscriptions.push(
+    joyService.onJoyScoreChange((event) => {
+      sidebarProvider.postMessage({ type: "onJoyScore", value: event });
+    })
+  );
+  context.subscriptions.push(
+    joyService.onLettingGoRequest((event) => {
+      sidebarProvider.postMessage({
+        type: "requestLettingGo",
+        value: { fileName: vscode19.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
+      });
+    })
+  );
+  context.subscriptions.push(
+    joyLogService.onAchievementAdded((achievement) => {
+      sidebarProvider.postMessage({ type: "onToast", value: achievement.description });
+    })
+  );
+  const statusBarItem = vscode19.window.createStatusBarItem(vscode19.StatusBarAlignment.Right, 100);
   statusBarItem.command = "mariecoder.focusMarie";
   statusBarItem.text = "$(sparkle) Marie";
   statusBarItem.tooltip = "Click to focus Marie chat";
@@ -23070,39 +23361,40 @@ function activate(context) {
   context.subscriptions.push(statusBarItem);
   sidebarProvider.setStatusBar(statusBarItem);
   context.subscriptions.push(
-    vscode18.window.registerWebviewViewProvider(
+    vscode19.window.registerWebviewViewProvider(
       "mariecoder.SidebarProvider",
       sidebarProvider
     )
   );
   context.subscriptions.push(
-    vscode18.commands.registerCommand("mariecoder.helloWorld", () => {
-      vscode18.window.showInformationMessage("Hello World from MarieCoder!");
+    vscode19.commands.registerCommand("mariecoder.helloWorld", () => {
+      vscode19.window.showInformationMessage("Hello World from MarieCoder!");
     })
   );
   context.subscriptions.push(
-    vscode18.commands.registerCommand("mariecoder.clearChat", () => {
+    vscode19.commands.registerCommand("mariecoder.clearChat", () => {
       sidebarProvider.clearChat();
     })
   );
   context.subscriptions.push(
-    vscode18.commands.registerCommand("mariecoder.focusMarie", () => {
-      vscode18.commands.executeCommand("mariecoder.SidebarProvider.focus");
+    vscode19.commands.registerCommand("mariecoder.focusMarie", () => {
+      vscode19.commands.executeCommand("mariecoder.SidebarProvider.focus");
     })
   );
   context.subscriptions.push(
-    vscode18.commands.registerCommand("mariecoder.approveEdits", () => {
-      vscode18.window.showInformationMessage("Marie: Edits can be approved in the sidebar. \u2728");
+    vscode19.commands.registerCommand("mariecoder.approveEdits", () => {
+      vscode19.window.showInformationMessage("Marie: Edits can be approved in the sidebar. \u2728");
     })
   );
   context.subscriptions.push(
-    vscode18.commands.registerCommand("mariecoder.discardEdits", () => {
+    vscode19.commands.registerCommand("mariecoder.discardEdits", () => {
       MarieGhostService.clearAll();
-      vscode18.window.showInformationMessage("Marie: Previews cleared. \u{1F9D8}\u200D\u2642\uFE0F");
+      vscode19.window.showInformationMessage("Marie: Previews cleared. \u{1F9D8}\u200D\u2642\uFE0F");
     })
   );
 }
 function deactivate() {
+  TerminalService.cleanup();
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {

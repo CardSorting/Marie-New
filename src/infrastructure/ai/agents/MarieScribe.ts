@@ -135,7 +135,7 @@ export class MarieScribe {
             entry.totalDuration += exec.durationMs;
             toolMap.set(exec.name, entry);
         });
-        return [...toolMap.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 5).map(([name, stats]) => {
+        return Array.from(toolMap.entries()).sort((a, b) => b[1].total - a[1].total).slice(0, 5).map(([name, stats]) => {
             const avgMs = Math.round(stats.totalDuration / stats.total);
             const rate = Math.round((stats.successes / stats.total) * 100);
             return `  - \`${name}\`: ${stats.total} calls, ${avgMs}ms avg, ${rate}% success`;

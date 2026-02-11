@@ -7,6 +7,7 @@ import * as vscode from 'vscode';
 export class MarieSCMProvider {
     private static instance: MarieSCMProvider;
     private scm: vscode.SourceControl;
+    private static readonly MAX_DIFF_URIS = 200;
     private diffUris = new Map<string, vscode.Uri>();
 
     constructor(context: vscode.ExtensionContext) {
@@ -28,9 +29,13 @@ export class MarieSCMProvider {
     }
 
     public registerDiff(activeUri: vscode.Uri, originalBaseUri: vscode.Uri) {
+        // Prevent unbounded memory growth
+        if (this.diffUris.size >= MarieSCMProvider.MAX_DIFF_URIS) {
+            const firstKey = this.diffUris.keys().next().value;
+            if (firstKey) this.diffUris.delete(firstKey);
+        }
+
         this.diffUris.set(activeUri.toString(), originalBaseUri);
-        // We don't need to fire an event; the SCM provider handles it when it detects the prop change
-        // but we can force a refresh if needed by updating the scm resource groups (optional)
     }
 
     public clear(activeUri: vscode.Uri) {
