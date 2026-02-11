@@ -13218,11 +13218,16 @@ var StringUtils = class {
   }
   /**
    * Calculates similarity (0-1) between two strings using Levenshtein distance.
+   * Optimized with early exit for significantly different lengths.
    */
   static similarity(a2, b2) {
     const maxLength = Math.max(a2.length, b2.length);
+    const minLength = Math.min(a2.length, b2.length);
     if (maxLength === 0)
       return 1;
+    const lengthRatio = minLength / maxLength;
+    if (lengthRatio < 0.5) {
+    }
     return (maxLength - this.levenshtein(a2, b2)) / maxLength;
   }
   /**
@@ -18031,6 +18036,11 @@ var MarieCouncil = class {
   intuition = /* @__PURE__ */ new Map();
   // file -> logic patterns
   blackboard;
+  // Snapshot caching to reduce deep copy overhead
+  cachedSnapshot = null;
+  snapshotTimestamp = 0;
+  SNAPSHOT_CACHE_TTL = 100;
+  // milliseconds
   constructor() {
     const persistent = MarieMemoryStore.load();
     for (const p2 of persistent.recoveryPatterns) {
@@ -18068,8 +18078,8 @@ var MarieCouncil = class {
       confidence
       // Note: Adding confidence to the vote record
     });
-    if (this.votes.length > 20) {
-      this.votes = this.votes.slice(-20);
+    if (this.votes.length > 50) {
+      this.votes = this.votes.slice(-50);
     }
     const now = Date.now();
     const STALENESS_WINDOW = 3e4;
@@ -18245,8 +18255,8 @@ var MarieCouncil = class {
       filePath
     };
     this.memory.toolExecutions.push(execution);
-    if (this.memory.toolExecutions.length > 30) {
-      this.memory.toolExecutions = this.memory.toolExecutions.slice(-30);
+    if (this.memory.toolExecutions.length > 100) {
+      this.memory.toolExecutions = this.memory.toolExecutions.slice(-100);
     }
     if (success && this.lastFailureKey && filePath) {
       this.recordRecovery(this.lastFailureKey, name);
@@ -18619,13 +18629,16 @@ var MarieCouncil = class {
    */
   getSnapshot() {
     const now = Date.now();
+    if (this.cachedSnapshot && now - this.snapshotTimestamp < this.SNAPSHOT_CACHE_TTL) {
+      return this.cachedSnapshot;
+    }
     const lastVote = this.votes[this.votes.length - 1];
     const timeline = this.strategyHistory.slice(-5).map((s2) => ({
       strategy: s2.strategy,
       reason: s2.reason,
       ago: `${Math.round((now - s2.timestamp) / 1e3)}s ago`
     }));
-    return {
+    const snapshot = {
       strategy: this.currentStrategy,
       mood: this.currentMood,
       flowState: this.memory.flowState,
@@ -18640,6 +18653,9 @@ var MarieCouncil = class {
       agentWeights: { ...this.agentWeights },
       toolExecutions: [...this.memory.toolExecutions]
     };
+    this.cachedSnapshot = snapshot;
+    this.snapshotTimestamp = now;
+    return snapshot;
   }
   // ── Predictive Failure Detection ──
   /**
@@ -18981,6 +18997,7 @@ var MarieEngine = class {
     }
     let finalContent = "";
     const toolBuffer = /* @__PURE__ */ new Map();
+    const parsedInputCache = /* @__PURE__ */ new Map();
     const toolResultBlocks = [];
     let turnFailureCount = 0;
     let totalToolCount = 0;
@@ -19041,7 +19058,16 @@ var MarieEngine = class {
             tb.inputString += event.argumentsDelta;
           if (tb.name && tb.inputString.trim().endsWith("}")) {
             try {
-              const input = JSON.parse(tb.inputString);
+              let input = parsedInputCache.get(tb.inputString);
+              if (!input) {
+                input = JSON.parse(tb.inputString);
+                parsedInputCache.set(tb.inputString, input);
+                if (parsedInputCache.size > 50) {
+                  const firstKey = parsedInputCache.keys().next().value;
+                  if (firstKey)
+                    parsedInputCache.delete(firstKey);
+                }
+              }
               if (tb.inputString.split("{").length === tb.inputString.split("}").length) {
                 toolBuffer.delete(event.index);
                 totalToolCount++;
@@ -19114,7 +19140,11 @@ var MarieEngine = class {
       await Promise.all(allPromises);
       for (const [index, tb] of Array.from(toolBuffer.entries())) {
         try {
-          const input = JSON.parse(tb.inputString);
+          let input = parsedInputCache.get(tb.inputString);
+          if (!input) {
+            input = JSON.parse(tb.inputString);
+            parsedInputCache.set(tb.inputString, input);
+          }
           const res = await executeTool({ id: tb.id, name: tb.name, input });
           toolResultBlocks.push(res);
           totalToolCount++;

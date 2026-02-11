@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Message } from './Message';
 import { WelcomeScreen } from './WelcomeScreen';
 import type { MessageType, MarieStatus } from '../types';
@@ -15,7 +15,7 @@ interface MessageListProps {
     onNewSession: () => void;
 }
 
-export const MessageList: React.FC<MessageListProps> = ({
+export const MessageList = React.memo<MessageListProps>(function MessageList({
     messages,
     marieStatus,
     stream,
@@ -25,7 +25,7 @@ export const MessageList: React.FC<MessageListProps> = ({
     hasUnreadMessages,
     onSendMessage,
     onNewSession
-}) => {
+}) {
     // Determine if we should show a skeleton/ghost loader
     const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
 
@@ -47,18 +47,23 @@ export const MessageList: React.FC<MessageListProps> = ({
                         const prevMsg = i > 0 ? messages[i - 1] : null;
                         const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && prevMsg.variant !== 'tool-call' && msg.variant !== 'tool-call');
 
-                        // Pass stream to the active message if it's the last one and Marie is working
-                        const activeStream = (isLast && isMarieWorking && msg.role === 'marie') ? {
-                            stage: stream.streamStage,
-                            completionPercent: stream.completionPercent,
-                            activeFilePath: stream.activeFilePath,
-                            currentStepLabel: stream.currentStepLabel,
-                            reasoning: stream.reasoning,
-                            activeObjective: stream.progressObjectives.find((o: any) => o.id === stream.activeObjectiveId)?.name,
-                            objectives: stream.progressObjectives,
-                            elapsedMs: stream.elapsedMs,
-                            waitingForApproval: stream.waitingForApproval
-                        } : undefined;
+                        // Memoize activeStream computation to avoid recalculating on every render
+                        const activeStream = useMemo(() => {
+                            if (!(isLast && isMarieWorking && msg.role === 'marie')) {
+                                return undefined;
+                            }
+                            return {
+                                stage: stream.streamStage,
+                                completionPercent: stream.completionPercent,
+                                activeFilePath: stream.activeFilePath,
+                                currentStepLabel: stream.currentStepLabel,
+                                reasoning: stream.reasoning,
+                                activeObjective: stream.progressObjectives.find((o: any) => o.id === stream.activeObjectiveId)?.name,
+                                objectives: stream.progressObjectives,
+                                elapsedMs: stream.elapsedMs,
+                                waitingForApproval: stream.waitingForApproval
+                            };
+                        }, [isLast, isMarieWorking, msg.role, stream]);
 
                         return (
                             <Message
@@ -100,4 +105,14 @@ export const MessageList: React.FC<MessageListProps> = ({
             )}
         </div>
     );
-};
+}, (prevProps, nextProps) => {
+    // Custom comparison function for React.memo
+    // Only re-render if messages, stream state, or marieStatus actually changed
+    return (
+        prevProps.messages === nextProps.messages &&
+        prevProps.marieStatus === nextProps.marieStatus &&
+        prevProps.stream.streamStage === nextProps.stream.streamStage &&
+        prevProps.stream.completionPercent === nextProps.stream.completionPercent &&
+        prevProps.hasUnreadMessages === nextProps.hasUnreadMessages
+    );
+});

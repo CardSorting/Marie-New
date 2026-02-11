@@ -109,6 +109,7 @@ export class MarieEngine {
 
         let finalContent = "";
         const toolBuffer: Map<number, any> = new Map();
+        const parsedInputCache = new Map<string, any>(); // Cache for parsed JSON to avoid re-parsing on retry
         const toolResultBlocks: any[] = [];
         let turnFailureCount = 0;
         let totalToolCount = 0;
@@ -177,7 +178,17 @@ export class MarieEngine {
 
                     if (tb.name && tb.inputString.trim().endsWith('}')) {
                         try {
-                            const input = JSON.parse(tb.inputString);
+                            // JSON Parse Caching: avoid re-parsing if we've seen this exact input before
+                            let input = parsedInputCache.get(tb.inputString);
+                            if (!input) {
+                                input = JSON.parse(tb.inputString);
+                                parsedInputCache.set(tb.inputString, input);
+                                // Limit cache size to prevent unbounded growth
+                                if (parsedInputCache.size > 50) {
+                                    const firstKey = parsedInputCache.keys().next().value;
+                                    if (firstKey) parsedInputCache.delete(firstKey);
+                                }
+                            }
                             if (tb.inputString.split('{').length === tb.inputString.split('}').length) {
                                 toolBuffer.delete(event.index);
                                 totalToolCount++;
@@ -263,7 +274,12 @@ export class MarieEngine {
             // Final Flush for any tools that didn't fire mid-stream (e.g. malformed final brace or just end of stream)
             for (const [index, tb] of Array.from(toolBuffer.entries())) {
                 try {
-                    const input = JSON.parse(tb.inputString);
+                    // Use cached parse if available
+                    let input = parsedInputCache.get(tb.inputString);
+                    if (!input) {
+                        input = JSON.parse(tb.inputString);
+                        parsedInputCache.set(tb.inputString, input);
+                    }
                     const res = await executeTool({ id: tb.id, name: tb.name, input });
                     toolResultBlocks.push(res);
                     totalToolCount++;

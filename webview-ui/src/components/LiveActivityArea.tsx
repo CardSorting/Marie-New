@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState } from 'react';
 import { StreamStatus } from './StreamStatus';
 import { ReasoningStream } from './ReasoningStream';
 import { ApprovalRequest } from './ApprovalRequest';
@@ -45,7 +45,7 @@ interface LiveActivityAreaProps {
     onApprovalRespond: (requestId: string, approved: boolean) => void;
 }
 
-export function LiveActivityArea({
+export const LiveActivityArea = React.memo<LiveActivityAreaProps>(function LiveActivityArea({
     streamStage,
     streamStartedAt,
     stepCount,
@@ -264,4 +264,4 @@ export function LiveActivityArea({
             </div>
         </div>
     );
-}
+});

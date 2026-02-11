@@ -83,6 +83,11 @@ export class MarieCouncil {
     private intuition: Map<string, string[]> = new Map(); // file -> logic patterns
     public blackboard: Blackboard;
 
+    // Snapshot caching to reduce deep copy overhead
+    private cachedSnapshot: any = null;
+    private snapshotTimestamp: number = 0;
+    private readonly SNAPSHOT_CACHE_TTL = 100; // milliseconds
+
     constructor() {
         // Load long-term memory
         const persistent = MarieMemoryStore.load();
@@ -120,9 +125,9 @@ export class MarieCouncil {
             confidence // Note: Adding confidence to the vote record
         } as any);
 
-        // Cap votes to prevent unbounded growth (only last 3 are used for consensus)
-        if (this.votes.length > 20) {
-            this.votes = this.votes.slice(-20);
+        // Cap votes to prevent unbounded growth (increased from 20 to 50 for better historical context)
+        if (this.votes.length > 50) {
+            this.votes = this.votes.slice(-50);
         }
 
         // Consensus Logic: Check recent votes (last 3) with staleness weighting
@@ -319,8 +324,9 @@ export class MarieCouncil {
             filePath
         };
         this.memory.toolExecutions.push(execution);
-        if (this.memory.toolExecutions.length > 30) {
-            this.memory.toolExecutions = this.memory.toolExecutions.slice(-30);
+        // Increased limit from 30 to 100 for better performance analysis
+        if (this.memory.toolExecutions.length > 100) {
+            this.memory.toolExecutions = this.memory.toolExecutions.slice(-100);
         }
 
         // Recovery detection: if this succeeded and we had a recent failure on same file
@@ -776,7 +782,12 @@ export class MarieCouncil {
         agentWeights: Record<string, number>;
         toolExecutions: any[];
     } {
+        // Snapshot Caching: return cached snapshot if still fresh (< 100ms old)
         const now = Date.now();
+        if (this.cachedSnapshot && (now - this.snapshotTimestamp) < this.SNAPSHOT_CACHE_TTL) {
+            return this.cachedSnapshot;
+        }
+
         const lastVote = this.votes[this.votes.length - 1];
 
         // Build strategy timeline (last 5 shifts with relative timestamps)
@@ -786,7 +797,7 @@ export class MarieCouncil {
             ago: `${Math.round((now - s.timestamp) / 1000)}s ago`
         }));
 
-        return {
+        const snapshot = {
             strategy: this.currentStrategy,
             mood: this.currentMood,
             flowState: this.memory.flowState,
@@ -801,6 +812,12 @@ export class MarieCouncil {
             agentWeights: { ...this.agentWeights },
             toolExecutions: [...this.memory.toolExecutions]
         };
+
+        // Cache the snapshot
+        this.cachedSnapshot = snapshot;
+        this.snapshotTimestamp = now;
+
+        return snapshot;
     }
 
     // ── Predictive Failure Detection ──
