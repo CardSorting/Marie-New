@@ -74,4 +74,22 @@ export class ConfigService {
         // Default to ~4 chars per token (0.25)
         return this.getConfig().get<number>("tokensPerChar", 0.25);
     }
+
+    static isYoloEnabled(): boolean {
+        return this.getConfig().get<boolean>("yoloEnabled", true);
+    }
+
+    static getYoloProfile(): 'demo_day' | 'balanced' | 'recovery' {
+        return this.getConfig().get<'demo_day' | 'balanced' | 'recovery'>("yoloProfile", "balanced");
+    }
+
+    static getYoloAggression(): number {
+        const value = this.getConfig().get<number>("yoloAggression", 1.0);
+        return Math.max(0.5, Math.min(1.5, value));
+    }
+
+    static getYoloMaxRequiredActions(): number {
+        const value = this.getConfig().get<number>("yoloMaxRequiredActions", 2);
+        return Math.max(0, Math.min(5, value));
+    }
 }

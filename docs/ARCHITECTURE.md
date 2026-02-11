@@ -93,4 +93,42 @@ sequenceDiagram
 ```
 
 ---
+
+## ⚡ Founder Policy Layer: MarieYOLO
+
+MarieCoder now includes a founder-policy agent in the swarm: **MarieYOLO**.
+
+### Purpose
+- Preserve execution momentum when context is healthy.
+- Detect structural uncertainty and dampen risky acceleration.
+- Emit deterministic strategy signals for Council voting.
+
+### Runtime Profiles
+- `demo_day`: High momentum bias, stronger execution pressure.
+- `balanced`: Default mixed behavior with risk-aware moderation.
+- `recovery`: Safety-first profile that aggressively dampens risky hype.
+
+### Config Knobs
+- `marie.yoloEnabled` (boolean)
+- `marie.yoloProfile` (`demo_day | balanced | recovery`)
+- `marie.yoloAggression` (0.5–1.5 confidence multiplier)
+- `marie.yoloMaxRequiredActions` (0–5 action hints)
+
+### Decision Contract (Structured)
+MarieYOLO emits a normalized decision payload including:
+- strategy (`EXECUTE | DEBUG | RESEARCH | HYPE`)
+- urgency (`LOW | MEDIUM | HIGH`)
+- confidence (bounded)
+- structural uncertainty flag
+- continue directive flag
+- required actions / blockers
+- stop condition (`landed | structural_uncertainty`)
+
+### Governance Interplay
+- YOLO votes are weighted in Council consensus.
+- Weight is boosted in healthy conditions and dampened in risk states.
+- Panic cooldown and structural-uncertainty paths cap YOLO influence.
+- YOLO telemetry is included in council snapshots for observability.
+
+---
 *Verified and Documented with Love. ✨*

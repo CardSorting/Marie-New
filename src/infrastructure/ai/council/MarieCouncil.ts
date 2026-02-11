@@ -6,7 +6,8 @@ import {
     HiveMemory,
     ErrorCategory,
     ToolExecution,
-    Blackboard
+    Blackboard,
+    YoloTelemetry
 } from "./MarieCouncilTypes";
 import { CouncilState } from "./CouncilState";
 import { CouncilConsensus } from "./CouncilConsensus";
@@ -164,7 +165,8 @@ export class MarieCouncil {
             recentFiles: this.getRecentFiles(),
             writtenFiles: this.state.memory.writtenFiles,
             toolHistoryLength: this.state.memory.toolHistory.length,
-            moodHistory: this.state.moodHistory
+            moodHistory: this.state.moodHistory,
+            lastYoloDecision: this.state.memory.lastYoloDecision
         };
     }
 
@@ -304,6 +306,14 @@ export class MarieCouncil {
         if (!this.state.memory.wiringAlerts.includes(alert)) {
             this.state.memory.wiringAlerts.push(alert);
         }
+    }
+
+    public recordYoloDecision(decision: YoloTelemetry) {
+        this.state.memory.lastYoloDecision = { ...decision, timestamp: Date.now() };
+    }
+
+    public getLastYoloDecision(): YoloTelemetry | undefined {
+        return this.state.memory.lastYoloDecision;
     }
 
     /**

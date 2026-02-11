@@ -2,6 +2,19 @@ export type MarieRunStage = 'thinking' | 'planning' | 'responding' | 'calling_to
 
 export type ObjectiveStatus = 'pending' | 'in_progress' | 'completed' | 'verified' | 'blocked' | 'skipped' | 'cancelled';
 
+export interface YoloDecisionSnapshot {
+    profile: 'demo_day' | 'balanced' | 'recovery';
+    strategy: string;
+    confidence: number;
+    urgency: 'LOW' | 'MEDIUM' | 'HIGH';
+    dampened: boolean;
+    dampenReason?: string;
+    structuralUncertainty: boolean;
+    requiredActions: string[];
+    blockedBy: string[];
+    stopCondition: 'landed' | 'structural_uncertainty';
+}
+
 export interface ProgressObjective {
     id: string;
     label: string;
@@ -73,6 +86,7 @@ export type MarieStreamEvent =
             comboPeak: number;
             successStreak: number;
             moodHistory: string[];
+            lastYoloDecision?: YoloDecisionSnapshot;
         };
     }
     | {
@@ -150,6 +164,7 @@ export interface RunTelemetry {
         comboPeak: number;
         successStreak: number;
         moodHistory: string[];
+        lastYoloDecision?: YoloDecisionSnapshot;
     };
 }
 

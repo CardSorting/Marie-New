@@ -22,6 +22,20 @@ export interface CouncilVote {
     confidence: number;
 }
 
+export interface YoloTelemetry {
+    profile: 'demo_day' | 'balanced' | 'recovery';
+    strategy: CouncilStrategy;
+    confidence: number;
+    urgency: 'LOW' | 'MEDIUM' | 'HIGH';
+    dampened: boolean;
+    dampenReason?: string;
+    structuralUncertainty: boolean;
+    requiredActions: string[];
+    blockedBy: string[];
+    stopCondition: 'landed' | 'structural_uncertainty';
+    timestamp: number;
+}
+
 export interface HiveMemory {
     lastActiveFile?: string;
     errorHotspots: Record<string, number>;
@@ -36,6 +50,7 @@ export interface HiveMemory {
     writtenFiles: Set<string>;
     actionDiffs: Map<string, string>;
     wiringAlerts: string[];
+    lastYoloDecision?: YoloTelemetry;
 }
 
 export interface BlackboardRoutine {

@@ -405,6 +405,14 @@ export class MarieEngine {
             parts.push(`⚡ Founder Signal Weight (YOLO): ${yoloWeight.toFixed(2)}`);
         }
 
+        const yoloDecision = snapshot.lastYoloDecision;
+        if (yoloDecision) {
+            parts.push(`🧭 YOLO: ${yoloDecision.strategy} @ ${yoloDecision.confidence.toFixed(2)} (${yoloDecision.profile})`);
+            if (yoloDecision.dampened && yoloDecision.dampenReason) {
+                parts.push(`🛡️ YOLO Dampening: ${yoloDecision.dampenReason}`);
+            }
+        }
+
         // Phase 10: Intuition Injection
         const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
         if (activeFile) {

@@ -1,5 +1,7 @@
 import * as assert from 'assert';
 import { MarieCouncil, CouncilStrategy, CouncilMood } from '../src/infrastructure/ai/council/MarieCouncil';
+import { MarieYOLO } from '../src/infrastructure/ai/agents/MarieYOLO';
+import { AIProvider } from '../src/infrastructure/ai/providers/AIProvider';
 
 async function testConsensus() {
     console.log('🧪 Testing Council Consensus...');
@@ -79,12 +81,81 @@ async function testRecoveryPatterns() {
     console.log('✅ Recovery Patterns Test Passed!');
 }
 
+async function testYoloConsensusDampening() {
+    console.log('🧪 Testing YOLO consensus dampening...');
+
+    const healthy = new MarieCouncil();
+    healthy.registerVote('Strategist', 'RESEARCH', 'Need broad context', 1.2);
+    healthy.registerVote('YOLO', 'HYPE', 'Push momentum hard', 1.5);
+    assert.strictEqual(healthy.getStrategy(), 'HYPE', 'YOLO should win in healthy state');
+
+    const risky = new MarieCouncil();
+    for (let i = 0; i < 9; i++) {
+        risky.recordError('TOOL_FAILURE', `simulated_error_${i}`, `file_${i}.ts`);
+    }
+    risky.registerVote('Strategist', 'RESEARCH', 'Need broad context', 1.2);
+    risky.registerVote('YOLO', 'HYPE', 'Push momentum hard', 1.5);
+    assert.strictEqual(risky.getStrategy(), 'RESEARCH', 'YOLO should be dampened in risky state');
+
+    console.log('✅ YOLO Consensus Dampening Test Passed!');
+}
+
+class MockProvider implements AIProvider {
+    async createMessage(): Promise<any> {
+        return {
+            role: 'assistant',
+            content: `Strategy: EXECUTE
+Urgency: HIGH
+Confidence: 2.3
+Structural Uncertainty: NO
+Continue Directive: YES
+Required Actions: wire engine | update council | validate compile
+Blocked By: none
+Stop Condition: landed
+Reason: Founder arc is coherent and ready to ship.`
+        };
+    }
+
+    async createMessageStream(): Promise<any> {
+        throw new Error('Not used in this test');
+    }
+
+    estimateTokens(text: string): number {
+        return Math.ceil(text.length / 4);
+    }
+
+    async listModels(): Promise<{ id: string; name: string; }[]> {
+        return [];
+    }
+}
+
+async function testYoloDecisionParsing() {
+    console.log('🧪 Testing YOLO decision parsing...');
+
+    const yolo = new MarieYOLO(new MockProvider());
+    const decision = await yolo.evaluate(
+        [{ role: 'user', content: 'continue and ship it' }],
+        'readiness context',
+        { profile: 'demo_day', aggression: 1.0, maxRequiredActions: 2 }
+    );
+
+    assert.strictEqual(decision.strategy, 'EXECUTE');
+    assert.strictEqual(decision.urgency, 'HIGH');
+    assert.strictEqual(decision.isContinueDirective, true);
+    assert.strictEqual(decision.stopCondition, 'landed');
+    assert.ok(decision.requiredActions.length <= 2, 'Required actions must respect max cap');
+
+    console.log('✅ YOLO Decision Parsing Test Passed!');
+}
+
 async function runAllTests() {
     try {
         await testConsensus();
         await testMoodTransitions();
         await testFailurePrediction();
         await testRecoveryPatterns();
+        await testYoloConsensusDampening();
+        await testYoloDecisionParsing();
         console.log('\n🌟 ALL COUNCIL TESTS PASSED!');
     } catch (err) {
         console.error('\n❌ TEST SUITE FAILED:');

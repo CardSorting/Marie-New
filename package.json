@@ -61,6 +61,35 @@
           "type": "number",
           "default": 100000,
           "description": "Maximum estimated tokens to keep in conversation history before summarizing."
+        },
+        "marie.yoloEnabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable or disable MarieYOLO founder-policy agent participation in council voting."
+        },
+        "marie.yoloProfile": {
+          "type": "string",
+          "default": "balanced",
+          "enum": [
+            "demo_day",
+            "balanced",
+            "recovery"
+          ],
+          "description": "Founder policy profile: demo_day for max momentum, balanced for mixed behavior, recovery for safety-first dampening."
+        },
+        "marie.yoloAggression": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0.5,
+          "maximum": 1.5,
+          "description": "Global confidence multiplier applied to MarieYOLO decisions."
+        },
+        "marie.yoloMaxRequiredActions": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "Maximum number of YOLO required-action hints parsed per decision."
         }
       }
     },

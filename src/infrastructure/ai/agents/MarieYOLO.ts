@@ -5,6 +5,7 @@ import { MarieResponse } from "../core/MarieResponse";
 import { CouncilStrategy } from "../council/MarieCouncilTypes";
 
 type YoloUrgency = 'LOW' | 'MEDIUM' | 'HIGH';
+export type YoloStopCondition = 'landed' | 'structural_uncertainty';
 
 export interface MarieYOLODecision {
     strategy: CouncilStrategy;
@@ -13,6 +14,10 @@ export interface MarieYOLODecision {
     isContinueDirective: boolean;
     structuralUncertainty: boolean;
     reason: string;
+    requiredActions: string[];
+    blockedBy: string[];
+    stopCondition: YoloStopCondition;
+    profile: 'demo_day' | 'balanced' | 'recovery';
     raw: string;
 }
 
@@ -27,10 +32,17 @@ export class MarieYOLO {
             successStreak?: number;
             totalErrors?: number;
             hotspotCount?: number;
+            profile?: 'demo_day' | 'balanced' | 'recovery';
+            aggression?: number;
+            maxRequiredActions?: number;
         }
     ): Promise<MarieYOLODecision> {
         try {
-            const contextPrompt = `\n\n[FOUNDER CONTEXT]\n${councilContext}\n\n[RUNTIME SNAPSHOT]\nFlow: ${runContext?.flowState ?? 'N/A'}\nStreak: ${runContext?.successStreak ?? 'N/A'}\nTotal Errors: ${runContext?.totalErrors ?? 'N/A'}\nHotspot Count: ${runContext?.hotspotCount ?? 'N/A'}\n\nReturn founder guidance in the exact structure below:\nStrategy: EXECUTE|DEBUG|RESEARCH|HYPE\nUrgency: LOW|MEDIUM|HIGH\nConfidence: 0.5-2.5\nStructural Uncertainty: YES|NO\nContinue Directive: YES|NO\nReason: <one concise line>`;
+            const profile = runContext?.profile ?? ConfigService.getYoloProfile();
+            const aggression = runContext?.aggression ?? ConfigService.getYoloAggression();
+            const maxRequiredActions = runContext?.maxRequiredActions ?? ConfigService.getYoloMaxRequiredActions();
+
+            const contextPrompt = `\n\n[FOUNDER CONTEXT]\n${councilContext}\n\n[RUNTIME SNAPSHOT]\nFlow: ${runContext?.flowState ?? 'N/A'}\nStreak: ${runContext?.successStreak ?? 'N/A'}\nTotal Errors: ${runContext?.totalErrors ?? 'N/A'}\nHotspot Count: ${runContext?.hotspotCount ?? 'N/A'}\nYOLO Profile: ${profile}\nYOLO Aggression: ${aggression}\n\nReturn founder guidance in the exact structure below:\nStrategy: EXECUTE|DEBUG|RESEARCH|HYPE\nUrgency: LOW|MEDIUM|HIGH\nConfidence: 0.5-2.5\nStructural Uncertainty: YES|NO\nContinue Directive: YES|NO\nRequired Actions: action1 | action2\nBlocked By: blocker1 | blocker2\nStop Condition: landed|structural_uncertainty\nReason: <one concise line>\n\nRequired Actions must be <= ${maxRequiredActions}.`;
 
             const providerResponse = await this.provider.createMessage({
                 model: ConfigService.getModel(),
@@ -43,7 +55,7 @@ export class MarieYOLO {
             });
 
             const raw = MarieResponse.wrap(providerResponse.content).getText().substring(0, 1200);
-            return this.parseDecision(raw, messages);
+            return this.parseDecision(raw, messages, profile, aggression, maxRequiredActions);
         } catch (error) {
             console.error("MarieYOLO evaluation error", error);
             return {
@@ -53,12 +65,22 @@ export class MarieYOLO {
                 isContinueDirective: this.hasContinueDirective(messages),
                 structuralUncertainty: false,
                 reason: 'Founder fallback: preserve forward momentum with safe confidence.',
+                requiredActions: [],
+                blockedBy: [],
+                stopCondition: 'landed',
+                profile: ConfigService.getYoloProfile(),
                 raw: 'Fallback decision (provider error)'
             };
         }
     }
 
-    private parseDecision(raw: string, messages: any[]): MarieYOLODecision {
+    private parseDecision(
+        raw: string,
+        messages: any[],
+        profile: 'demo_day' | 'balanced' | 'recovery',
+        aggression: number,
+        maxRequiredActions: number
+    ): MarieYOLODecision {
         const normalized = raw.replace(/\r/g, '');
 
         const strategyMatch = normalized.match(/Strategy\s*:\s*(EXECUTE|DEBUG|RESEARCH|HYPE|PANIC)/i);
@@ -66,14 +88,25 @@ export class MarieYOLO {
         const confidenceMatch = normalized.match(/Confidence\s*:\s*([0-9]+(?:\.[0-9]+)?)/i);
         const uncertaintyMatch = normalized.match(/Structural\s*Uncertainty\s*:\s*(YES|NO|TRUE|FALSE)/i);
         const continueMatch = normalized.match(/Continue\s*Directive\s*:\s*(YES|NO|TRUE|FALSE)/i);
+        const requiredActionsMatch = normalized.match(/Required\s*Actions\s*:\s*(.+)/i);
+        const blockedByMatch = normalized.match(/Blocked\s*By\s*:\s*(.+)/i);
+        const stopConditionMatch = normalized.match(/Stop\s*Condition\s*:\s*(landed|structural_uncertainty)/i);
         const reasonMatch = normalized.match(/Reason\s*:\s*(.+)/i);
 
         const inferredStrategy = this.inferStrategy(normalized);
         const strategy = (strategyMatch?.[1]?.toUpperCase() as CouncilStrategy) || inferredStrategy;
         const urgency = (urgencyMatch?.[1]?.toUpperCase() as YoloUrgency) || this.inferUrgency(normalized);
-        const confidence = this.clampConfidence(Number(confidenceMatch?.[1] ?? this.inferConfidence(urgency, strategy)));
+        let confidence = this.clampConfidence(Number(confidenceMatch?.[1] ?? this.inferConfidence(urgency, strategy)));
         const structuralUncertainty = this.parseBoolean(uncertaintyMatch?.[1]) || this.inferUncertainty(normalized);
         const isContinueDirective = this.parseBoolean(continueMatch?.[1]) || this.hasContinueDirective(messages) || /continue\s+immediately/i.test(normalized);
+
+        const requiredActions = this.parseDelimitedList(requiredActionsMatch?.[1]).slice(0, maxRequiredActions);
+        const blockedBy = this.parseDelimitedList(blockedByMatch?.[1]).slice(0, 4);
+
+        const stopCondition = (stopConditionMatch?.[1]?.toLowerCase() as YoloStopCondition)
+            || (structuralUncertainty ? 'structural_uncertainty' : 'landed');
+
+        confidence = this.applyProfileTuning(confidence, profile, aggression, structuralUncertainty);
 
         return {
             strategy,
@@ -82,6 +115,10 @@ export class MarieYOLO {
             structuralUncertainty,
             isContinueDirective,
             reason: (reasonMatch?.[1] || this.defaultReason(strategy, urgency)).trim().substring(0, 220),
+            requiredActions,
+            blockedBy,
+            stopCondition,
+            profile,
             raw: normalized.substring(0, 1200)
         };
     }
@@ -122,6 +159,32 @@ export class MarieYOLO {
     private clampConfidence(value: number): number {
         if (!Number.isFinite(value)) return 1.2;
         return Math.min(2.5, Math.max(0.5, value));
+    }
+
+    private applyProfileTuning(
+        baseConfidence: number,
+        profile: 'demo_day' | 'balanced' | 'recovery',
+        aggression: number,
+        structuralUncertainty: boolean
+    ): number {
+        let profileMultiplier = 1.0;
+        if (profile === 'demo_day') profileMultiplier = 1.15;
+        if (profile === 'recovery') profileMultiplier = 0.85;
+
+        let tuned = baseConfidence * profileMultiplier * aggression;
+        if (structuralUncertainty) tuned *= 0.8;
+
+        return this.clampConfidence(tuned);
+    }
+
+    private parseDelimitedList(raw?: string): string[] {
+        if (!raw) return [];
+        if (/^none$/i.test(raw.trim())) return [];
+        return raw
+            .split(/[|,;]/)
+            .map(s => s.trim())
+            .filter(Boolean)
+            .slice(0, 6);
     }
 
     private hasContinueDirective(messages: any[]): boolean {

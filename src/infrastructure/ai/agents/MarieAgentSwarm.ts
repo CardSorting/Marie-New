@@ -5,6 +5,7 @@ import { MarieQASRE } from "./MarieQASRE";
 import { MarieISO9001 } from "./MarieISO9001";
 import { MarieYOLO } from "./MarieYOLO";
 import { MarieProgressTracker } from "../core/MarieProgressTracker";
+import { ConfigService } from "../../config/ConfigService";
 
 /**
  * Orchestrates parallel agent interactions.
@@ -142,30 +143,60 @@ export class MarieAgentSwarm {
      * Founder Agent (MarieYOLO): pushes momentum while respecting structural risk.
      */
     private async runYOLOEvaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
+        if (!ConfigService.isYoloEnabled()) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `⚙️ YOLO DISABLED: Founder policy disabled by config.`,
+                elapsedMs: tracker.elapsedMs()
+            });
+            return;
+        }
+
         const snapshot = this.council.getSnapshot();
         const hotspotCount = Object.values(snapshot.errorHotspots || {}).filter(c => (c as number) > 0).length;
+        const profile = ConfigService.getYoloProfile();
+        const aggression = ConfigService.getYoloAggression();
+        const maxRequiredActions = ConfigService.getYoloMaxRequiredActions();
 
         const decision = await this.yolo.evaluate(messages, this.council.getReadinessContext(), {
             flowState: snapshot.flowState,
             successStreak: snapshot.successStreak,
             totalErrors: this.council.getErrorCount(),
-            hotspotCount
+            hotspotCount,
+            profile,
+            aggression,
+            maxRequiredActions
         });
 
         let strategy = decision.strategy;
         let confidence = decision.confidence;
+        let dampened = false;
+        let dampenReason: string | undefined;
 
         const highRisk = snapshot.flowState < 35 || this.council.getErrorCount() > 8 || hotspotCount > 4 || this.council.getEntropy() >= 100;
         const healthyMomentum = snapshot.flowState >= 65 && snapshot.successStreak >= 2 && hotspotCount <= 2;
+        const inPanicCoolDown = this.council.isInCoolDown();
+
+        if (profile === 'recovery') {
+            confidence = Math.max(0.8, confidence * 0.85);
+            if (strategy === 'HYPE') strategy = 'DEBUG';
+        } else if (profile === 'demo_day' && !highRisk) {
+            confidence = Math.min(2.5, confidence + 0.15);
+        }
 
         if (decision.structuralUncertainty) {
             strategy = strategy === 'RESEARCH' ? 'RESEARCH' : 'DEBUG';
             confidence = Math.min(confidence, 1.3);
+            dampened = true;
+            dampenReason = 'structural uncertainty';
         }
 
-        if (highRisk) {
+        if (highRisk || inPanicCoolDown) {
             strategy = strategy === 'HYPE' ? 'DEBUG' : strategy;
             confidence = Math.max(0.8, confidence * 0.75);
+            dampened = true;
+            dampenReason = inPanicCoolDown ? 'panic cooldown active' : 'high risk rails active';
             tracker.emitEvent({
                 type: 'reasoning',
                 runId: tracker.getRun().runId,
@@ -180,13 +211,38 @@ export class MarieAgentSwarm {
             confidence = Math.min(2.5, confidence + 0.15);
         }
 
+        if (decision.stopCondition === 'structural_uncertainty') {
+            strategy = strategy === 'RESEARCH' ? 'RESEARCH' : 'DEBUG';
+            confidence = Math.min(confidence, 1.25);
+        }
+
         const reason = `${decision.reason}${decision.isContinueDirective ? ' | continue-immediately honored' : ''}`;
         this.council.registerVote('YOLO', strategy, reason, confidence);
+        this.council.recordYoloDecision({
+            profile: decision.profile,
+            strategy,
+            confidence,
+            urgency: decision.urgency,
+            dampened,
+            dampenReason,
+            structuralUncertainty: decision.structuralUncertainty,
+            requiredActions: decision.requiredActions,
+            blockedBy: decision.blockedBy,
+            stopCondition: decision.stopCondition,
+            timestamp: Date.now()
+        });
+
+        if (decision.requiredActions.length > 0) {
+            this.council.blackboard.write('yolo:requiredActions', decision.requiredActions);
+        }
+        if (decision.blockedBy.length > 0) {
+            this.council.blackboard.write('yolo:blockedBy', decision.blockedBy);
+        }
 
         tracker.emitEvent({
             type: 'reasoning',
             runId: tracker.getRun().runId,
-            text: `⚡ YOLO DECISION: ${strategy} @ ${confidence.toFixed(2)} (${decision.urgency})`,
+            text: `⚡ YOLO DECISION: ${strategy} @ ${confidence.toFixed(2)} (${decision.urgency}, profile=${decision.profile})`,
             elapsedMs: tracker.elapsedMs()
         });
     }
