@@ -16,6 +16,7 @@ import { MarieResponse } from "./MarieResponse";
 import { MarieAgentSwarm } from "../agents/MarieAgentSwarm";
 import { MarieQASRE } from "../agents/MarieQASRE";
 import { MarieISO9001 } from "../agents/MarieISO9001";
+import { MarieYOLO } from "../agents/MarieYOLO";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.
@@ -42,7 +43,8 @@ export class MarieEngine {
             this.strategist,
             new MarieAuditor(provider, toolRegistry, approvalRequester, this.council),
             new MarieQASRE(provider, this.council),
-            new MarieISO9001(provider)
+            new MarieISO9001(provider),
+            new MarieYOLO(provider)
         );
     }
 
@@ -397,6 +399,11 @@ export class MarieEngine {
 
         const parts: string[] = [`📊 Strategy: ${snapshot.strategy}, Mood: ${snapshot.mood}, Flow: ${snapshot.flowState}`];
         if (hotFiles.length > 0) parts.push(`⚠️ Hotspots: ${hotFiles.map(([f]) => f).join(', ')}`);
+
+        const yoloWeight = snapshot.agentWeights?.YOLO;
+        if (typeof yoloWeight === 'number') {
+            parts.push(`⚡ Founder Signal Weight (YOLO): ${yoloWeight.toFixed(2)}`);
+        }
 
         // Phase 10: Intuition Injection
         const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];

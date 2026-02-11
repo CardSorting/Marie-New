@@ -3,6 +3,7 @@ import { MarieStrategist } from "./MarieStrategist";
 import { MarieAuditor } from "./MarieAuditor";
 import { MarieQASRE } from "./MarieQASRE";
 import { MarieISO9001 } from "./MarieISO9001";
+import { MarieYOLO } from "./MarieYOLO";
 import { MarieProgressTracker } from "../core/MarieProgressTracker";
 
 /**
@@ -15,7 +16,8 @@ export class MarieAgentSwarm {
         private strategist: MarieStrategist,
         private auditor: MarieAuditor,
         private qasre: MarieQASRE,
-        private iso9001: MarieISO9001
+        private iso9001: MarieISO9001,
+        private yolo: MarieYOLO
     ) { }
 
     /**
@@ -43,6 +45,9 @@ export class MarieAgentSwarm {
         await Promise.all([
             // Strategist: Race-to-Consensus
             this.runStrategistEvaluation(turnErrorCount, true),
+
+            // Founder Agent: Decisive trajectory shaping
+            this.runYOLOEvaluation(tracker, messages),
 
             // Auditor: Deep Verification
             this.runAuditorEvaluation(tracker),
@@ -131,6 +136,59 @@ export class MarieAgentSwarm {
         this.strategist.assessTurn(errorCount);
         const strategy = this.council.getStrategy();
         this.council.registerVote('Strategist', strategy, 'Race Consensus Boost', confidence);
+    }
+
+    /**
+     * Founder Agent (MarieYOLO): pushes momentum while respecting structural risk.
+     */
+    private async runYOLOEvaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
+        const snapshot = this.council.getSnapshot();
+        const hotspotCount = Object.values(snapshot.errorHotspots || {}).filter(c => (c as number) > 0).length;
+
+        const decision = await this.yolo.evaluate(messages, this.council.getReadinessContext(), {
+            flowState: snapshot.flowState,
+            successStreak: snapshot.successStreak,
+            totalErrors: this.council.getErrorCount(),
+            hotspotCount
+        });
+
+        let strategy = decision.strategy;
+        let confidence = decision.confidence;
+
+        const highRisk = snapshot.flowState < 35 || this.council.getErrorCount() > 8 || hotspotCount > 4 || this.council.getEntropy() >= 100;
+        const healthyMomentum = snapshot.flowState >= 65 && snapshot.successStreak >= 2 && hotspotCount <= 2;
+
+        if (decision.structuralUncertainty) {
+            strategy = strategy === 'RESEARCH' ? 'RESEARCH' : 'DEBUG';
+            confidence = Math.min(confidence, 1.3);
+        }
+
+        if (highRisk) {
+            strategy = strategy === 'HYPE' ? 'DEBUG' : strategy;
+            confidence = Math.max(0.8, confidence * 0.75);
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `🛡️ YOLO DAMPENED: Risk rails active (flow=${snapshot.flowState}, hotspots=${hotspotCount}).`,
+                elapsedMs: tracker.elapsedMs()
+            });
+        } else if (healthyMomentum && (strategy === 'EXECUTE' || strategy === 'HYPE')) {
+            confidence = Math.min(2.5, confidence + 0.25);
+        }
+
+        if (decision.isContinueDirective && !highRisk && (strategy === 'EXECUTE' || strategy === 'HYPE')) {
+            confidence = Math.min(2.5, confidence + 0.15);
+        }
+
+        const reason = `${decision.reason}${decision.isContinueDirective ? ' | continue-immediately honored' : ''}`;
+        this.council.registerVote('YOLO', strategy, reason, confidence);
+
+        tracker.emitEvent({
+            type: 'reasoning',
+            runId: tracker.getRun().runId,
+            text: `⚡ YOLO DECISION: ${strategy} @ ${confidence.toFixed(2)} (${decision.urgency})`,
+            elapsedMs: tracker.elapsedMs()
+        });
     }
 
     private async runAuditorEvaluation(tracker: MarieProgressTracker): Promise<void> {

@@ -15,7 +15,7 @@ export type CouncilMood = 'AGGRESSIVE' | 'CAUTIOUS' | 'INQUISITIVE' | 'ZEN' | 'E
 export type ErrorCategory = 'SYNTAX' | 'NOT_FOUND' | 'PERMISSION' | 'LOGIC' | 'TIMEOUT' | 'UNKNOWN';
 
 export interface CouncilVote {
-    agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001';
+    agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001' | 'YOLO';
     strategy: CouncilStrategy;
     reason: string;
     timestamp: number;

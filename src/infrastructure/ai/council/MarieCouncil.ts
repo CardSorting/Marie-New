@@ -36,7 +36,7 @@ export class MarieCouncil {
 
     // ── Consensus & Voting ──
 
-    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
+    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001' | 'YOLO', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
         this.consensus.registerVote(agent, strategy, reason, confidence);
         if (this.brain.detectStrategicLoop(this.state.strategyHistory)) {
             this.setStrategy('RESEARCH', 'Strategic Loop (A-B-A-B) detected by Brain.');

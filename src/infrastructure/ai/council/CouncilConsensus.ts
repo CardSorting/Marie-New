@@ -2,13 +2,14 @@ import { CouncilState as StateManager } from './CouncilState';
 import { CouncilVote, CouncilStrategy, CouncilMood } from './MarieCouncilTypes';
 
 export class CouncilConsensus {
-    public agentWeights: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2 };
+    public agentWeights: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2, 'YOLO': 1.7 };
     public agentAccuracy: Record<string, { success: number, total: number }> = {
         'Strategist': { success: 0, total: 0 },
         'Auditor': { success: 0, total: 0 },
         'Engine': { success: 0, total: 0 },
         'QASRE': { success: 0, total: 0 },
-        'ISO9001': { success: 0, total: 0 }
+        'ISO9001': { success: 0, total: 0 },
+        'YOLO': { success: 0, total: 0 }
     };
     public entropyScore: number = 0;
     public lastConsensus: { strategy: CouncilStrategy, weights: Record<string, number> } | null = null;
@@ -16,7 +17,7 @@ export class CouncilConsensus {
 
     constructor(private state: StateManager) { }
 
-    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
+    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001' | 'YOLO', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
         const vote: CouncilVote = {
             agent,
             strategy,
@@ -67,6 +68,20 @@ export class CouncilConsensus {
         for (const v of recentVotes) {
             let baseWeight = (this.agentWeights[v.agent] || 1.0) * (v.confidence || 1.0);
 
+            // Founder momentum policy: YOLO accelerates in healthy conditions, throttles in risk.
+            if (v.agent === 'YOLO') {
+                const flow = this.state.memory.flowState;
+                const totalErrors = this.state.memory.totalErrorCount;
+                const hotspotCount = Object.keys(this.state.memory.errorHotspots || {}).length;
+                const hasEntropyAlert = !!this.state.blackboard.read('highEntropyDetected');
+
+                const healthy = flow >= 65 && totalErrors <= 3 && hotspotCount <= 2 && !hasEntropyAlert;
+                const risky = flow < 35 || totalErrors > 8 || hotspotCount > 4 || hasEntropyAlert;
+
+                if (healthy) baseWeight *= 1.2;
+                if (risky) baseWeight *= 0.65;
+            }
+
             const stats = this.state.strategyStats[v.strategy];
             if (stats && stats.attempts > 3) {
                 const successRate = stats.successes / stats.attempts;
@@ -103,7 +118,7 @@ export class CouncilConsensus {
         const recent = this.state.getRecentVotes(3);
         const winners = recent.filter(v => v.strategy === consensus.strategy);
 
-        for (const agent of ['Engine', 'Strategist', 'Auditor', 'QASRE', 'ISO9001'] as const) {
+        for (const agent of ['Engine', 'Strategist', 'Auditor', 'QASRE', 'ISO9001', 'YOLO'] as const) {
             const stats = this.agentAccuracy[agent];
             stats.total++;
             const supportedWinner = winners.some(v => v.agent === agent);
@@ -112,7 +127,7 @@ export class CouncilConsensus {
             }
 
             const accuracy = stats.success / Math.max(1, stats.total);
-            const base: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2 };
+            const base: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2, 'YOLO': 1.7 };
             this.agentWeights[agent] = (base[agent] || 1.0) * (0.8 + (accuracy * 0.4));
         }
     }
