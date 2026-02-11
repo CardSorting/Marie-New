@@ -55,7 +55,11 @@ export async function readFile(filePath: string, startLine?: number, endLine?: n
             if (stat.size > MAX_READ_SIZE && startLine === undefined && endLine === undefined) {
                 return `Error: File ${filePath} is too large to read entirely (${(stat.size / 1024 / 1024).toFixed(1)} MB). Use line-based reading for large files.`;
             }
-        } catch (e) { /* ignore stat error, readFile will catch it */ }
+        } catch (e: any) {
+            if (e.code !== 'FileNotFound') {
+                console.warn(`[FileService] Stat failed for ${filePath}: ${e.message}`);
+            }
+        }
 
         const uint8Array = await vscode.workspace.fs.readFile(uri);
         if (signal?.aborted) throw new Error(`AbortError: Read of ${filePath} aborted.`);
@@ -172,7 +176,7 @@ export async function searchFiles(query: string, searchPath: string, signal?: Ab
     async function searchDir(dirUri: vscode.Uri, depth: number) {
         if (signal?.aborted) return;
         if (results.length >= MAX_SEARCH_MATCHES) return;
-        if (depth > 5) {
+        if (depth > 25) {
             console.warn(`[FileService] Max recursion depth reached at ${dirUri.fsPath}`);
             return;
         }
@@ -295,8 +299,9 @@ export async function replaceInFile(filePath: string, search: string, replace: s
 export async function listFiles(dirPath: string, signal?: AbortSignal): Promise<string> {
     if (signal?.aborted) throw new Error(`AbortError: List directory ${dirPath} aborted.`);
     const uri = resolvePath(dirPath);
-    const visitedUris = new Set<string>();
+    const lock = getLock(uri.fsPath);
 
+    await lock.acquireRead();
     try {
         const entries = await vscode.workspace.fs.readDirectory(uri);
         const results = await Promise.all(entries.map(async ([name, type]) => {
@@ -317,5 +322,7 @@ export async function listFiles(dirPath: string, signal?: AbortSignal): Promise<
         return results.join('\n') || "Directory is empty.";
     } catch (error) {
         throw new Error(`Failed to list files in ${dirPath}: ${error}`);
+    } finally {
+        lock.releaseRead();
     }
 }

@@ -7148,6 +7148,9 @@ async function readFile(filePath, startLine, endLine, signal) {
         return `Error: File ${filePath} is too large to read entirely (${(stat3.size / 1024 / 1024).toFixed(1)} MB). Use line-based reading for large files.`;
       }
     } catch (e2) {
+      if (e2.code !== "FileNotFound") {
+        console.warn(`[FileService] Stat failed for ${filePath}: ${e2.message}`);
+      }
     }
     const uint8Array = await vscode7.workspace.fs.readFile(uri);
     if (signal?.aborted)
@@ -7239,7 +7242,7 @@ async function searchFiles(query, searchPath, signal) {
       return;
     if (results.length >= MAX_SEARCH_MATCHES)
       return;
-    if (depth > 5) {
+    if (depth > 25) {
       console.warn(`[FileService] Max recursion depth reached at ${dirUri.fsPath}`);
       return;
     }
@@ -7348,7 +7351,8 @@ async function listFiles(dirPath, signal) {
   if (signal?.aborted)
     throw new Error(`AbortError: List directory ${dirPath} aborted.`);
   const uri = resolvePath(dirPath);
-  const visitedUris = /* @__PURE__ */ new Set();
+  const lock = getLock(uri.fsPath);
+  await lock.acquireRead();
   try {
     const entries = await vscode7.workspace.fs.readDirectory(uri);
     const results = await Promise.all(entries.map(async ([name, type]) => {
@@ -7368,6 +7372,8 @@ async function listFiles(dirPath, signal) {
     return results.join("\n") || "Directory is empty.";
   } catch (error) {
     throw new Error(`Failed to list files in ${dirPath}: ${error}`);
+  } finally {
+    lock.releaseRead();
   }
 }
 var vscode7, textDecoder, textEncoder, PathLock, pathLocks, getLock, MAX_SEARCH_MATCHES;
@@ -14027,8 +14033,9 @@ var OpenRouterProvider = class {
   async createMessageStream(params, onUpdate, signal) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12e4);
+    const onAbort = () => controller.abort();
     if (signal)
-      signal.addEventListener("abort", () => controller.abort());
+      signal.addEventListener("abort", onAbort);
     try {
       const response = await fetch(`${this.baseUrl}/chat/completions`, {
         method: "POST",
@@ -14182,6 +14189,8 @@ var OpenRouterProvider = class {
       throw error;
     } finally {
       clearTimeout(timeoutId);
+      if (signal)
+        signal.removeEventListener("abort", onAbort);
     }
   }
   getOpenAiMessages(params) {
@@ -17139,12 +17148,17 @@ async function withRetry(fn, config, context, signal) {
 }
 function sleep3(ms, signal) {
   return new Promise((resolve2, reject) => {
-    const timeout = setTimeout(resolve2, ms);
+    const timeout = setTimeout(() => {
+      if (signal)
+        signal.removeEventListener("abort", abortHandler);
+      resolve2();
+    }, ms);
+    const abortHandler = () => {
+      clearTimeout(timeout);
+      reject(new Error("Operation aborted."));
+    };
     if (signal) {
-      signal.addEventListener("abort", () => {
-        clearTimeout(timeout);
-        reject(new Error("Operation aborted."));
-      }, { once: true });
+      signal.addEventListener("abort", abortHandler, { once: true });
     }
   });
 }
@@ -19916,13 +19930,15 @@ var MarieLockManager = class {
           }
         }
       }, 5e3);
+      let timeoutId;
       const timeout = new Promise(
-        (_2, reject) => setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 3e4)
+        (_2, reject) => timeoutId = setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 3e4)
       );
       try {
         return await Promise.race([promise, timeout]);
       } finally {
         clearInterval(monitorId);
+        clearTimeout(timeoutId);
       }
     };
     if (isWrite) {
@@ -20118,12 +20134,14 @@ var MariePulseService = class {
     this.tracker = tracker;
   }
   heartbeatTimer = null;
+  watchdogTimer = null;
   /**
    * SUB-ATOMIC INTEGRITY: Reactive Lock Recovery
    * If the engine lock is held for >120s, it's likely a zombie turn. Force-release.
    */
   startTurnWatchdog(onRecover) {
-    return setTimeout(() => {
+    this.stopTurnWatchdog();
+    this.watchdogTimer = setTimeout(() => {
       console.error("[MariePulseService] LOCK RECOVERY: AI Engine lock held for >120s. Force-releasing...");
       this.tracker.emitEvent({
         type: "reasoning",
@@ -20133,6 +20151,12 @@ var MariePulseService = class {
       });
       onRecover();
     }, 12e4);
+  }
+  stopTurnWatchdog() {
+    if (this.watchdogTimer) {
+      clearTimeout(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
   }
   /**
    * REASONING HEARTBEAT: Detect AI hangs during streaming.
@@ -20159,6 +20183,7 @@ var MariePulseService = class {
    */
   cleanup() {
     this.stopHeartbeat();
+    this.stopTurnWatchdog();
     MarieGhostService.clearAll();
   }
 };
@@ -20832,6 +20857,12 @@ var MarieProgressTracker = class {
     }
     this.pendingUpdate = false;
     this.internalEmitProgress();
+  }
+  dispose() {
+    if (this.updateDebounceTimer) {
+      clearTimeout(this.updateDebounceTimer);
+      this.updateDebounceTimer = null;
+    }
   }
   emitPassTransition(currentPass, totalPasses, passFocus) {
     this.run.currentPass = currentPass;

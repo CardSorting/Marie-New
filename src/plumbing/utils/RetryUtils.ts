@@ -147,12 +147,18 @@ export async function withRetry<T>(
  */
 function sleep(ms: number, signal?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
-        const timeout = setTimeout(resolve, ms);
+        const timeout = setTimeout(() => {
+            if (signal) signal.removeEventListener('abort', abortHandler);
+            resolve();
+        }, ms);
+
+        const abortHandler = () => {
+            clearTimeout(timeout);
+            reject(new Error("Operation aborted."));
+        };
+
         if (signal) {
-            signal.addEventListener('abort', () => {
-                clearTimeout(timeout);
-                reject(new Error("Operation aborted."));
-            }, { once: true });
+            signal.addEventListener('abort', abortHandler, { once: true });
         }
     });
 }

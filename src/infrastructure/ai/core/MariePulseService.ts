@@ -8,6 +8,7 @@ import { MarieGhostService } from "../../../services/MarieGhostService";
  */
 export class MariePulseService {
     private heartbeatTimer: NodeJS.Timeout | null = null;
+    private watchdogTimer: NodeJS.Timeout | null = null;
 
     constructor(private tracker: MarieProgressTracker) { }
 
@@ -15,8 +16,9 @@ export class MariePulseService {
      * SUB-ATOMIC INTEGRITY: Reactive Lock Recovery
      * If the engine lock is held for >120s, it's likely a zombie turn. Force-release.
      */
-    public startTurnWatchdog(onRecover: () => void): NodeJS.Timeout {
-        return setTimeout(() => {
+    public startTurnWatchdog(onRecover: () => void) {
+        this.stopTurnWatchdog();
+        this.watchdogTimer = setTimeout(() => {
             console.error("[MariePulseService] LOCK RECOVERY: AI Engine lock held for >120s. Force-releasing...");
 
             this.tracker.emitEvent({
@@ -28,6 +30,13 @@ export class MariePulseService {
 
             onRecover();
         }, 120000);
+    }
+
+    public stopTurnWatchdog() {
+        if (this.watchdogTimer) {
+            clearTimeout(this.watchdogTimer);
+            this.watchdogTimer = null;
+        }
     }
 
     /**
@@ -57,6 +66,7 @@ export class MariePulseService {
      */
     public cleanup() {
         this.stopHeartbeat();
+        this.stopTurnWatchdog();
         MarieGhostService.clearAll();
     }
 }

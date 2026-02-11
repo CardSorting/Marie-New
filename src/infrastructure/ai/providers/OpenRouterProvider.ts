@@ -129,7 +129,8 @@ export class OpenRouterProvider implements AIProvider {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 120000);
 
-        if (signal) signal.addEventListener('abort', () => controller.abort());
+        const onAbort = () => controller.abort();
+        if (signal) signal.addEventListener('abort', onAbort);
 
         try {
             const response = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -288,6 +289,7 @@ export class OpenRouterProvider implements AIProvider {
             throw error;
         } finally {
             clearTimeout(timeoutId);
+            if (signal) signal.removeEventListener('abort', onAbort);
         }
     }
 

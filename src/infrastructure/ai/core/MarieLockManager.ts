@@ -45,14 +45,16 @@ export class MarieLockManager {
                 }
             }, 5000);
 
+            let timeoutId: NodeJS.Timeout;
             const timeout = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 30000)
+                timeoutId = setTimeout(() => reject(new Error(`Extreme Stability: Lock Acquisition Timeout on ${target}`)), 30000)
             );
 
             try {
                 return await Promise.race([promise, timeout]);
             } finally {
                 clearInterval(monitorId);
+                clearTimeout(timeoutId!);
             }
         };
 
