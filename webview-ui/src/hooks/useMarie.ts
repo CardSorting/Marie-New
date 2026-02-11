@@ -53,7 +53,8 @@ export function useMarie() {
         if (!Array.isArray(chat.state.messages)) {
             requestAnimationFrame(() => chat.setters.setMessages([]));
         }
-    }, [chat.state.messages, chat.setters.setMessages]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [chat.state.messages]);
 
     // Check project health on wake up
     useEffect(() => {

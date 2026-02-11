@@ -60,14 +60,14 @@ export interface MessageType {
     timestamp: string
     variant?: 'default' | 'thinking' | 'tool-call'
     toolName?: string
-    toolInput?: any
+    toolInput?: unknown
     diff?: { old: string, new: string }
 }
 
 export interface ApprovalRequestPayload {
     requestId: string;
     toolName: string;
-    toolInput: any;
+    toolInput: unknown;
     reasoning?: string;
     activeObjective?: string;
     diff?: { old: string, new: string };
@@ -120,7 +120,7 @@ export interface UIState {
 
 export interface GardenState {
     joyScore: number;
-    projectHealth: any;
+    projectHealth: unknown;
     currentZone: JoyZone;
     achievements: string[];
     lifecycleStage: 'sprout' | 'bloom' | 'compost' | undefined;
