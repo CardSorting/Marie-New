@@ -114,6 +114,7 @@ export type WebviewToExtensionMessage =
     | { type: 'foldCode' }
     | { type: 'openFile'; value: string }
     | { type: 'showDiff'; value: { modified: string; fileName: string } }
+    | { type: 'requestRunState' }
     | { command: 'executeTool'; tool: string; args: unknown }; // Legacy format support or standardization?
 
 export interface ChatState {
@@ -165,4 +166,7 @@ export interface StreamState {
     checkpoint: CheckpointPayload | null;
     runError: string | null;
     activeFilePath: string | undefined;
+    currentPass?: number;
+    totalPasses?: number;
+    passFocus?: string;
 }

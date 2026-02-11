@@ -17,16 +17,25 @@ export function activate(context: vscode.ExtensionContext) {
 
     const joyLogService = new JoyLogService(context);
 
-    // SUB-ATOMIC INTEGRITY: Global Exception Handlers
-    process.on('uncaughtException', (error) => {
+    // SUB-ATOMIC INTEGRITY: Global Exception Handlers (Idempotent)
+    const uncaughtHandler = (error: Error) => {
         console.error('[MarieCritical] Uncaught Exception:', error);
         joyLogService.addAchievement(`🚨 CRITICAL FAULT: ${error.message || 'Unknown exception'}`, -100);
         vscode.window.showErrorMessage(`Marie: A critical fault occurred. Checking logs... 🛠️`);
-    });
-
-    process.on('unhandledRejection', (reason) => {
+    };
+    const unhandledHandler = (reason: any) => {
         console.error('[MarieCritical] Unhandled Rejection:', reason);
         joyLogService.addAchievement(`⚠️ UNHANDLED REJECTION: ${reason}`, -50);
+    };
+
+    process.on('uncaughtException', uncaughtHandler);
+    process.on('unhandledRejection', unhandledHandler);
+
+    context.subscriptions.push({
+        dispose: () => {
+            process.removeListener('uncaughtException', uncaughtHandler);
+            process.removeListener('unhandledRejection', unhandledHandler);
+        }
     });
 
     const joyService = new JoyService(context, joyLogService);

@@ -47,6 +47,9 @@ export interface HandlerContext {
     setCheckpoint: StateSetter<CheckpointPayload | null>;
     setRunError: StateSetter<string | null>;
     setActiveFilePath: StateSetter<string | undefined>;
+    setCurrentPass: StateSetter<number | undefined>;
+    setTotalPasses: StateSetter<number | undefined>;
+    setPassFocus: StateSetter<string | undefined>;
 
     // Garden state setters
     setCurrentZone: StateSetter<JoyZone>;

@@ -65,7 +65,10 @@ export function useChatState() {
 
     // --- Chat state setters ---
     const setMessages = useCallback((val: SetStateAction<MessageType[]>) => {
-        setChat(prev => ({ ...prev, messages: resolveSetStateAction(val, prev.messages) }));
+        setChat(prev => {
+            const next = resolveSetStateAction(val, prev.messages);
+            return { ...prev, messages: Array.isArray(next) ? next : [] };
+        });
     }, []);
 
     const setMarieStatus = useCallback((val: SetStateAction<MarieStatus>) => {
@@ -77,7 +80,10 @@ export function useChatState() {
     }, []);
 
     const setSessions = useCallback((val: SetStateAction<ChatState['sessions']>) => {
-        setChat(prev => ({ ...prev, sessions: resolveSetStateAction(val, prev.sessions) }));
+        setChat(prev => {
+            const next = resolveSetStateAction(val, prev.sessions);
+            return { ...prev, sessions: Array.isArray(next) ? next : [] };
+        });
     }, []);
 
     const setCurrentSessionId = useCallback((val: SetStateAction<string | null>) => {

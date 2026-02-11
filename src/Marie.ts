@@ -22,6 +22,7 @@ export class Marie {
     private currentSessionId: string = 'default';
     private messages: any[] = [];
     private abortController: AbortController | null = null;
+    private currentRun: RunTelemetry | undefined;
 
     constructor(private context: vscode.ExtensionContext, public readonly joyService: JoyService) {
         this.toolRegistry = new ToolRegistry();
@@ -149,6 +150,7 @@ export class Marie {
     }
 
     public async loadSession(id: string): Promise<string> {
+        this.stopGeneration(); // Abort any active run before switching context
         this.currentSessionId = id;
         await this.loadHistory();
         await this.context.workspaceState.update('marie.currentSessionId', id);
@@ -156,6 +158,9 @@ export class Marie {
     }
 
     public async deleteSession(id: string) {
+        if (this.currentSessionId === id) {
+            this.stopGeneration(); // Abort if we're deleting the active session
+        }
         const historyMap = this.context.workspaceState.get<Record<string, any[]>>('marie.sessions') || {};
         delete historyMap[id];
         await this.context.workspaceState.update('marie.sessions', historyMap);
@@ -219,6 +224,7 @@ export class Marie {
         };
 
         const tracker = new MarieProgressTracker(callbacks, run);
+        this.currentRun = run;
         this.automationService.setCurrentRun(run);
 
         // Custom approval requester that bridges to the frontend
@@ -279,6 +285,7 @@ export class Marie {
             return `Error: ${error}`;
         } finally {
             this.abortController = null;
+            this.currentRun = undefined;
         }
     }
 
@@ -354,5 +361,9 @@ export class Marie {
 
     public getCurrentSessionId(): string {
         return this.currentSessionId;
+    }
+
+    public getCurrentRun(): RunTelemetry | undefined {
+        return this.currentRun;
     }
 }

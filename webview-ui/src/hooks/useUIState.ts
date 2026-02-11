@@ -1,4 +1,5 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { vscode } from '../utils/vscode';
 import type { SetStateAction } from 'react';
 import type { UIState } from '../types';
 
@@ -9,7 +10,8 @@ function resolveSetStateAction<T>(val: SetStateAction<T>, prev: T): T {
 
 /** Initial UI state factory */
 function createInitialUIState(): UIState {
-    return {
+    const saved = vscode.getState<{ ui?: UIState }>();
+    return saved?.ui || {
         isClearModalOpen: false,
         isSettingsOpen: false,
         isSessionListOpen: false,
@@ -25,6 +27,12 @@ function createInitialUIState(): UIState {
  */
 export function useUIState() {
     const [ui, setUIState] = useState<UIState>(createInitialUIState());
+
+    // --- Persistence ---
+    useEffect(() => {
+        const existing = vscode.getState<any>() || {};
+        vscode.setState({ ...existing, ui });
+    }, [ui]);
 
     // --- UI state setters ---
     const setIsClearModalOpen = useCallback((val: SetStateAction<boolean>) => {

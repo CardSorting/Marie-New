@@ -6,9 +6,10 @@ interface ObjectiveRoadmapProps {
 }
 
 export function ObjectiveRoadmap({ objectives }: ObjectiveRoadmapProps) {
-    if (!objectives || objectives.length === 0) return null;
+    const safeObjectives = Array.isArray(objectives) ? objectives : [];
+    if (safeObjectives.length === 0) return null;
 
-    const completedCount = objectives.filter(o => o.status === 'completed').length;
+    const completedCount = safeObjectives.filter(o => o.status === 'completed').length;
 
     return (
         <div className="objective-roadmap-container">

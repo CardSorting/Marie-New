@@ -42,7 +42,10 @@ export function useGardenState() {
     }, []);
 
     const setAchievements = useCallback((val: SetStateAction<string[]>) => {
-        setGarden(prev => ({ ...prev, achievements: resolveSetStateAction(val, prev.achievements) }));
+        setGarden(prev => {
+            const next = resolveSetStateAction(val, prev.achievements);
+            return { ...prev, achievements: Array.isArray(next) ? next : [] };
+        });
     }, []);
 
     const setLifecycleStage = useCallback((val: SetStateAction<'sprout' | 'bloom' | 'compost' | undefined>) => {
@@ -54,11 +57,23 @@ export function useGardenState() {
     }, []);
 
     const setPassHistory = useCallback((val: SetStateAction<Array<{ pass: number; summary: string; reflection: string }>>) => {
-        setGarden(prev => ({ ...prev, passHistory: resolveSetStateAction(val, prev.passHistory) }));
+        setGarden(prev => {
+            const next = resolveSetStateAction(val, prev.passHistory);
+            return { ...prev, passHistory: Array.isArray(next) ? next : [] };
+        });
     }, []);
 
     const setGardenMetrics = useCallback((val: SetStateAction<{ cherishedFiles: string[]; releasedDebtCount: number }>) => {
-        setGarden(prev => ({ ...prev, gardenMetrics: resolveSetStateAction(val, prev.gardenMetrics) }));
+        setGarden(prev => {
+            const next = resolveSetStateAction(val, prev.gardenMetrics);
+            return {
+                ...prev,
+                gardenMetrics: {
+                    cherishedFiles: Array.isArray(next?.cherishedFiles) ? next.cherishedFiles : [],
+                    releasedDebtCount: next?.releasedDebtCount ?? 0
+                }
+            };
+        });
     }, []);
 
     // --- Computed setters object for effects ---

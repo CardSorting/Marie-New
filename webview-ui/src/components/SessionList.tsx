@@ -44,7 +44,8 @@ export function SessionList({
     const [editValue, setEditValue] = useState('');
 
     const filteredSessions = useMemo(() => {
-        return sessions.filter(s =>
+        const safeSessions = Array.isArray(sessions) ? sessions : [];
+        return safeSessions.filter(s =>
             s.title.toLowerCase().includes(searchQuery.toLowerCase())
         );
     }, [sessions, searchQuery]);
@@ -63,7 +64,7 @@ export function SessionList({
             'Older': []
         };
 
-        filteredSessions.forEach(session => {
+        (filteredSessions || []).forEach(session => {
             if (session.isPinned) {
                 groups['Pinned'].push(session);
                 return;

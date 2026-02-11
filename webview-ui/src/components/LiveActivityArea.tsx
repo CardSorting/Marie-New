@@ -79,23 +79,19 @@ export const LiveActivityArea = React.memo<LiveActivityAreaProps>(function LiveA
     const [showUpcoming, setShowUpcoming] = useState(false);
 
     const isStreaming = streamStage !== 'idle' && streamStage !== 'done';
-    const hasActivity = progressObjectives.length > 0 || reasoning || checkpoint || runError;
+    const objectives = Array.isArray(progressObjectives) ? progressObjectives : [];
+    const hasActivity = objectives.length > 0 || !!reasoning || !!checkpoint || !!runError;
 
     // Split objectives into three groups
-    const currentObjectives = progressObjectives.filter(o =>
+    const currentObjectives = objectives.filter(o =>
         (o.status === 'in_progress') || (o.id === activeObjectiveId && o.status !== 'completed')
     );
 
-    // Fallback: If no current objective, show the first pending one as current? 
-    // Or just let "Upcoming" hold everything? Let's keep it strict for now.
-    // If nothing is in progress, maybe we assume the first pending is "next up".
-    // Actually, looking at the previous behavior, everything non-completed was "active".
-
-    const upcomingObjectives = progressObjectives.filter(o =>
+    const upcomingObjectives = objectives.filter(o =>
         o.status === 'pending' && o.id !== activeObjectiveId
     );
 
-    const completedObjectives = progressObjectives.filter(o => o.status === 'completed');
+    const completedObjectives = objectives.filter(o => o.status === 'completed');
 
     if (!isStreaming && !hasActivity) return null;
 
@@ -236,7 +232,7 @@ export const LiveActivityArea = React.memo<LiveActivityAreaProps>(function LiveA
                             </div>
                         )}
 
-                        {achievements.length > 0 && (
+                        {Array.isArray(achievements) && achievements.length > 0 && (
                             <div className="achievement-feed">
                                 <div className="achievement-title">Achieved</div>
                                 <ul>

@@ -248,7 +248,7 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                             {role === 'marie' && text && text.includes('walkthrough.md') && (
                                 <div className="narrative-cards-section">
                                     {/* Detect Walkthrough Link Pattern: [link label](file:///path/to/walkthrough.md) */}
-                                    {Array.from(text.matchAll(/\[(.*?)\]\((.*?walkthrough\.md)\)/g)).map((match, idx) => (
+                                    {Array.from((text || '').matchAll(/\[(.*?)\]\((.*?walkthrough\.md)\)/g)).map((match, idx) => (
                                         <WalkthroughCard
                                             key={idx}
                                             title={match[1].replace('walkthrough.md', 'Phase Completion')}

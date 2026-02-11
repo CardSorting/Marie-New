@@ -29,8 +29,8 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
     onSendMessage,
     onNewSession
 }) {
-    // Determine if we should show a skeleton/ghost loader
-    const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+    const safeMessages = Array.isArray(messages) ? messages : [];
+    const lastMsg = safeMessages.length > 0 ? safeMessages[safeMessages.length - 1] : null;
 
     // Optimistic working state: if marieStatus is 'thinking', we are working even if stream hasn't started
     const isMarieWorking = (marieStatus !== 'idle' && stream.streamStage !== 'done') || marieStatus === 'thinking';
@@ -46,8 +46,8 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
             activeFilePath: stream.activeFilePath,
             currentStepLabel: stream.currentStepLabel,
             reasoning: stream.reasoning,
-            activeObjective: stream.progressObjectives.find((o: { id: string }) => o.id === stream.activeObjectiveId)?.label,
-            objectives: stream.progressObjectives,
+            activeObjective: Array.isArray(stream.progressObjectives) ? stream.progressObjectives.find((o: { id: string }) => o.id === stream.activeObjectiveId)?.label : undefined,
+            objectives: Array.isArray(stream.progressObjectives) ? stream.progressObjectives : [],
             elapsedMs: stream.elapsedMs,
             waitingForApproval: stream.waitingForApproval
         };
@@ -59,13 +59,13 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
             ref={messagesListRef}
             onScroll={handleScroll}
         >
-            {messages.length === 0 ? (
+            {safeMessages.length === 0 ? (
                 <WelcomeScreen onAction={onSendMessage} onNewSession={onNewSession} />
             ) : (
                 <>
-                    {messages.map((msg, i) => {
-                        const isLast = i === messages.length - 1;
-                        const prevMsg = i > 0 ? messages[i - 1] : null;
+                    {safeMessages.map((msg, i) => {
+                        const isLast = i === safeMessages.length - 1;
+                        const prevMsg = i > 0 ? safeMessages[i - 1] : null;
                         const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && prevMsg.variant !== 'tool-call' && msg.variant !== 'tool-call');
                         const activeStream = getActiveStream(isLast, msg.role);
 
@@ -96,8 +96,8 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
                                 activeFilePath: stream.activeFilePath,
                                 currentStepLabel: stream.currentStepLabel,
                                 reasoning: stream.reasoning,
-                                activeObjective: stream.progressObjectives.find((o: { id: string }) => o.id === stream.activeObjectiveId)?.label,
-                                objectives: stream.progressObjectives,
+                                activeObjective: Array.isArray(stream.progressObjectives) ? stream.progressObjectives.find((o: { id: string }) => o.id === stream.activeObjectiveId)?.label : undefined,
+                                objectives: Array.isArray(stream.progressObjectives) ? stream.progressObjectives : [],
                                 elapsedMs: stream.elapsedMs,
                                 waitingForApproval: stream.waitingForApproval
                             }}

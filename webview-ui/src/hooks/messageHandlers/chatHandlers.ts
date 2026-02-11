@@ -110,6 +110,12 @@ export function handleOnSessionLoaded(
 ): void {
     const { setMessages, setMarieStatus, triggerSparkles, getCurrentTime } = ctx;
 
+    if (!Array.isArray(message.value)) {
+        console.error('handleOnSessionLoaded: message.value is not an array', message.value);
+        setMessages([]);
+        return;
+    }
+
     const loadedMessages: MessageType[] = message.value.map((m) => {
         let text = '';
         let variant: 'tool-call' | undefined = undefined;

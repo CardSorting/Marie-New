@@ -78,7 +78,10 @@ export function handleOnRunStart(
         setCompletionPercent,
         setProgressContext,
         setAchievements,
-        setActiveFilePath
+        setActiveFilePath,
+        setCurrentPass,
+        setTotalPasses,
+        setPassFocus,
     } = ctx;
 
     setStreamStartedAt(message.value.timestamp);
@@ -100,6 +103,9 @@ export function handleOnRunStart(
     setProgressContext('');
     setAchievements([]);
     setActiveFilePath(undefined);
+    setCurrentPass(undefined);
+    setTotalPasses(undefined);
+    setPassFocus(undefined);
 }
 
 /**
@@ -225,7 +231,10 @@ export function createProgressUpdateHandler(
             setAchievements,
             setActiveFilePath,
             setPassHistory,
-            setGardenMetrics
+            setGardenMetrics,
+            setCurrentPass,
+            setTotalPasses,
+            setPassFocus,
         } = ctx;
 
         const payload = message.value;
@@ -243,6 +252,9 @@ export function createProgressUpdateHandler(
                     setActiveFilePath(buffered.activeFilePath);
                     if (buffered.passHistory) setPassHistory(buffered.passHistory);
                     if (buffered.metrics) setGardenMetrics(buffered.metrics);
+                    setCurrentPass(buffered.isResuming ? undefined : (buffered.passHistory?.length ? buffered.passHistory.length + 1 : 1));
+                    setTotalPasses(15); // Default total passes if not provided by backend
+                    setPassFocus(buffered.passFocus);
                 }
                 timerRef.current = null;
             }, 100); // 100ms throttle for visual stability
@@ -261,4 +273,63 @@ export function handleOnCheckpointState(
     const { setCheckpoint } = ctx;
 
     setCheckpoint(message.value);
+}
+
+/**
+ * Handles full run state synchronization events from the extension.
+ * Populates all stream and garden metrics for a re-joining webview.
+ */
+export function handleOnRunState(
+    message: { value: any },
+    ctx: HandlerContext
+): void {
+    const {
+        setStreamStartedAt,
+        setStreamStage,
+        setStepCount,
+        setToolCount,
+        setProgressObjectives,
+        setActiveObjectiveId,
+        setCompletionPercent,
+        setProgressContext,
+        setAchievements,
+        setActiveFilePath,
+        setCurrentPass,
+        setTotalPasses,
+        setPassFocus,
+        setLifecycleStage,
+        setRitualComplete,
+        setPassHistory,
+        setGardenMetrics,
+    } = ctx;
+
+    const run = message.value;
+    if (!run) return;
+
+    // Stream state
+    if (run.startedAt) setStreamStartedAt(run.startedAt);
+    setStreamStage('thinking'); // Assume thinking if run is active
+    if (run.steps !== undefined) setStepCount(run.steps);
+    if (run.tools !== undefined) setToolCount(run.tools);
+    if (run.objectives) setProgressObjectives(run.objectives);
+    if (run.activeObjectiveId) setActiveObjectiveId(run.activeObjectiveId);
+    if (run.context) setProgressContext(run.context);
+    if (run.activeFilePath) setActiveFilePath(run.activeFilePath);
+
+    // Heuristic completion if not provided
+    const completedCount = run.objectives?.filter((o: any) => o.status === 'completed').length || 0;
+    const totalCount = run.objectives?.length || 1;
+    setCompletionPercent(Math.round((completedCount / totalCount) * 100));
+
+    // Garden/Progress state
+    if (run.achieved) setAchievements(run.achieved);
+    if (run.passFocus) setPassFocus(run.passFocus);
+    if (run.currentPass) setCurrentPass(run.currentPass);
+    if (run.totalPasses) setTotalPasses(run.totalPasses);
+
+    // Fallbacks for garden metrics if present in run object
+    if (run.lifecycleStage) setLifecycleStage(run.lifecycleStage);
+    if (run.ritualComplete !== undefined) setRitualComplete(run.ritualComplete);
+    if (run.passHistory) setPassHistory(run.passHistory);
+    if (run.metrics) setGardenMetrics(run.metrics);
 }

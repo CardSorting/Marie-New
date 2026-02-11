@@ -54,7 +54,10 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         webviewView.webview.options = {
             enableScripts: true,
             localResourceRoots: [this._extensionUri],
-        }
+        };
+
+        // STABILITY: Retain context to prevent UI reset when hidden
+        (webviewView as any).retainContextWhenHidden = true;
 
         webviewView.webview.html = this._getHtmlForWebview(webviewView.webview)
 
@@ -339,6 +342,16 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 case "togglePinSession": {
                     await this._marie.togglePinSession(data.value);
                     await this.refreshSessionList();
+                    break;
+                }
+                case "requestRunState": {
+                    const run = this._marie.getCurrentRun();
+                    if (run) {
+                        this._view?.webview.postMessage({
+                            type: 'onRunState',
+                            value: run
+                        });
+                    }
                     break;
                 }
             }

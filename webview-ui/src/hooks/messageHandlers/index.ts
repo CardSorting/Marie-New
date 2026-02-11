@@ -19,7 +19,8 @@ import {
     handleOnUsageUpdate,
     handleOnRunError,
     createProgressUpdateHandler,
-    handleOnCheckpointState
+    handleOnCheckpointState,
+    handleOnRunState
 } from './streamHandlers';
 import {
     handleOnJoyScore,
@@ -86,6 +87,7 @@ export function createHandlerRegistry(
         onRunError: handleOnRunError as MessageHandlerFn,
         onProgressUpdate: handleOnProgressUpdate as MessageHandlerFn,
         onCheckpointState: handleOnCheckpointState as MessageHandlerFn,
+        onRunState: handleOnRunState as MessageHandlerFn,
 
         // Garden/joy handlers
         onJoyScore: handleOnJoyScore as MessageHandlerFn,

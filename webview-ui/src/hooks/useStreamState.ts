@@ -1,4 +1,5 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
+import { vscode } from '../utils/vscode';
 import type { SetStateAction } from 'react';
 import type { StreamState, StreamStage, CheckpointPayload, ProgressObjective } from '../types';
 
@@ -9,7 +10,8 @@ function resolveSetStateAction<T>(val: SetStateAction<T>, prev: T): T {
 
 /** Initial stream state factory */
 function createInitialStreamState(): StreamState {
-    return {
+    const saved = vscode.getState<{ stream?: StreamState }>();
+    return saved?.stream || {
         streamStage: 'idle',
         streamStartedAt: null,
         stepCount: 0,
@@ -24,6 +26,9 @@ function createInitialStreamState(): StreamState {
         checkpoint: null,
         runError: null,
         activeFilePath: undefined,
+        currentPass: undefined,
+        totalPasses: undefined,
+        passFocus: undefined,
     };
 }
 
@@ -33,6 +38,19 @@ function createInitialStreamState(): StreamState {
  */
 export function useStreamState() {
     const [stream, setStream] = useState<StreamState>(createInitialStreamState());
+
+    // --- Persistence ---
+    useEffect(() => {
+        const existing = vscode.getState<any>() || {};
+        vscode.setState({ ...existing, stream });
+    }, [stream]);
+
+    // --- Re-sync with Extension Host ---
+    useEffect(() => {
+        // When the hook mounts, if we're not idle, we might have had a crash/reload
+        // Or we just want to pulse the backend to get the latest snapshot
+        vscode.postMessage({ type: 'requestRunState' });
+    }, []);
 
     // --- Stream state setters ---
     const setStreamStage = useCallback((val: SetStateAction<StreamStage>) => {
@@ -64,7 +82,10 @@ export function useStreamState() {
     }, []);
 
     const setProgressObjectives = useCallback((val: SetStateAction<ProgressObjective[]>) => {
-        setStream(prev => ({ ...prev, progressObjectives: resolveSetStateAction(val, prev.progressObjectives) }));
+        setStream(prev => {
+            const next = resolveSetStateAction(val, prev.progressObjectives);
+            return { ...prev, progressObjectives: Array.isArray(next) ? next : [] };
+        });
     }, []);
 
     const setActiveObjectiveId = useCallback((val: SetStateAction<string | undefined>) => {
@@ -91,6 +112,18 @@ export function useStreamState() {
         setStream(prev => ({ ...prev, activeFilePath: resolveSetStateAction(val, prev.activeFilePath) }));
     }, []);
 
+    const setCurrentPass = useCallback((val: SetStateAction<number | undefined>) => {
+        setStream(prev => ({ ...prev, currentPass: resolveSetStateAction(val, prev.currentPass) }));
+    }, []);
+
+    const setTotalPasses = useCallback((val: SetStateAction<number | undefined>) => {
+        setStream(prev => ({ ...prev, totalPasses: resolveSetStateAction(val, prev.totalPasses) }));
+    }, []);
+
+    const setPassFocus = useCallback((val: SetStateAction<string | undefined>) => {
+        setStream(prev => ({ ...prev, passFocus: resolveSetStateAction(val, prev.passFocus) }));
+    }, []);
+
     // --- Computed setters object for effects ---
     const setters = useMemo(() => ({
         setStreamStage,
@@ -107,6 +140,9 @@ export function useStreamState() {
         setCheckpoint,
         setRunError,
         setActiveFilePath,
+        setCurrentPass,
+        setTotalPasses,
+        setPassFocus,
     }), [
         setStreamStage,
         setStreamStartedAt,
@@ -122,6 +158,9 @@ export function useStreamState() {
         setCheckpoint,
         setRunError,
         setActiveFilePath,
+        setCurrentPass,
+        setTotalPasses,
+        setPassFocus,
     ]);
 
     // --- State output for components ---

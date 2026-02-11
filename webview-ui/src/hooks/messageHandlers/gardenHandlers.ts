@@ -28,6 +28,7 @@ export function handleOnJoyScore(
 ): void {
     const { setJoyScore } = ctx;
 
+    if (!message.value) return;
     setJoyScore(message.value.score);
 }
 
@@ -53,6 +54,7 @@ export function handleOnRitualUpdate(
 ): void {
     const { setLifecycleStage, setRitualComplete } = ctx;
     const event = message.value;
+    if (!event) return;
 
     if (event.lifecycleStage) {
         setLifecycleStage(event.lifecycleStage);

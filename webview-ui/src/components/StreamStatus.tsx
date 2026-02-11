@@ -163,12 +163,12 @@ export function StreamStatus({
                         </div>
                     )}
                     <div className="mini-stats">
-                        {mode === 'global' && metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
+                        {mode === 'global' && metrics && (Array.isArray(metrics.cherishedFiles) && metrics.cherishedFiles.length > 0 || (metrics.releasedDebtCount || 0) > 0) && (
                             <div className="mini-garden-growth">
-                                {metrics.cherishedFiles.length > 0 && (
+                                {Array.isArray(metrics.cherishedFiles) && metrics.cherishedFiles.length > 0 && (
                                     <span className="mini-stat cherished" title={`Cherished: ${metrics.cherishedFiles.length}`}>🌱{metrics.cherishedFiles.length}</span>
                                 )}
-                                {metrics.releasedDebtCount > 0 && (
+                                {(metrics.releasedDebtCount || 0) > 0 && (
                                     <span className="mini-stat released" title="Released Debt">🍂{metrics.releasedDebtCount}</span>
                                 )}
                             </div>
@@ -258,15 +258,15 @@ export function StreamStatus({
             )}
 
             <div className="stream-stats">
-                {mode === 'global' && metrics && (metrics.cherishedFiles.length > 0 || metrics.releasedDebtCount > 0) && (
+                {mode === 'global' && metrics && (Array.isArray(metrics.cherishedFiles) && metrics.cherishedFiles.length > 0 || (metrics.releasedDebtCount || 0) > 0) && (
                     <div className="garden-growth-stats">
-                        {metrics.cherishedFiles.length > 0 && (
+                        {Array.isArray(metrics.cherishedFiles) && metrics.cherishedFiles.length > 0 && (
                             <div className="stat-chip cherished" title={`Cherished: ${metrics.cherishedFiles.join(', ')}`}>
                                 <span className="stat-label">🌱 Cherished</span>
                                 <span className="stat-value">{metrics.cherishedFiles.length}</span>
                             </div>
                         )}
-                        {metrics.releasedDebtCount > 0 && (
+                        {(metrics.releasedDebtCount || 0) > 0 && (
                             <div className="stat-chip released" title="Technical debt released">
                                 <span className="stat-label">🍂 Released</span>
                                 <span className="stat-value">{metrics.releasedDebtCount}</span>

@@ -39,7 +39,7 @@ export const ProjectVitality: React.FC<ProjectVitalityProps> = ({ health, onClos
                     <button className="close-dashboard" onClick={handleClose}>×</button>
                 </div>
 
-                {!health.isJoyful && (
+                {!health?.isJoyful && (
                     <div className="genesis-banner reveal-item-1" style={{
                         background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)',
                         padding: '15px',
@@ -113,9 +113,9 @@ export const ProjectVitality: React.FC<ProjectVitalityProps> = ({ health, onClos
                 <div className="gratitude-log-section reveal-item-4">
                     <h3>Marie's Whispers</h3>
                     <div className="v-log-list" style={{ marginBottom: '20px' }}>
-                        {((health.migrationAlerts && health.migrationAlerts.length > 0) || (health.clusteringAlerts && health.clusteringAlerts.length > 0) || !health.isJoyful) ? (
+                        {((health?.migrationAlerts && health.migrationAlerts.length > 0) || (health?.clusteringAlerts && health.clusteringAlerts.length > 0) || !health?.isJoyful) ? (
                             <>
-                                {!health.isJoyful && (
+                                {!health?.isJoyful && (
                                     <div className="v-log-item" style={{ borderLeft: '2px solid #ef4444' }}>
                                         <span className="v-log-icon">❗</span>
                                         <div className="v-log-content">
@@ -137,7 +137,7 @@ export const ProjectVitality: React.FC<ProjectVitalityProps> = ({ health, onClos
                                         <div className="v-log-content">
                                             <p><strong>{alert.zone} zone scaling</strong>: {alert.reason}</p>
                                             <div style={{ display: 'flex', gap: '5px', marginTop: '5px' }}>
-                                                {alert.suggestedClusters.map(c => <span key={c} style={{ fontSize: '0.6rem', background: 'rgba(59, 130, 246, 0.2)', padding: '2px 6px', borderRadius: '10px' }}>/{c}</span>)}
+                                                {(alert.suggestedClusters || []).map(c => <span key={c} style={{ fontSize: '0.6rem', background: 'rgba(59, 130, 246, 0.2)', padding: '2px 6px', borderRadius: '10px' }}>/{c}</span>)}
                                             </div>
                                         </div>
                                     </div>
@@ -150,7 +150,7 @@ export const ProjectVitality: React.FC<ProjectVitalityProps> = ({ health, onClos
 
                     <h3>Recent Tidying Rituals</h3>
                     <div className="v-log-list">
-                        {health.log.map((item) => (
+                        {(health?.log || []).map((item) => (
                             <div key={item.id} className="v-log-item">
                                 <span className="v-log-icon">✨</span>
                                 <div className="v-log-content">
