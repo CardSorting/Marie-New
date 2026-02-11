@@ -14,6 +14,8 @@ import { MarieCouncil } from "../council/MarieCouncil";
 import { StringUtils } from "../../../plumbing/utils/StringUtils";
 import { MarieResponse } from "./MarieResponse";
 import { MarieAgentSwarm } from "../agents/MarieAgentSwarm";
+import { MarieQASRE } from "../agents/MarieQASRE";
+import { MarieISO9001 } from "../agents/MarieISO9001";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.
@@ -35,7 +37,13 @@ export class MarieEngine {
         this.council = new MarieCouncil();
         this.scribe = new MarieScribe(provider, this.council);
         this.strategist = new MarieStrategist(this.council);
-        this.swarm = new MarieAgentSwarm(this.council, this.strategist, new MarieAuditor(provider, toolRegistry, approvalRequester, this.council));
+        this.swarm = new MarieAgentSwarm(
+            this.council,
+            this.strategist,
+            new MarieAuditor(provider, toolRegistry, approvalRequester, this.council),
+            new MarieQASRE(provider, this.council),
+            new MarieISO9001(provider)
+        );
     }
 
     public async chatLoop(

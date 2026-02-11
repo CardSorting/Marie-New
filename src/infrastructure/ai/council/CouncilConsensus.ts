@@ -2,11 +2,13 @@ import { CouncilState as StateManager } from './CouncilState';
 import { CouncilVote, CouncilStrategy, CouncilMood } from './MarieCouncilTypes';
 
 export class CouncilConsensus {
-    public agentWeights: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0 };
+    public agentWeights: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2 };
     public agentAccuracy: Record<string, { success: number, total: number }> = {
         'Strategist': { success: 0, total: 0 },
         'Auditor': { success: 0, total: 0 },
-        'Engine': { success: 0, total: 0 }
+        'Engine': { success: 0, total: 0 },
+        'QASRE': { success: 0, total: 0 },
+        'ISO9001': { success: 0, total: 0 }
     };
     public entropyScore: number = 0;
     public lastConsensus: { strategy: CouncilStrategy, weights: Record<string, number> } | null = null;
@@ -14,7 +16,7 @@ export class CouncilConsensus {
 
     constructor(private state: StateManager) { }
 
-    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
+    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
         const vote: CouncilVote = {
             agent,
             strategy,
@@ -101,7 +103,7 @@ export class CouncilConsensus {
         const recent = this.state.getRecentVotes(3);
         const winners = recent.filter(v => v.strategy === consensus.strategy);
 
-        for (const agent of ['Engine', 'Strategist', 'Auditor'] as const) {
+        for (const agent of ['Engine', 'Strategist', 'Auditor', 'QASRE', 'ISO9001'] as const) {
             const stats = this.agentAccuracy[agent];
             stats.total++;
             const supportedWinner = winners.some(v => v.agent === agent);
@@ -110,8 +112,8 @@ export class CouncilConsensus {
             }
 
             const accuracy = stats.success / Math.max(1, stats.total);
-            const base = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0 }[agent];
-            this.agentWeights[agent] = base * (0.8 + (accuracy * 0.4));
+            const base: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2 };
+            this.agentWeights[agent] = (base[agent] || 1.0) * (0.8 + (accuracy * 0.4));
         }
     }
 }

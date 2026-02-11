@@ -1,6 +1,8 @@
 import { MarieCouncil } from "../council/MarieCouncil";
 import { MarieStrategist } from "./MarieStrategist";
 import { MarieAuditor } from "./MarieAuditor";
+import { MarieQASRE } from "./MarieQASRE";
+import { MarieISO9001 } from "./MarieISO9001";
 import { MarieProgressTracker } from "../core/MarieProgressTracker";
 
 /**
@@ -11,7 +13,9 @@ export class MarieAgentSwarm {
     constructor(
         private council: MarieCouncil,
         private strategist: MarieStrategist,
-        private auditor: MarieAuditor
+        private auditor: MarieAuditor,
+        private qasre: MarieQASRE,
+        private iso9001: MarieISO9001
     ) { }
 
     /**
@@ -48,6 +52,15 @@ export class MarieAgentSwarm {
 
             // Neuro-Critique: Logic Consistency Check
             this.runNeuroCritique(tracker),
+
+            // QASRE: Quality Assurance + Sanity Check
+            this.runQASREEvaluation(tracker, messages),
+
+            // ISO9001: Readiness Check
+            this.runISO9001Evaluation(tracker, messages),
+
+            // Wiring Integrity: Deep Heuristic (Parallel)
+            this.runWiringIntegrityCheck(tracker),
 
             // Intuition Pulse (Async)
             (async () => {
@@ -107,6 +120,13 @@ export class MarieAgentSwarm {
     }
 
     private async runStrategistEvaluation(errorCount: number, highConfidence: boolean = false): Promise<void> {
+        const lastVeto = this.council.blackboard.read('lastVeto');
+        if (lastVeto) {
+            this.council.registerVote('Strategist', 'DEBUG', `Recovery mode: addressing previous veto: ${lastVeto.substring(0, 50)}...`, 1.5);
+            // Clear once ack'd by vote
+            this.council.blackboard.write('lastVeto', '');
+        }
+
         const confidence = highConfidence ? 2.0 : 1.0;
         this.strategist.assessTurn(errorCount);
         const strategy = this.council.getStrategy();
@@ -190,6 +210,87 @@ export class MarieAgentSwarm {
 
                 // Active Self-Healing: Persist critique for the next turn
                 this.council.blackboard.write('activeCritique', critique);
+            }
+        }
+    }
+
+    /**
+     * Phase 11: QA + Sanity Evaluation (Parallel)
+     */
+    private async runQASREEvaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
+        const snapshot = this.council.getSnapshot();
+        const wasModified = (snapshot as any).writtenFiles?.size > 0;
+        if (wasModified || snapshot.flowState > 50 || snapshot.successStreak > 2) {
+            const context = this.council.getRecentChangesSummary();
+            const evaluation = await this.qasre.evaluate(messages, context);
+
+            if (evaluation && !evaluation.includes("No action recommended")) {
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `🧹 QASRE SANITY GUARD: ${evaluation.split('\n')[0]}`,
+                    elapsedMs: tracker.elapsedMs()
+                });
+
+                // QASRE Veto: If risk is high, force DEBUG mode
+                if (evaluation.includes("RISK: HIGH") || evaluation.includes("CRITICAL")) {
+                    this.council.registerVote('QASRE', 'DEBUG', `QASRE VETO: High Risk Detected.`, 2.5);
+                    this.council.setMood('DOUBT');
+                    this.council.blackboard.write('lastVeto', evaluation);
+                } else {
+                    this.council.registerVote('QASRE', 'DEBUG', `QASRE: ${evaluation.substring(0, 100)}`, 1.2);
+                }
+            }
+        }
+    }
+
+    /**
+     * Phase 11: ISO9001 Readiness Evaluation (Parallel)
+     */
+    private async runISO9001Evaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
+        const snapshot = this.council.getSnapshot();
+        // Trigger ISO check when nearing completion or after any file modification
+        const wasModified = snapshot.writtenFiles.size > 0;
+        if (wasModified || snapshot.flowState < 40 || tracker.getRun().objectives.every(o => o.status === 'completed')) {
+            const context = this.council.getReadinessContext();
+            const verification = await this.iso9001.verifyReadiness(messages, context);
+
+            if (verification) {
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `🧠 ISO9001 READINESS: ${verification.split('\n')[0]}`,
+                    elapsedMs: tracker.elapsedMs()
+                });
+
+                if (verification.includes("Stop Signal: YES")) {
+                    this.council.registerVote('ISO9001', 'HYPE', 'ISO9001: Work is stable. Stop Signal: YES.', 2.0);
+                    this.council.setMood('STABLE');
+                } else if (verification.includes("Stop Signal: NO") || verification.includes("Build Risk: High")) {
+                    this.council.registerVote('ISO9001', 'DEBUG', 'ISO9001: Readiness check failed or risk detected.', 2.0);
+                    this.council.setMood('CAUTIOUS');
+                }
+            }
+        }
+    }
+
+    /**
+     * Phase 18: Lightweight Wiring Integrity Check
+     */
+    private async runWiringIntegrityCheck(tracker: MarieProgressTracker): Promise<void> {
+        const snapshot = this.council.getSnapshot();
+        const writtenFiles = Array.from((snapshot as any).writtenFiles || []);
+
+        for (const file of writtenFiles as string[]) {
+            // Placeholder for deep wiring check
+            // In a real turn, the agent itself would have run grep/find
+            // but here we can add a check if we suspect broken glue.
+            if (file.endsWith('.ts') && !file.includes('index.ts')) {
+                // If it's a new component, we check if it's referenced
+                const exports = this.council.blackboard.read(`exports:${file}`);
+                if (exports && !this.council.blackboard.read(`referenced:${file}`)) {
+                    this.council.recordWiringAlert(`Potential loose end: ${file} has exports but no references found.`);
+                }
             }
         }
     }

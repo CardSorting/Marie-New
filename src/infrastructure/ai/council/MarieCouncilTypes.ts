@@ -15,7 +15,7 @@ export type CouncilMood = 'AGGRESSIVE' | 'CAUTIOUS' | 'INQUISITIVE' | 'ZEN' | 'E
 export type ErrorCategory = 'SYNTAX' | 'NOT_FOUND' | 'PERMISSION' | 'LOGIC' | 'TIMEOUT' | 'UNKNOWN';
 
 export interface CouncilVote {
-    agent: 'Engine' | 'Strategist' | 'Auditor';
+    agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001';
     strategy: CouncilStrategy;
     reason: string;
     timestamp: number;
@@ -33,6 +33,9 @@ export interface HiveMemory {
     toolExecutions: ToolExecution[]; // Rich execution records with duration + success
     successStreak: number; // Current consecutive success count (combo from Council's perspective)
     shakyResponseDensity: number; // 0-1 score indicating how often the model fails constraints
+    writtenFiles: Set<string>;
+    actionDiffs: Map<string, string>;
+    wiringAlerts: string[];
 }
 
 export interface BlackboardRoutine {

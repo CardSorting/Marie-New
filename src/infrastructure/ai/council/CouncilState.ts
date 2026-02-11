@@ -11,7 +11,10 @@ export class CouncilState {
         toolHistory: [],
         toolExecutions: [],
         successStreak: 0,
-        shakyResponseDensity: 0
+        shakyResponseDensity: 0,
+        writtenFiles: new Set<string>(),
+        actionDiffs: new Map<string, string>(),
+        wiringAlerts: []
     };
 
     public votes: (CouncilVote | null)[] = new Array(50).fill(null);
@@ -83,5 +86,10 @@ export class CouncilState {
             if (v) result.push(v);
         }
         return result;
+    }
+
+    public recordFileWrite(filePath: string, diffSummary: string) {
+        this.memory.writtenFiles.add(filePath);
+        this.memory.actionDiffs.set(filePath, diffSummary);
     }
 }

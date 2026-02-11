@@ -36,7 +36,7 @@ export class MarieCouncil {
 
     // ── Consensus & Voting ──
 
-    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
+    public registerVote(agent: 'Engine' | 'Strategist' | 'Auditor' | 'QASRE' | 'ISO9001', strategy: CouncilStrategy, reason: string, confidence: number = 1.0) {
         this.consensus.registerVote(agent, strategy, reason, confidence);
         if (this.brain.detectStrategicLoop(this.state.strategyHistory)) {
             this.setStrategy('RESEARCH', 'Strategic Loop (A-B-A-B) detected by Brain.');
@@ -111,6 +111,11 @@ export class MarieCouncil {
             this.recordError('TOOL_FAILURE', `Error on ${filePath}`, filePath);
         }
 
+        // Phase 13: Harvest Diffs for QASRE
+        if (success && filePath && ['write_to_file', 'replace_file_content', 'multi_replace_file_content'].includes(name)) {
+            this.state.recordFileWrite(filePath, `Modified ${name} with positive duration.`);
+        }
+
         if (this.state.memory.toolExecutions.length > 110) {
             this.state.memory.toolExecutions.splice(0, this.state.memory.toolExecutions.length - 100);
         }
@@ -157,6 +162,7 @@ export class MarieCouncil {
             recoveryPatterns: Array.from(this.state.recoveryPatterns.values()),
             sessionScore: this.brain.calculateSessionScore(),
             recentFiles: this.getRecentFiles(),
+            writtenFiles: this.state.memory.writtenFiles,
             toolHistoryLength: this.state.memory.toolHistory.length,
             moodHistory: this.state.moodHistory
         };
@@ -292,5 +298,43 @@ export class MarieCouncil {
             patterns.push(pattern);
             this.state.intuition.set(file, patterns.slice(-5));
         }
+    }
+
+    public recordWiringAlert(alert: string) {
+        if (!this.state.memory.wiringAlerts.includes(alert)) {
+            this.state.memory.wiringAlerts.push(alert);
+        }
+    }
+
+    /**
+     * Retrieves a summary of recent file changes for the QASRE agent.
+     */
+    public getRecentChangesSummary(): string {
+        const writtenFiles = this.state.memory.writtenFiles;
+        if (!writtenFiles || writtenFiles.size === 0) return "No files were actually modified in this turn.";
+
+        const diffs = Array.from(writtenFiles).map(f => {
+            const summary = this.state.memory.actionDiffs.get(f) || "Changes applied.";
+            return `- ${f}: ${summary}`;
+        });
+
+        return `CONCRETE CHANGES SUMMARY:\n${diffs.join('\n')}`;
+    }
+
+    /**
+     * Determines if the session is stable enough to stop (ISO9001 logic).
+     */
+    public getReadinessContext(): string {
+        const snapshot = this.getSnapshot();
+        const writtenFiles = Array.from(this.state.memory.writtenFiles || []);
+        const wiringAlerts = this.state.memory.wiringAlerts;
+
+        return `READINESS AUDIT:
+- Flow State: ${snapshot.flowState}
+- Success Streak: ${snapshot.successStreak}
+- Total Errors: ${this.getErrorCount()}
+- Modified Files: ${writtenFiles.join(', ') || 'None'}
+- Wiring Alerts: ${wiringAlerts.length > 0 ? wiringAlerts.join('; ') : 'All systems wired.'}
+- Recent Strategy: ${snapshot.strategy}`;
     }
 }
