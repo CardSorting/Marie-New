@@ -10,8 +10,11 @@ import { MarieGhostService } from "../../../services/MarieGhostService";
 export class MarieEventDispatcher {
     private toolNames = new Map<string, string>();
     private pendingContent: string = '';
+    private pendingToolDeltas: Map<string, string> = new Map();
     private throttleTimer: NodeJS.Timeout | null = null;
+    private toolThrottleTimer: NodeJS.Timeout | null = null;
     private readonly THROTTLE_MS = 50;
+    private readonly TOOL_THROTTLE_MS = 100;
 
     constructor(private tracker: MarieProgressTracker) { }
 
@@ -29,7 +32,7 @@ export class MarieEventDispatcher {
                 break;
 
             case 'tool_call_delta':
-                this.activeToolDelta(event, run);
+                this.handleToolDelta(event, run);
                 break;
 
             case 'usage':
@@ -108,6 +111,52 @@ export class MarieEventDispatcher {
     public clear() {
         this.toolNames.clear();
         this.flushContent();
+        this.flushToolDeltas();
+    }
+
+    private handleToolDelta(event: any, run: any) {
+        if (!event.argumentsDelta) return;
+
+        const id = event.id || 'default';
+        if (event.name && !this.toolNames.has(id)) {
+            this.toolNames.set(id, event.name);
+        }
+
+        const current = this.pendingToolDeltas.get(id) || '';
+        this.pendingToolDeltas.set(id, current + event.argumentsDelta);
+
+        if (!this.toolThrottleTimer) {
+            this.toolThrottleTimer = setTimeout(() => {
+                this.flushToolDeltas();
+            }, this.TOOL_THROTTLE_MS);
+        }
+    }
+
+    private flushToolDeltas() {
+        const run = this.tracker.getRun();
+        for (const [id, delta] of this.pendingToolDeltas.entries()) {
+            const name = this.toolNames.get(id) || '';
+
+            this.tracker.emitEvent({
+                type: 'tool_delta',
+                runId: run.runId,
+                name: name,
+                inputDelta: delta,
+                elapsedMs: this.tracker.elapsedMs(),
+            });
+
+            MarieGhostService.handleDelta(id, name, delta);
+
+            if (delta.includes('path') || delta.includes('file')) {
+                const pathMatch = delta.match(/"path"\s*:\s*"([^"]*)"/);
+                if (pathMatch) {
+                    run.activeFilePath = pathMatch[1];
+                    this.tracker.emitProgressUpdate();
+                }
+            }
+        }
+        this.pendingToolDeltas.clear();
+        this.toolThrottleTimer = null;
     }
 
     private updateStage(event: any) {

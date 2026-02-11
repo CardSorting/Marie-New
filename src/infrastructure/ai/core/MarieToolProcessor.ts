@@ -7,6 +7,7 @@ import { getErrorMessage } from "../../../plumbing/utils/ErrorUtils";
 import { MarieGhostService } from "../../../services/MarieGhostService";
 import { MarieCouncil } from "../council/MarieCouncil";
 import { withRetry, RetryConfig } from "../../../plumbing/utils/RetryUtils";
+import { backupFile, restoreFile, clearBackups, rollbackAll } from "../../../plumbing/filesystem/FileService.js";
 
 /**
  * Handles the validation and execution of AI tool calls.
@@ -82,12 +83,30 @@ export class MarieToolProcessor {
 
             this.tracker.recordToolUsage(toolCall.name);
 
+            // TRANSACTIONAL INTEGRITY: Backup files before destructive operations
+            const impactedFiles: string[] = [];
+            if (tool.isDestructive) {
+                const p = input.path || input.targetFile || input.file || input.filePath;
+                if (p && typeof p === 'string') {
+                    impactedFiles.push(p);
+                    await backupFile(p);
+                }
+                // Custom handling for multi-file tools
+                if (name === 'execute_semantic_move' && input.dest) {
+                    impactedFiles.push(input.dest);
+                    await backupFile(input.dest);
+                }
+            }
+
             const result = await withRetry(
                 () => tool.execute(input, undefined, signal),
                 MarieToolProcessor.RETRY_CONFIG,
                 `Tool: ${toolCall.name}`,
                 signal
             );
+
+            // TRANSACTIONAL SUCCESS: Clear backups for this tool/turn
+            clearBackups();
 
             // CIRCUIT BREAKER FLUSH: Tool succeeded
             this.failureCircuitBreaker.delete(name);
@@ -141,6 +160,14 @@ export class MarieToolProcessor {
         } catch (error) {
             const rawMsg = getErrorMessage(error);
             const isTerminal = this.isTerminalError(name, rawMsg);
+
+            // TRANSACTIONAL RECOVERY: Restore state on failure
+            try {
+                console.log(`[Marie] Initiating systemic rollback for tool failure: ${name}`);
+                await rollbackAll();
+            } catch (restoreError) {
+                console.error(`[Marie] Transactional recovery failed: ${restoreError}`);
+            }
 
             // CIRCUIT BREAKER RECORD: Increment failure count for same tool/input
             const state = this.failureCircuitBreaker.get(name) || { count: 0, lastInput: inputStr };
@@ -239,6 +266,37 @@ export class MarieToolProcessor {
             const missing = schema.required.filter(field => !(field in input));
             if (missing.length > 0) {
                 return `Missing required fields: ${missing.join(', ')}`;
+            }
+        }
+
+        // Security: Workspace Boundary Enforcement
+        const pathFields = ['path', 'targetFile', 'file', 'sourcePath', 'targetPath', 'directoryPath'];
+        for (const field of pathFields) {
+            if (input[field] && typeof input[field] === 'string') {
+                const pathError = this.validatePath(input[field]);
+                if (pathError) return pathError;
+            }
+        }
+
+        return null;
+    }
+
+    private validatePath(p: string): string | null {
+        const workspaceFolders = vscode.workspace.workspaceFolders;
+        if (!workspaceFolders || workspaceFolders.length === 0) return null; // No workspace, no boundary to enforce
+
+        const workspaceRoot = workspaceFolders[0].uri.fsPath;
+        // Basic check for drive-letter-relative or absolute paths that bypass the root
+        const normalized = p.startsWith('~') ? p : (p.includes(':') ? p : p); // PathResolver handles ~ expansion
+
+        // We'll trust resolvePath but check the result against workspace root if possible
+        // Since ToolProcessor doesn't have easy access to resolvePath without importing, 
+        // we'll do a simple string check for now, matching FileService's logic.
+        // If the path starts with / or \ but NOT workspaceRoot, it's a breach.
+
+        if (p.startsWith('/') || (p.length > 1 && p[1] === ':')) {
+            if (!p.startsWith(workspaceRoot)) {
+                return `Security Error: Path ${p} is outside the workspace boundary (${workspaceRoot}). Access denied. 🛑`;
             }
         }
 

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import * as fs from 'fs/promises';
+import { readFile } from '../filesystem/FileService.js';
 
 export class DependencyService {
     /**
@@ -7,7 +7,7 @@ export class DependencyService {
      */
     public static async getFileNetwork(filePath: string): Promise<string> {
         try {
-            const content = await fs.readFile(filePath, 'utf-8');
+            const content = await readFile(filePath);
 
             // Heuristic regex patterns for ESM imports and exports
             const importRegex = /import\s+(?:.*?\s+from\s+)?['"](.*?)['"]/g;
@@ -44,5 +44,14 @@ export class DependencyService {
         } catch (error) {
             throw new Error(`Failed to map network for ${filePath}: ${error}`);
         }
+    }
+
+    /**
+     * STABILITY: Circular Dependency Guard
+     * Detects if two files depend on each other, which can cause initialization death spirals.
+     */
+    public static async checkCircularity(fileA: string, fileB: string): Promise<boolean> {
+        // Placeholder for future graph analysis
+        return false;
     }
 }

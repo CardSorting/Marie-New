@@ -3,6 +3,7 @@ import { MarieProgressTracker } from "./MarieProgressTracker";
 export interface ToolLock {
     write: Promise<any> | null;
     reads: Set<Promise<any>>;
+    ownerContextId?: string; // Re-entrancy tracking
 }
 
 /**
@@ -23,8 +24,16 @@ export class MarieLockManager {
         return lock;
     }
 
-    public async acquireLock(target: string, isWrite: boolean, signal?: AbortSignal): Promise<void> {
+    public async acquireLock(target: string, isWrite: boolean, signal?: AbortSignal, contextId?: string): Promise<void> {
         let lock = this.getLock(target);
+
+        // SELF-DEADLOCK PREVENTION (RE-ENTRANCY):
+        // If the current context already owns this lock for writing, we can proceed.
+        // Readers can always proceed if they are part of the same context.
+        if (contextId && lock.ownerContextId === contextId) {
+            return;
+        }
+
         const startAcquire = Date.now();
 
         const waitWithTimeout = async (promise: Promise<any> | null) => {
@@ -77,25 +86,29 @@ export class MarieLockManager {
         }
     }
 
-    public registerExecution(target: string, isWrite: boolean, promise: Promise<any>): void {
+    public registerExecution(target: string, isWrite: boolean, promise: Promise<any>, contextId?: string): void {
         const lock = this.getLock(target);
         if (isWrite) {
             lock.write = promise;
+            if (contextId) lock.ownerContextId = contextId;
         } else {
             lock.reads.add(promise);
         }
 
         promise.finally(() => {
-            this.releaseLock(target, isWrite, promise);
+            this.releaseLock(target, isWrite, promise, contextId);
         });
     }
 
-    private releaseLock(target: string, isWrite: boolean, promise: Promise<any>): void {
+    private releaseLock(target: string, isWrite: boolean, promise: Promise<any>, contextId?: string): void {
         const lock = this.toolsInFlight.get(target);
         if (!lock) return;
 
         if (isWrite) {
-            if (lock.write === promise) lock.write = null;
+            if (lock.write === promise) {
+                lock.write = null;
+                if (lock.ownerContextId === contextId) lock.ownerContextId = undefined;
+            }
         } else {
             lock.reads.delete(promise);
         }

@@ -2,8 +2,9 @@ import * as vscode from "vscode";
 import * as fs from "fs/promises";
 import * as path from "path";
 import { ToolRegistry } from "./ToolRegistry";
-import { getStringArg, getArrayArg } from "./ToolUtils";
-import { writeFile, deleteFile } from "../../plumbing/filesystem/FileService";
+import { getStringArg, getArrayArg } from "./ToolUtils.js";
+import { withTimeout } from "../../plumbing/utils/TimeoutUtils.js";
+import { writeFile, deleteFile } from "../../plumbing/filesystem/FileService.js";
 import { logGratitude, generateTidyChecklist, foldCode, cherishFile, generateJoyDashboard } from "../../domain/joy/JoyTools";
 import { getLettingGoMessage } from "../../prompts";
 import { gitStatus, getStagedDiff, getUnstagedDiff, getFileHistory, logReflection } from "../../plumbing/git/GitService";
@@ -276,6 +277,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     registry.register({
         name: "run_test_suite",
         description: "Execute a test command and receive a structured 'Triage Report' identifying specific failures.",
+        isDestructive: true,
         input_schema: {
             type: "object",
             properties: {
@@ -666,6 +668,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     registry.register({
         name: "execute_semantic_rename",
         description: "Perform a workspace-wide, compiler-safe rename of a symbol using the LSP.",
+        isDestructive: true,
         input_schema: {
             type: "object",
             properties: {
@@ -774,6 +777,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     registry.register({
         name: "execute_semantic_move",
         description: "Move a symbol (function/class) to a new file and attempt to update imports throughout the workspace.",
+        isDestructive: true,
         input_schema: {
             type: "object",
             properties: {
@@ -790,11 +794,15 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
 
             try {
                 // 1. Locate symbol
-                const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
-                    'vscode.executeDocumentSymbolProvider',
-                    vscode.Uri.file(src)
+                const symbols = await withTimeout<vscode.SymbolInformation[]>(
+                    vscode.commands.executeCommand<vscode.SymbolInformation[]>(
+                        'vscode.executeDocumentSymbolProvider',
+                        vscode.Uri.file(src)
+                    ) as Promise<vscode.SymbolInformation[]>,
+                    5000,
+                    'LSP Document Symbol Provider'
                 );
-                const targetSym = symbols?.find(s => s.name === sym);
+                const targetSym = symbols?.find((s: vscode.SymbolInformation) => s.name === sym);
                 if (!targetSym) return `Could not find symbol \`${sym}\` in source file.`;
 
                 const content = await fs.readFile(src, 'utf-8');
@@ -818,7 +826,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                     ...lines.slice(0, targetSym.location.range.start.line),
                     ...lines.slice(targetSym.location.range.end.line + 1)
                 ].join('\n');
-                await fs.writeFile(src, newSrcContent);
+                await writeFile(src, newSrcContent, signal);
 
                 // 4. Update destination
                 let destContent = "";
@@ -829,26 +837,30 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
                 }
 
                 const finalDestContent = neededImports.join('\n') + '\n\n' + destContent + '\n\n' + symContent;
-                await fs.writeFile(dest, finalDestContent);
+                await writeFile(dest, finalDestContent, signal);
 
-                // 5. Automated Downstream Import Migration (Mirror Polishing I)
-                const refs = await vscode.commands.executeCommand<vscode.Location[]>(
-                    'vscode.executeReferenceProvider',
-                    vscode.Uri.file(src),
-                    targetSym.location.range.start
+                // Mirror Polishing I: Automated Downstream Import Migration
+                const refs = await withTimeout<vscode.Location[]>(
+                    vscode.commands.executeCommand<vscode.Location[]>(
+                        'vscode.executeReferenceProvider',
+                        vscode.Uri.file(src),
+                        targetSym.location.range.start
+                    ) as Promise<vscode.Location[]>,
+                    5000,
+                    'LSP Reference Provider'
                 );
 
-                const externalRefs = refs?.filter(r => r.uri.fsPath !== src && r.uri.fsPath !== dest) || [];
+                const externalRefs = (refs as vscode.Location[]).filter((r: vscode.Location) => r.uri.fsPath !== src && r.uri.fsPath !== dest);
                 const updatedFiles: string[] = [];
 
                 if (externalRefs.length > 0) {
                     const workspaceEdit = new vscode.WorkspaceEdit();
-                    const refFiles = Array.from(new Set(externalRefs.map(r => r.uri.fsPath)));
+                    const refFiles = Array.from(new Set(externalRefs.map((r: vscode.Location) => r.uri.fsPath)));
 
-                    for (const refFile of refFiles) {
-                        const refContent = await fs.readFile(refFile, 'utf-8');
-                        const srcRel = path.relative(path.dirname(refFile), src).replace(/\.[^.]+$/, '').replace(/\\/g, '/');
-                        const destRel = path.relative(path.dirname(refFile), dest).replace(/\.[^.]+$/, '').replace(/\\/g, '/');
+                    for (const refFile of refFiles as string[]) {
+                        const refContent = await fs.readFile(refFile as string, 'utf-8');
+                        const srcRel = path.relative(path.dirname(refFile as string), src as string).replace(/\.[^.]+$/, '').replace(/\\/g, '/');
+                        const destRel = path.relative(path.dirname(refFile as string), dest as string).replace(/\.[^.]+$/, '').replace(/\\/g, '/');
 
                         // Heuristic replacement of the import path
                         const oldImportPath = srcRel.startsWith('.') ? srcRel : `./${srcRel}`;
@@ -936,6 +948,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     registry.register({
         name: "generate_architectural_decision",
         description: "Generate a structured ADR (Architectural Decision Record) to document a major shift in the project.",
+        isDestructive: true,
         input_schema: {
             type: "object",
             properties: {
@@ -1015,6 +1028,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
     registry.register({
         name: "sprout_new_module",
         description: "Create a new file with architectural boilerplate and register it in the project's living history.",
+        isDestructive: true,
         input_schema: {
             type: "object",
             properties: {

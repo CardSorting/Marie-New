@@ -3,6 +3,16 @@ export class StringUtils {
      * Calculates Levenshtein distance between two strings.
      */
     static levenshtein(a: string, b: string): number {
+        // PERF: Prevent exhaustive comparison on massive strings (O(N^2) hazard)
+        const MAX_LEVEN_CHARS = 5000;
+        if (a.length > MAX_LEVEN_CHARS || b.length > MAX_LEVEN_CHARS) {
+            // Fallback to a fast length-based and prefix-based estimation for safety
+            const prefLen = this.getCommonPrefixLength(a, b);
+            const suffLen = this.getCommonSuffixLength(a, b);
+            const lenDiff = Math.abs(a.length - b.length);
+            return lenDiff + (Math.max(a.length, b.length) - prefLen - suffLen - lenDiff);
+        }
+
         // Ensure 'a' is the shorter string so we only allocate O(min(n,m)) space
         if (a.length > b.length) { const t = a; a = b; b = t; }
         const aLen = a.length;
@@ -61,5 +71,21 @@ export class StringUtils {
                 .join(' ');
         }
         return '';
+    }
+
+    private static getCommonPrefixLength(a: string, b: string): number {
+        let i = 0;
+        const min = Math.min(a.length, b.length);
+        while (i < min && a[i] === b[i]) i++;
+        return i;
+    }
+
+    private static getCommonSuffixLength(a: string, b: string): number {
+        let i = 0;
+        const aLen = a.length;
+        const bLen = b.length;
+        const min = Math.min(aLen, bLen);
+        while (i < min && a[aLen - 1 - i] === b[bLen - 1 - i]) i++;
+        return i;
     }
 }

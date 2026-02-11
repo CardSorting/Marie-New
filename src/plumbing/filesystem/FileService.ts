@@ -36,6 +36,7 @@ class PathLock {
 }
 
 const pathLocks = new Map<string, PathLock>();
+const backups = new Map<string, string>();
 const getLock = (path: string) => {
     if (!pathLocks.has(path)) pathLocks.set(path, new PathLock());
     return pathLocks.get(path)!;
@@ -48,6 +49,13 @@ export async function readFile(filePath: string, startLine?: number, endLine?: n
 
     await lock.acquireRead();
     try {
+        const workspaceFolders = vscode.workspace.workspaceFolders;
+        if (workspaceFolders && workspaceFolders.length > 0) {
+            const workspaceRoot = workspaceFolders[0].uri.fsPath;
+            if (!uri.fsPath.startsWith(workspaceRoot)) {
+                throw new Error(`Security Error: Path ${filePath} is outside the workspace boundary.`);
+            }
+        }
         // INDUSTRIAL STABILITY: Prevent reading massive files that could crash the extension host
         const MAX_READ_SIZE = 5 * 1024 * 1024; // 5MB
         try {
@@ -87,6 +95,13 @@ export async function writeFile(filePath: string, content: string, signal?: Abor
 
     await lock.acquireWrite();
     try {
+        const workspaceFolders = vscode.workspace.workspaceFolders;
+        if (workspaceFolders && workspaceFolders.length > 0) {
+            const workspaceRoot = workspaceFolders[0].uri.fsPath;
+            if (!uri.fsPath.startsWith(workspaceRoot)) {
+                throw new Error(`Security Error: Path ${filePath} is outside the workspace boundary.`);
+            }
+        }
         console.log(`[FileService] writeFile called with path: ${filePath}, resolved URI: ${uri.fsPath}`);
 
         // Ensure the parent directory exists
@@ -146,6 +161,13 @@ export async function writeFile(filePath: string, content: string, signal?: Abor
 
 export async function deleteFile(filePath: string): Promise<void> {
     const uri = resolvePath(filePath);
+    const workspaceFolders = vscode.workspace.workspaceFolders;
+    if (workspaceFolders && workspaceFolders.length > 0) {
+        const workspaceRoot = workspaceFolders[0].uri.fsPath;
+        if (!uri.fsPath.startsWith(workspaceRoot)) {
+            throw new Error(`Security Error: Path ${filePath} is outside the workspace boundary.`);
+        }
+    }
     try {
         const edit = new vscode.WorkspaceEdit();
         edit.deleteFile(uri, { ignoreIfNotExists: true, recursive: true });
@@ -168,6 +190,13 @@ const MAX_SEARCH_MATCHES = 50;
  */
 export async function searchFiles(query: string, searchPath: string, signal?: AbortSignal): Promise<string> {
     const startUri = resolvePath(searchPath);
+    const workspaceFolders = vscode.workspace.workspaceFolders;
+    if (workspaceFolders && workspaceFolders.length > 0) {
+        const workspaceRoot = workspaceFolders[0].uri.fsPath;
+        if (!startUri.fsPath.startsWith(workspaceRoot)) {
+            throw new Error(`Security Error: Path ${searchPath} is outside the workspace boundary.`);
+        }
+    }
     const results: { path: string, matches: { line: number, content: string }[] }[] = [];
 
     const excludedDirs = new Set(ConfigService.getExcludedFiles());
@@ -303,6 +332,13 @@ export async function listFiles(dirPath: string, signal?: AbortSignal): Promise<
 
     await lock.acquireRead();
     try {
+        const workspaceFolders = vscode.workspace.workspaceFolders;
+        if (workspaceFolders && workspaceFolders.length > 0) {
+            const workspaceRoot = workspaceFolders[0].uri.fsPath;
+            if (!uri.fsPath.startsWith(workspaceRoot)) {
+                throw new Error(`Security Error: Path ${dirPath} is outside the workspace boundary.`);
+            }
+        }
         const entries = await vscode.workspace.fs.readDirectory(uri);
         const results = await Promise.all(entries.map(async ([name, type]) => {
             const fullUri = vscode.Uri.joinPath(uri, name);
@@ -325,4 +361,43 @@ export async function listFiles(dirPath: string, signal?: AbortSignal): Promise<
     } finally {
         lock.releaseRead();
     }
+}
+/**
+ * Capture a file's content in memory before a destructive operation.
+ */
+export async function backupFile(filePath: string): Promise<void> {
+    try {
+        const content = await readFile(filePath);
+        backups.set(filePath, content);
+    } catch (e) {
+        // If file doesn't exist, we'll store null/empty to represent "delete on rollback"
+        backups.set(filePath, "__NON_EXISTENT__");
+    }
+}
+
+/**
+ * Restore a file from the memory backup.
+ */
+export async function restoreFile(filePath: string): Promise<void> {
+    const content = backups.get(filePath);
+    if (content === undefined) return;
+
+    if (content === "__NON_EXISTENT__") {
+        try { await deleteFile(filePath); } catch { }
+    } else {
+        await writeFile(filePath, content);
+    }
+    backups.delete(filePath);
+}
+
+export async function rollbackAll(): Promise<void> {
+    const paths = Array.from(backups.keys());
+    for (const p of paths) {
+        await restoreFile(p);
+    }
+    backups.clear();
+}
+
+export function clearBackups(): void {
+    backups.clear();
 }

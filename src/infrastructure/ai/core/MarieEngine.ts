@@ -91,7 +91,7 @@ export class MarieEngine {
             try {
                 await MarieEngine.activeTurn;
             } finally {
-                clearTimeout(watchdog);
+                if (watchdog) clearTimeout(watchdog);
             }
         }
 
@@ -187,6 +187,9 @@ export class MarieEngine {
         let turnFailureCount = 0;
         let totalToolCount = 0;
         let lastTokenTime = Date.now();
+
+        // GAS LIMIT: Prevent infinite reasoning loops in a single turn
+        const MAX_TOOLS_PER_TURN = 25;
         const tryParseToolInput = (rawInput: string, toolName?: string): { input: any; repaired: boolean } | null => {
             const cached = parsedInputCache.get(rawInput);
             if (cached) return { input: cached, repaired: false };
@@ -330,13 +333,36 @@ export class MarieEngine {
                         toolBuffer.delete(event.index);
                         totalToolCount++;
 
+                        if (totalToolCount > MAX_TOOLS_PER_TURN) {
+                            console.warn(`[MarieStability] Reasoning Gas Limit hit (${MAX_TOOLS_PER_TURN} tools). Terminating turn.`);
+                            tracker.emitEvent({
+                                type: 'reasoning',
+                                runId: tracker.getRun().runId,
+                                text: `🚨 GAS LIMIT REACHED: Turn exceeded ${MAX_TOOLS_PER_TURN} tool calls. Enforcing strategic cooldown...`,
+                                elapsedMs: tracker.elapsedMs()
+                            });
+                            break; // Kill the stream loop
+                        }
+
                         const target = input.path || input.targetFile || input.file || 'GLOBAL';
+                        const contextId = tracker.getRun().runId;
                         (async () => {
                             const isWrite = ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'run_command', 'delete_file'].includes(tb.name);
-                            await this.lockManager.acquireLock(target, isWrite, signal);
+                            await this.lockManager.acquireLock(target, isWrite, signal, contextId);
                             const selfPromise = executeTool({ id: tb.id, name: tb.name, input })
-                                .then(res => { toolResultBlocks.push(res); return res; });
-                            this.lockManager.registerExecution(target, isWrite, selfPromise);
+                                .then(res => {
+                                    const resultString = typeof res === 'string' ? res : JSON.stringify(res);
+                                    // Extreme Stability: Early truncation to prevent memory spikes
+                                    if (resultString.length > 2 * 1024 * 1024) {
+                                        return {
+                                            ... (typeof res === 'object' ? res : { content: resultString }),
+                                            content: resultString.substring(0, 512 * 1024) + "\n\n🚨 STABILITY ALERT: Massive tool output truncated early (512KB limit)."
+                                        };
+                                    }
+                                    toolResultBlocks.push(res);
+                                    return res;
+                                });
+                            this.lockManager.registerExecution(target, isWrite, selfPromise, contextId);
                         })();
                     }
                 } else if (event.type === 'usage') {

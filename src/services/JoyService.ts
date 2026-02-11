@@ -59,7 +59,7 @@ export class JoyService implements vscode.Disposable {
         const rootPath = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
         if (!rootPath) return null;
 
-        const files = await vscode.workspace.findFiles('**/*.{ts,js,tsx,jsx}', '**/node_modules/**');
+        const files = await vscode.workspace.findFiles('**/*.{ts,js,tsx,jsx}', '**/node_modules/**', 100);
         let totalScore = 0;
         let fileCount = 0;
         let zoningViolations = 0;

@@ -136,12 +136,22 @@ export class MarieProgressTracker {
                 text: `⚠️ CONTEXT PRESSURE: ${pressure} items in memory. Trimming background telemetry...`,
                 elapsedMs: this.elapsedMs()
             });
+
             // Prune events to keep RAM low (keep first 50 and last 100)
             if ((this.run as any).events && (this.run as any).events.length > 500) {
                 (this.run as any).events = [
                     ...(this.run as any).events.slice(0, 50),
-                    { type: 'reasoning', text: '... [Planetary Pruning: Context recovered] ...' },
+                    { type: 'reasoning', text: '... [Planetary Pruning: Events recovered] ...' },
                     ...(this.run as any).events.slice(-100)
+                ];
+            }
+
+            // Prune logs to keep RAM low
+            if ((this.run as any).logs && (this.run as any).logs.length > 500) {
+                (this.run as any).logs = [
+                    ...(this.run as any).logs.slice(0, 50),
+                    { type: 'reasoning', text: '... [Planetary Pruning: Logs recovered] ...' },
+                    ...(this.run as any).logs.slice(-100)
                 ];
             }
         }

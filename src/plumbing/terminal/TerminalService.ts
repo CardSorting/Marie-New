@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 
+import { ProcessRegistry } from './ProcessRegistry';
+
 const execAsync = promisify(exec);
 
 // Patterns that usually indicate an interactive or blocking command
@@ -34,9 +36,18 @@ export class TerminalService {
     }
 
     public static async runCommand(command: string, signal?: AbortSignal): Promise<string> {
-        // 1. Interactive Check
         if (INTERACTIVE_PATTERNS.some(p => p.test(command))) {
             return `Error: Command '${command}' appears to be interactive or potentially blocking. Please use non-interactive flags (e.g., -y, -m) or run it manually.`;
+        }
+
+        // 2. Shell Injection Guard (Sub-Atomic Integrity)
+        const suspiciousChars = /[;&|`$(){}]/;
+        if (suspiciousChars.test(command)) {
+            // Check if it's a "known safe" complex command (e.g. npm run build -- --noEmit || npx tsc --noEmit)
+            const isSafeHeuristic = command.includes('--noEmit') || command.includes('npm run bloom');
+            if (!isSafeHeuristic) {
+                return `Security Error: Command '${command}' contains suspicious shell metacharacters. High-order tools reject unvetted complex logic for systemic safety. 🛑`;
+            }
         }
 
         if (signal?.aborted) {
@@ -61,6 +72,8 @@ export class TerminalService {
                     stdio: ['ignore', 'pipe', 'pipe'],
                     detached: true // Spectral Integrity: Detach to allow PGID killing
                 });
+
+                ProcessRegistry.register(childProcess);
 
                 let stdout = "";
                 let stderr = "";
@@ -96,20 +109,21 @@ export class TerminalService {
             if (childProcess && childProcess.pid) {
                 console.log(`[Terminal] Killing process GROUP for command: ${command}`);
                 try {
+                    // Kill the entire process group (PGID)
                     process.kill(-childProcess.pid, 'SIGTERM');
                 } catch (e) {
                     childProcess.kill('SIGTERM');
                 }
-                // Force kill PG if it doesn't shut down quickly
+                // Definitive Reap: Force kill PG if it doesn't shut down quickly
                 setTimeout(() => {
-                    if (childProcess.exitCode === null && childProcess.pid) {
-                        try {
+                    try {
+                        if (childProcess.pid) {
                             process.kill(-childProcess.pid, 'SIGKILL');
-                        } catch (e) {
-                            childProcess.kill('SIGKILL');
                         }
+                    } catch (e) {
+                        try { childProcess.kill('SIGKILL'); } catch (e2) { }
                     }
-                }, 2000);
+                }, 1000);
             }
         };
 

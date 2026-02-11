@@ -10,21 +10,22 @@ export class HealthService {
 
         // 1. Check ripgrep (rg)
         try {
-            await execAsync('rg --version');
+            // Stability check: Set shell timeout to prevent hanging activation
+            await execAsync('rg --version', { timeout: 5000 });
         } catch (e) {
             diagnostics.push('ripgrep (rg) is missing. Global search will be slow or disabled.');
         }
 
         // 2. Check fd
         try {
-            await execAsync('fd --version');
+            await execAsync('fd --version', { timeout: 5000 });
         } catch (e) {
             diagnostics.push('fd is missing. File discovery will be slow.');
         }
 
         // 3. Check npm
         try {
-            await execAsync('npm --version');
+            await execAsync('npm --version', { timeout: 5000 });
         } catch (e) {
             diagnostics.push('npm is missing. Building projects might fail.');
         }

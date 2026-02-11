@@ -19,8 +19,14 @@ export class ContextArchiveService {
     private ready: Promise<void>;
     private saveQueue: Promise<void> = Promise.resolve();
 
+    private static context: vscode.ExtensionContext;
+
     private constructor() {
         this.ready = this.loadFromDisk();
+    }
+
+    public static init(context: vscode.ExtensionContext) {
+        this.context = context;
     }
 
     public async awaitReady(): Promise<void> {
@@ -35,23 +41,57 @@ export class ContextArchiveService {
     }
 
     private async loadFromDisk(): Promise<void> {
-        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        if (!root) return;
-        const memoryPath = path.join(root, '.marie_memory.json');
+        if (!ContextArchiveService.context) return;
+
+        const storageUri = ContextArchiveService.context.storageUri;
+        if (!storageUri) return;
+
+        const memoryPath = path.join(storageUri.fsPath, 'marie_memory.json');
+
         try {
+            // Ensure storage directory exists
+            await fs.mkdir(storageUri.fsPath, { recursive: true });
+
             const data = await fs.readFile(memoryPath, 'utf-8');
             const parsed = JSON.parse(data);
             this.anchors = new Map(Object.entries(parsed));
         } catch (e) {
-            // No memory file yet, starting fresh
+            // Check for migration from workspace root
+            await this.migrateFromWorkspaceRoot(memoryPath);
+        }
+    }
+
+    private async migrateFromWorkspaceRoot(newPath: string): Promise<void> {
+        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        if (!root) return;
+
+        const oldPath = path.join(root, '.marie_memory.json');
+        try {
+            const data = await fs.readFile(oldPath, 'utf-8');
+            const parsed = JSON.parse(data);
+            this.anchors = new Map(Object.entries(parsed));
+
+            // Save to new location immediately
+            const serialized = JSON.stringify(Object.fromEntries(this.anchors.entries()), null, 2);
+            await fs.writeFile(newPath, serialized);
+
+            // Optional: delete old file? Let's leave it for now but maybe rename it to .marie_memory.json.bak
+            await fs.rename(oldPath, oldPath + '.bak');
+            console.log(`[ContextArchiveService] Migrated memory from ${oldPath} to ${newPath}`);
+        } catch (err) {
+            // No old file to migrate
         }
     }
 
     private async saveToDisk(): Promise<void> {
-        const root = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-        if (!root) return;
-        const memoryPath = path.join(root, '.marie_memory.json');
+        if (!ContextArchiveService.context) return;
+        const storageUri = ContextArchiveService.context.storageUri;
+        if (!storageUri) return;
+
+        const memoryPath = path.join(storageUri.fsPath, 'marie_memory.json');
+
         try {
+            await fs.mkdir(storageUri.fsPath, { recursive: true });
             const data = JSON.stringify(Object.fromEntries(this.anchors.entries()), null, 2);
             await fs.writeFile(memoryPath, data);
         } catch (e) {

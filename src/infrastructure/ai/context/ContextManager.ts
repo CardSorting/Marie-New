@@ -15,20 +15,20 @@ export class ContextManager {
      * Recursively estimates tokens in an object without JSON.stringify serialization.
      * Prevents massive GC spikes for large objects (e.g. file content).
      */
-    private static estimateObjectTokens(obj: any, tokensPerChar: number): number {
-        if (!obj) return 0;
+    private static estimateObjectTokens(obj: any, tokensPerChar: number, depth: number = 0): number {
+        if (!obj || depth > 10) return 0;
         if (typeof obj === 'string') return this.estimateTokens(obj, tokensPerChar);
         if (typeof obj === 'number' || typeof obj === 'boolean') return 1;
 
         let total = 0;
         if (Array.isArray(obj)) {
             for (const item of obj) {
-                total += this.estimateObjectTokens(item, tokensPerChar);
+                total += this.estimateObjectTokens(item, tokensPerChar, depth + 1);
             }
         } else if (typeof obj === 'object') {
             for (const key in obj) {
                 total += this.estimateTokens(key, tokensPerChar); // Key tokens
-                total += this.estimateObjectTokens(obj[key], tokensPerChar); // Value tokens
+                total += this.estimateObjectTokens(obj[key], tokensPerChar, depth + 1); // Value tokens
             }
         }
         return total;
@@ -43,14 +43,14 @@ export class ContextManager {
                     return acc + this.estimateTokens(block.text, tokensPerChar);
                 }
                 if (block.type === 'tool_use') {
-                    return acc + this.estimateObjectTokens(block.input, tokensPerChar);
+                    return acc + this.estimateObjectTokens(block.input, tokensPerChar, 0);
                 }
                 if (block.type === 'tool_result') {
                     // optimized: avoid JSON.stringify if content is string
                     if (typeof block.content === 'string') {
                         return acc + this.estimateTokens(block.content, tokensPerChar);
                     }
-                    return acc + this.estimateObjectTokens(block.content, tokensPerChar);
+                    return acc + this.estimateObjectTokens(block.content, tokensPerChar, 0);
                 }
                 return acc;
             }, 0);

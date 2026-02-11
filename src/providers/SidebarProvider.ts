@@ -77,289 +77,294 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         this.refreshSessionList();
 
         webviewView.webview.onDidReceiveMessage(async (data) => {
-            switch (data.type) {
-                case "stop": {
-                    this._marie.stopGeneration();
-                    break;
-                }
-                case "confirmDelete": {
-                    try {
-                        const fileUriToDelete = vscode.Uri.file(data.value);
-                        await vscode.workspace.fs.delete(fileUriToDelete);
-                        vscode.window.showInformationMessage(`Let go of ${path.basename(data.value)} with gratitude. 🍂`);
-                    } catch (e: unknown) {
-                        vscode.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e)}`);
+            try {
+                switch (data.type) {
+                    case "stop": {
+                        this._marie.stopGeneration();
+                        break;
                     }
-                    break;
-                }
-                case "showDiff": {
-                    const { modified } = data.value;
-                    const editor = vscode.window.activeTextEditor;
-                    if (editor) {
-                        const original = editor.document.getText();
-                        const fileName = vscode.workspace.asRelativePath(editor.document.fileName);
-
-                        const doc = await vscode.workspace.openTextDocument({
-                            content: original,
-                            language: editor.document.languageId
-                        });
-                        const newDoc = await vscode.workspace.openTextDocument({
-                            content: modified,
-                            language: editor.document.languageId
-                        });
-
-                        vscode.commands.executeCommand('vscode.diff', doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
-                    } else {
-                        vscode.window.showWarningMessage("Please open a file to preview changes against.");
-                    }
-                    break;
-                }
-                case "insertAtCursor": {
-                    const editor = vscode.window.activeTextEditor;
-                    if (editor) {
-                        editor.edit(editBuilder => {
-                            editBuilder.insert(editor.selection.active, data.value);
-                        });
-                        vscode.window.showInformationMessage("Code inserted at cursor. ✨");
-                    }
-                    break;
-                }
-                case "onStatusChange": {
-                    if (this._statusBar) {
-                        const status = data.value as 'idle' | 'thinking' | 'responding';
-                        if (status === 'thinking') {
-                            this._statusBar.text = "$(loading~spin) Marie is thinking...";
-                            this._statusBar.color = new vscode.ThemeColor('progressBar.background');
-                        } else if (status === 'responding') {
-                            this._statusBar.text = "$(pencil) Marie is responding...";
-                            this._statusBar.color = new vscode.ThemeColor('textLink.foreground');
-                        } else {
-                            this._statusBar.text = "$(sparkle) Marie";
-                            this._statusBar.color = undefined;
+                    case "confirmDelete": {
+                        try {
+                            const fileUriToDelete = vscode.Uri.file(data.value);
+                            await vscode.workspace.fs.delete(fileUriToDelete);
+                            vscode.window.showInformationMessage(`Let go of ${path.basename(data.value)} with gratitude. 🍂`);
+                        } catch (e: unknown) {
+                            vscode.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e)}`);
                         }
+                        break;
                     }
-                    break;
-                }
-                case "onMessage": {
-                    if (!data.value) return
-                    // STABILITY GUARD: Prevent overlapping turns from same webview
-                    if (this._marie.getCurrentRun()) {
-                        vscode.window.showWarningMessage("Marie is already reasoning about a request. Please wait... ✨");
-                        return;
-                    }
+                    case "showDiff": {
+                        const { modified } = data.value;
+                        const editor = vscode.window.activeTextEditor;
+                        if (editor) {
+                            const original = editor.document.getText();
+                            const fileName = vscode.workspace.asRelativePath(editor.document.fileName);
 
-                    const response = await this._marie.handleMessage(data.value, {
-                        onStream: (chunk) => {
-                            webviewView.webview.postMessage({
-                                type: 'onStreamUpdate',
-                                value: chunk
+                            const doc = await vscode.workspace.openTextDocument({
+                                content: original,
+                                language: editor.document.languageId
                             });
-                        },
-                        onTool: (tool) => {
-                            webviewView.webview.postMessage({
-                                type: 'onToolCall',
-                                value: tool
+                            const newDoc = await vscode.workspace.openTextDocument({
+                                content: modified,
+                                language: editor.document.languageId
                             });
-                        },
-                        onEvent: (event) => {
-                            // Forward structured runtime events to the webview
-                            if (event.type === 'run_started') {
-                                webviewView.webview.postMessage({
-                                    type: 'onRunStart',
-                                    value: { runId: event.runId, timestamp: event.startedAt }
-                                });
-                            } else if (event.type === 'run_completed') {
-                                webviewView.webview.postMessage({
-                                    type: 'onRunComplete',
-                                    value: {
-                                        runId: event.runId,
-                                        elapsedMs: event.elapsedMs,
-                                        steps: event.steps,
-                                        tools: event.tools,
-                                        usage: event.usage,
-                                    }
-                                });
-                            } else if (event.type === 'stage') {
-                                webviewView.webview.postMessage({
-                                    type: 'onStageChange',
-                                    value: { stage: event.stage, label: event.label }
-                                });
-                            } else if (event.type === 'step') {
-                                webviewView.webview.postMessage({
-                                    type: 'onStepUpdate',
-                                    value: { step: event.step, label: event.label }
-                                });
-                            } else if (event.type === 'reasoning') {
-                                webviewView.webview.postMessage({
-                                    type: 'onReasoningUpdate',
-                                    value: event.text
-                                });
-                            } else if (event.type === 'usage') {
-                                webviewView.webview.postMessage({
-                                    type: 'onUsageUpdate',
-                                    value: event.usage
-                                });
-                            } else if (event.type === 'progress_update') {
-                                webviewView.webview.postMessage({
-                                    type: 'onProgressUpdate',
-                                    value: event
-                                });
-                            } else if (event.type === 'checkpoint') {
-                                webviewView.webview.postMessage({
-                                    type: 'onCheckpointState',
-                                    value: event
-                                });
-                            } else if (event.type === 'tool_delta') {
-                                webviewView.webview.postMessage({
-                                    type: 'onToolDelta',
-                                    value: { name: event.name, inputDelta: event.inputDelta }
-                                });
-                            } else if (event.type === 'run_error') {
-                                webviewView.webview.postMessage({
-                                    type: 'onRunError',
-                                    value: event
-                                });
-                            } else if (event.type === 'approval_request') {
-                                webviewView.webview.postMessage({
-                                    type: 'onApprovalRequest',
-                                    value: event
-                                });
+
+                            vscode.commands.executeCommand('vscode.diff', doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
+                        } else {
+                            vscode.window.showWarningMessage("Please open a file to preview changes against.");
+                        }
+                        break;
+                    }
+                    case "insertAtCursor": {
+                        const editor = vscode.window.activeTextEditor;
+                        if (editor) {
+                            editor.edit(editBuilder => {
+                                editBuilder.insert(editor.selection.active, data.value);
+                            });
+                            vscode.window.showInformationMessage("Code inserted at cursor. ✨");
+                        }
+                        break;
+                    }
+                    case "onStatusChange": {
+                        if (this._statusBar) {
+                            const status = data.value as 'idle' | 'thinking' | 'responding';
+                            if (status === 'thinking') {
+                                this._statusBar.text = "$(loading~spin) Marie is thinking...";
+                                this._statusBar.color = new vscode.ThemeColor('progressBar.background');
+                            } else if (status === 'responding') {
+                                this._statusBar.text = "$(pencil) Marie is responding...";
+                                this._statusBar.color = new vscode.ThemeColor('textLink.foreground');
+                            } else {
+                                this._statusBar.text = "$(sparkle) Marie";
+                                this._statusBar.color = undefined;
                             }
                         }
-                    })
-                    webviewView.webview.postMessage({
-                        type: 'onResponse',
-                        value: response
-                    })
-                    break;
-                }
-                case "updateSettings": {
-                    await Promise.all([
-                        this.context.globalState.update("marie.apiKey", data.value.apiKey),
-                        this.context.globalState.update("marie.openrouterApiKey", data.value.openrouterApiKey),
-                        this.context.globalState.update("marie.cerebrasApiKey", data.value.cerebrasApiKey),
-                        vscode.workspace.getConfiguration("marie").update("aiProvider", data.value.aiProvider, vscode.ConfigurationTarget.Global),
-                        vscode.workspace.getConfiguration("marie").update("model", data.value.model, vscode.ConfigurationTarget.Global)
-                    ]);
-                    // Re-initialize Marie with new settings
-                    this._marie.updateSettings();
-                    break;
-                }
-                case "openFile": {
-                    const fileName = data.value;
-                    const workspaceFolders = vscode.workspace.workspaceFolders;
-                    if (workspaceFolders) {
-                        const uri = vscode.Uri.joinPath(workspaceFolders[0].uri, fileName);
-                        vscode.commands.executeCommand('vscode.open', uri);
+                        break;
                     }
-                    break;
-                }
-                case "getProjectHealth": {
-                    const health = await this._marie.joyService.getProjectHealth();
-                    webviewView.webview.postMessage({
-                        type: 'onProjectHealth',
-                        value: health
-                    });
-                    break;
-                }
-                case "foldCode": {
-                    vscode.commands.executeCommand('editor.foldAll');
-                    vscode.window.showInformationMessage("Code folded to reveal the spark of joy. ✨");
-                    break;
-                }
-                case "requestTidy": {
-                    vscode.commands.executeCommand('editor.action.formatDocument');
-                    vscode.commands.executeCommand('editor.action.organizeImports');
-                    vscode.window.showInformationMessage("Tidied up! ✨");
-                    break;
-                }
-                case "plantIntent": {
-                    const { fileName, intent, finalPath } = data.value;
-                    const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
-
-                    if (root && finalPath && finalPath !== fileName) {
-                        try {
-                            const oldPath = path.join(root, fileName);
-                            const newPath = path.join(root, finalPath);
-
-                            // Atomically relocate the file to its proper JOY zone
-                            await vscode.workspace.fs.rename(
-                                vscode.Uri.file(oldPath),
-                                vscode.Uri.file(newPath),
-                                { overwrite: true }
-                            );
-                            vscode.window.showInformationMessage(`Planted ${path.basename(finalPath)} in the ${finalPath.split('/')[1] || 'proper'} zone. 🌱`);
-                        } catch (e: unknown) {
-                            console.error("Failed to relocate file:", e);
+                    case "onMessage": {
+                        if (!data.value) return
+                        // STABILITY GUARD: Prevent overlapping turns from same webview
+                        if (this._marie.getCurrentRun()) {
+                            vscode.window.showWarningMessage("Marie is already reasoning about a request. Please wait... ✨");
+                            return;
                         }
-                    }
 
-                    await this._marie.joyService.addAchievement(`Planted intent for ${path.basename(finalPath || fileName)}: "${intent}" ✨`, 15);
-                    break;
-                }
-                case "insertCode": {
-                    const editor = vscode.window.activeTextEditor;
-                    if (editor) {
-                        editor.edit(editBuilder => {
-                            editBuilder.insert(editor.selection.active, data.value);
-                        });
+                        const response = await this._marie.handleMessage(data.value, {
+                            onStream: (chunk) => {
+                                webviewView.webview.postMessage({
+                                    type: 'onStreamUpdate',
+                                    value: chunk
+                                });
+                            },
+                            onTool: (tool) => {
+                                webviewView.webview.postMessage({
+                                    type: 'onToolCall',
+                                    value: tool
+                                });
+                            },
+                            onEvent: (event) => {
+                                // Forward structured runtime events to the webview
+                                if (event.type === 'run_started') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onRunStart',
+                                        value: { runId: event.runId, timestamp: event.startedAt }
+                                    });
+                                } else if (event.type === 'run_completed') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onRunComplete',
+                                        value: {
+                                            runId: event.runId,
+                                            elapsedMs: event.elapsedMs,
+                                            steps: event.steps,
+                                            tools: event.tools,
+                                            usage: event.usage,
+                                        }
+                                    });
+                                } else if (event.type === 'stage') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onStageChange',
+                                        value: { stage: event.stage, label: event.label }
+                                    });
+                                } else if (event.type === 'step') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onStepUpdate',
+                                        value: { step: event.step, label: event.label }
+                                    });
+                                } else if (event.type === 'reasoning') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onReasoningUpdate',
+                                        value: event.text
+                                    });
+                                } else if (event.type === 'usage') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onUsageUpdate',
+                                        value: event.usage
+                                    });
+                                } else if (event.type === 'progress_update') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onProgressUpdate',
+                                        value: event
+                                    });
+                                } else if (event.type === 'checkpoint') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onCheckpointState',
+                                        value: event
+                                    });
+                                } else if (event.type === 'tool_delta') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onToolDelta',
+                                        value: { name: event.name, inputDelta: event.inputDelta }
+                                    });
+                                } else if (event.type === 'run_error') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onRunError',
+                                        value: event
+                                    });
+                                } else if (event.type === 'approval_request') {
+                                    webviewView.webview.postMessage({
+                                        type: 'onApprovalRequest',
+                                        value: event
+                                    });
+                                }
+                            }
+                        })
+                        webviewView.webview.postMessage({
+                            type: 'onResponse',
+                            value: response
+                        })
+                        break;
                     }
-                    break;
-                }
-                case "toolApprovalResponse": {
-                    const { requestId, approved } = data.value;
-                    this._marie.handleToolApproval(requestId, approved);
-                    break;
-                }
-                case "listSessions": {
-                    await this.refreshSessionList();
-                    break;
-                }
-                case "loadSession": {
-                    await this._marie.loadSession(data.value);
-                    await this.refreshSessionList();
-                    this._view?.webview.postMessage({
-                        type: 'onSessionLoaded',
-                        value: this._marie.getMessages()
-                    });
-                    break;
-                }
-                case "newSession": {
-                    await this._marie.createSession();
-                    await this.refreshSessionList();
-                    this._view?.webview.postMessage({ type: 'onSessionLoaded', value: [] });
-                    break;
-                }
-                case "deleteSession": {
-                    await this._marie.deleteSession(data.value);
-                    await this.refreshSessionList();
-                    this._view?.webview.postMessage({
-                        type: 'onSessionLoaded',
-                        value: this._marie.getMessages()
-                    });
-                    break;
-                }
-                case "renameSession": {
-                    const { id, title } = data.value;
-                    await this._marie.renameSession(id, title);
-                    await this.refreshSessionList();
-                    break;
-                }
-                case "togglePinSession": {
-                    await this._marie.togglePinSession(data.value);
-                    await this.refreshSessionList();
-                    break;
-                }
-                case "requestRunState": {
-                    const run = this._marie.getCurrentRun();
-                    if (run) {
+                    case "updateSettings": {
+                        await Promise.all([
+                            this.context.globalState.update("marie.apiKey", data.value.apiKey),
+                            this.context.globalState.update("marie.openrouterApiKey", data.value.openrouterApiKey),
+                            this.context.globalState.update("marie.cerebrasApiKey", data.value.cerebrasApiKey),
+                            vscode.workspace.getConfiguration("marie").update("aiProvider", data.value.aiProvider, vscode.ConfigurationTarget.Global),
+                            vscode.workspace.getConfiguration("marie").update("model", data.value.model, vscode.ConfigurationTarget.Global)
+                        ]);
+                        // Re-initialize Marie with new settings
+                        this._marie.updateSettings();
+                        break;
+                    }
+                    case "openFile": {
+                        const fileName = data.value;
+                        const workspaceFolders = vscode.workspace.workspaceFolders;
+                        if (workspaceFolders) {
+                            const uri = vscode.Uri.joinPath(workspaceFolders[0].uri, fileName);
+                            vscode.commands.executeCommand('vscode.open', uri);
+                        }
+                        break;
+                    }
+                    case "getProjectHealth": {
+                        const health = await this._marie.joyService.getProjectHealth();
+                        webviewView.webview.postMessage({
+                            type: 'onProjectHealth',
+                            value: health
+                        });
+                        break;
+                    }
+                    case "foldCode": {
+                        vscode.commands.executeCommand('editor.foldAll');
+                        vscode.window.showInformationMessage("Code folded to reveal the spark of joy. ✨");
+                        break;
+                    }
+                    case "requestTidy": {
+                        vscode.commands.executeCommand('editor.action.formatDocument');
+                        vscode.commands.executeCommand('editor.action.organizeImports');
+                        vscode.window.showInformationMessage("Tidied up! ✨");
+                        break;
+                    }
+                    case "plantIntent": {
+                        const { fileName, intent, finalPath } = data.value;
+                        const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+
+                        if (root && finalPath && finalPath !== fileName) {
+                            try {
+                                const oldPath = path.join(root, fileName);
+                                const newPath = path.join(root, finalPath);
+
+                                // Atomically relocate the file to its proper JOY zone
+                                await vscode.workspace.fs.rename(
+                                    vscode.Uri.file(oldPath),
+                                    vscode.Uri.file(newPath),
+                                    { overwrite: true }
+                                );
+                                vscode.window.showInformationMessage(`Planted ${path.basename(finalPath)} in the ${finalPath.split('/')[1] || 'proper'} zone. 🌱`);
+                            } catch (e: unknown) {
+                                console.error("Failed to relocate file:", e);
+                            }
+                        }
+
+                        await this._marie.joyService.addAchievement(`Planted intent for ${path.basename(finalPath || fileName)}: "${intent}" ✨`, 15);
+                        break;
+                    }
+                    case "insertCode": {
+                        const editor = vscode.window.activeTextEditor;
+                        if (editor) {
+                            editor.edit(editBuilder => {
+                                editBuilder.insert(editor.selection.active, data.value);
+                            });
+                        }
+                        break;
+                    }
+                    case "toolApprovalResponse": {
+                        const { requestId, approved } = data.value;
+                        this._marie.handleToolApproval(requestId, approved);
+                        break;
+                    }
+                    case "listSessions": {
+                        await this.refreshSessionList();
+                        break;
+                    }
+                    case "loadSession": {
+                        await this._marie.loadSession(data.value);
+                        await this.refreshSessionList();
                         this._view?.webview.postMessage({
-                            type: 'onRunState',
-                            value: run
+                            type: 'onSessionLoaded',
+                            value: this._marie.getMessages()
                         });
+                        break;
                     }
-                    break;
+                    case "newSession": {
+                        await this._marie.createSession();
+                        await this.refreshSessionList();
+                        this._view?.webview.postMessage({ type: 'onSessionLoaded', value: [] });
+                        break;
+                    }
+                    case "deleteSession": {
+                        await this._marie.deleteSession(data.value);
+                        await this.refreshSessionList();
+                        this._view?.webview.postMessage({
+                            type: 'onSessionLoaded',
+                            value: this._marie.getMessages()
+                        });
+                        break;
+                    }
+                    case "renameSession": {
+                        const { id, title } = data.value;
+                        await this._marie.renameSession(id, title);
+                        await this.refreshSessionList();
+                        break;
+                    }
+                    case "togglePinSession": {
+                        await this._marie.togglePinSession(data.value);
+                        await this.refreshSessionList();
+                        break;
+                    }
+                    case "requestRunState": {
+                        const run = this._marie.getCurrentRun();
+                        if (run) {
+                            this._view?.webview.postMessage({
+                                type: 'onRunState',
+                                value: run
+                            });
+                        }
+                        break;
+                    }
                 }
+            } catch (e: unknown) {
+                console.error("[SidebarProvider] Error handling webview message:", e);
+                vscode.window.showErrorMessage(`Marie: Failed to handle webview activity. checking logs... 🥀`);
             }
         });
 

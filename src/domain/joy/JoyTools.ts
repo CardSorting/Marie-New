@@ -21,8 +21,8 @@ export async function logGratitude(message: string): Promise<void> {
     }
 }
 
-export async function generateJoyDashboard(rootPath: string): Promise<string> {
-    const files = await getAllFiles(rootPath);
+export async function generateJoyDashboard(rootPath: string, signal?: AbortSignal): Promise<string> {
+    const files = await getAllFiles(rootPath, signal);
     let totalScore = 0;
     let scoredFiles = 0;
     const hallOfFame: string[] = [];
@@ -109,8 +109,8 @@ export async function foldCode(filePath: string): Promise<string> {
     }
 }
 
-export async function generateTidyChecklist(rootPath: string): Promise<string> {
-    const files = await getAllFiles(rootPath);
+export async function generateTidyChecklist(rootPath: string, signal?: AbortSignal): Promise<string> {
+    const files = await getAllFiles(rootPath, signal);
 
     const clothes: string[] = []; // Source code
     const papers: string[] = []; // Docs
@@ -247,8 +247,8 @@ export interface ReorgProposal {
     reason: string;
 }
 
-export async function proposeReorganization(rootPath: string): Promise<ReorgProposal[]> {
-    const files = await getAllFiles(rootPath);
+export async function proposeReorganization(rootPath: string, signal?: AbortSignal): Promise<ReorgProposal[]> {
+    const files = await getAllFiles(rootPath, signal);
     const proposals: ReorgProposal[] = [];
 
     for (const file of files) {
@@ -301,8 +301,8 @@ export async function synthesizeZoneManuals(rootPath: string): Promise<string> {
     return `Synthesized ${updatedCount} zone manuals. The knowledge is now fresh. ✨`;
 }
 
-export async function executeRestoration(rootPath: string): Promise<string> {
-    const proposals = await proposeReorganization(rootPath);
+export async function executeRestoration(rootPath: string, signal?: AbortSignal): Promise<string> {
+    const proposals = await proposeReorganization(rootPath, signal);
     if (proposals.length === 0) return "No restoration needed. Project order is absolute. ✨";
 
     let movedCount = 0;
@@ -450,8 +450,8 @@ export async function isProjectJoyful(rootPath: string): Promise<boolean> {
     }
 }
 
-export async function executeGenesisRitual(rootPath: string): Promise<string> {
-    const files = await getAllFiles(rootPath);
+export async function executeGenesisRitual(rootPath: string, signal?: AbortSignal): Promise<string> {
+    const files = await getAllFiles(rootPath, signal);
     let totalMoved = 0;
 
     for (const file of files) {
@@ -482,13 +482,18 @@ export async function executeGenesisRitual(rootPath: string): Promise<string> {
 
     return `Genesis Ritual complete. Converted ${totalMoved} files to the JOY ecosystem. Your project is reborn. ✨`;
 }
-async function getAllFiles(dir: string): Promise<string[]> {
+async function getAllFiles(dir: string, signal?: AbortSignal): Promise<string[]> {
     const results: string[] = [];
     const excludedDirs = new Set(ConfigService.getExcludedFiles());
+    const MAX_FILES = 5000;
 
     async function scan(directory: string) {
+        if (signal?.aborted || results.length >= MAX_FILES) return;
+
         const entries = await fs.readdir(directory, { withFileTypes: true });
         for (const entry of entries) {
+            if (signal?.aborted || results.length >= MAX_FILES) return;
+
             const fullPath = path.join(directory, entry.name);
             if (entry.isDirectory()) {
                 if (!excludedDirs.has(entry.name)) {
@@ -500,6 +505,10 @@ async function getAllFiles(dir: string): Promise<string[]> {
         }
     }
 
-    await scan(dir);
+    try {
+        await scan(dir);
+    } catch (e) {
+        console.error(`[JoyTools] Scan failed for ${dir}:`, e);
+    }
     return results;
 }

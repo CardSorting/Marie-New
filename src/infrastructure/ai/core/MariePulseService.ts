@@ -16,7 +16,7 @@ export class MariePulseService {
      * SUB-ATOMIC INTEGRITY: Reactive Lock Recovery
      * If the engine lock is held for >120s, it's likely a zombie turn. Force-release.
      */
-    public startTurnWatchdog(onRecover: () => void) {
+    public startTurnWatchdog(onRecover: () => void): NodeJS.Timeout {
         this.stopTurnWatchdog();
         this.watchdogTimer = setTimeout(() => {
             console.error("[MariePulseService] LOCK RECOVERY: AI Engine lock held for >120s. Force-releasing...");
@@ -30,6 +30,7 @@ export class MariePulseService {
 
             onRecover();
         }, 120000);
+        return this.watchdogTimer;
     }
 
     public stopTurnWatchdog() {

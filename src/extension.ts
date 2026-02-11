@@ -9,6 +9,8 @@ import { MarieSCMProvider } from './services/MarieSCMProvider'
 import { TerminalService } from './plumbing/terminal/TerminalService';
 import { HealthService } from './services/HealthService';
 import { MarieStabilityMonitor } from "./infrastructure/ai/core/MarieStabilityMonitor";
+import { ContextArchiveService } from "./infrastructure/ai/context/ContextArchiveService";
+import { ProcessRegistry } from './plumbing/terminal/ProcessRegistry';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Marie is waking up... ✨');
@@ -17,6 +19,7 @@ export function activate(context: vscode.ExtensionContext) {
     HealthService.checkDependencies().catch(e => console.error('Health Check failed', e));
 
     const joyLogService = new JoyLogService(context);
+    ContextArchiveService.init(context);
 
     // SUB-ATOMIC INTEGRITY: Global Exception Handlers (Idempotent)
     const uncaughtHandler = (error: Error) => {
@@ -90,34 +93,47 @@ export function activate(context: vscode.ExtensionContext) {
             "mariecoder.SidebarProvider",
             sidebarProvider
         )
-    )
+    );
+
+    // SUB-ATOMIC INTEGRITY: Global Command Safety Wrapper
+    const safeRegisterCommand = (commandId: string, callback: (...args: any[]) => any) => {
+        return vscode.commands.registerCommand(commandId, async (...args: any[]) => {
+            try {
+                return await callback(...args);
+            } catch (error: any) {
+                console.error(`[MarieCommandError] Fault in ${commandId}:`, error);
+                joyLogService.addAchievement(`🚨 COMMAND FAULT: ${commandId}`, -25);
+                vscode.window.showErrorMessage(`Marie: Failed to execute ${commandId.split('.').pop()}. Checking stability... 🛠️`);
+            }
+        });
+    };
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("mariecoder.helloWorld", () => {
+        safeRegisterCommand("mariecoder.helloWorld", () => {
             vscode.window.showInformationMessage("Hello World from MarieCoder!")
         })
     )
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("mariecoder.clearChat", () => {
+        safeRegisterCommand("mariecoder.clearChat", () => {
             sidebarProvider.clearChat();
         })
     )
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("mariecoder.focusMarie", () => {
+        safeRegisterCommand("mariecoder.focusMarie", () => {
             vscode.commands.executeCommand('mariecoder.SidebarProvider.focus');
         })
     );
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("mariecoder.approveEdits", () => {
+        safeRegisterCommand("mariecoder.approveEdits", () => {
             vscode.window.showInformationMessage("Marie: Edits can be approved in the sidebar. ✨");
         })
     );
 
     context.subscriptions.push(
-        vscode.commands.registerCommand("mariecoder.discardEdits", () => {
+        safeRegisterCommand("mariecoder.discardEdits", () => {
             MarieGhostService.clearAll();
             vscode.window.showInformationMessage("Marie: Previews cleared. 🧘‍♂️");
         })
@@ -126,6 +142,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 export function deactivate() {
     TerminalService.cleanup();
+    ProcessRegistry.killAll();
     MarieGhostService.dispose();
     MarieStabilityMonitor.stop();
 }

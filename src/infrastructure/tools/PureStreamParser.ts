@@ -72,6 +72,9 @@ export class PureStreamParser {
         if (keyIndex === -1) return undefined;
 
         // Ensure key is a property name (preceded by whitespace/delimiter)
+        // and NOT inside an existing string context (Stateful Audit)
+        if (this.isInsideString(buffer, keyIndex)) return undefined;
+
         if (keyIndex > 0) {
             const prev = buffer[keyIndex - 1];
             if (!['{', ',', ' ', '\t', '\n', '\r'].includes(prev)) return undefined;
@@ -91,6 +94,26 @@ export class PureStreamParser {
         }
     }
 
+    private isInsideString(buffer: string, index: number): boolean {
+        let inString = false;
+        let escaped = false;
+        for (let i = 0; i < index; i++) {
+            const char = buffer[i];
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (char === '\\') {
+                escaped = true;
+                continue;
+            }
+            if (char === '"') {
+                inString = !inString;
+            }
+        }
+        return inString;
+    }
+
     private findClosingQuote(str: string): number {
         for (let i = 0; i < str.length; i++) {
             if (str[i] === '"') {
@@ -107,7 +130,11 @@ export class PureStreamParser {
     private unescape(str: string): string {
         return str.replace(/\\(u[0-9a-fA-F]{4}|[^u])/g, (_, escape) => {
             if (escape.startsWith('u')) {
-                return String.fromCharCode(parseInt(escape.substring(1), 16));
+                const hex = escape.substring(1);
+                if (hex.length === 4) {
+                    return String.fromCharCode(parseInt(hex, 16));
+                }
+                return `\\${escape}`;
             }
             switch (escape) {
                 case 'n': return '\n';

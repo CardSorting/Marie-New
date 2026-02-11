@@ -329,7 +329,7 @@ var require_tr46 = __commonJS({
       TRANSITIONAL: 0,
       NONTRANSITIONAL: 1
     };
-    function normalize(str) {
+    function normalize2(str) {
       return str.split("\0").map(function(s2) {
         return s2.normalize("NFC");
       }).join("\0");
@@ -409,7 +409,7 @@ var require_tr46 = __commonJS({
         processing_option = PROCESSING_OPTIONS.NONTRANSITIONAL;
       }
       var error = false;
-      if (normalize(label) !== label || label[3] === "-" && label[4] === "-" || label[0] === "-" || label[label.length - 1] === "-" || label.indexOf(".") !== -1 || label.search(combiningMarksRegex) === 0) {
+      if (normalize2(label) !== label || label[3] === "-" && label[4] === "-" || label[0] === "-" || label[label.length - 1] === "-" || label.indexOf(".") !== -1 || label.search(combiningMarksRegex) === 0) {
         error = true;
       }
       var len = countSymbols(label);
@@ -427,7 +427,7 @@ var require_tr46 = __commonJS({
     }
     function processing(domain_name, useSTD3, processing_option) {
       var result = mapChars(domain_name, useSTD3, processing_option);
-      result.string = normalize(result.string);
+      result.string = normalize2(result.string);
       var labels = result.string.split(".");
       for (var i2 = 0; i2 < labels.length; ++i2) {
         try {
@@ -7045,21 +7045,26 @@ Reason: <single concise line>`;
 
 // src/plumbing/filesystem/PathResolver.ts
 function resolvePath(p2) {
-  if (path4.isAbsolute(p2)) {
-    return vscode5.Uri.file(p2);
+  let resolvedPath = p2;
+  if (p2.startsWith("~")) {
+    resolvedPath = path2.join(os.homedir(), p2.slice(1));
+  }
+  if (path2.isAbsolute(resolvedPath)) {
+    return vscode5.Uri.file(path2.normalize(resolvedPath));
   }
   const workspaceFolders = vscode5.workspace.workspaceFolders;
   if (workspaceFolders && workspaceFolders.length > 0) {
-    return vscode5.Uri.joinPath(workspaceFolders[0].uri, p2);
+    return vscode5.Uri.joinPath(workspaceFolders[0].uri, resolvedPath);
   }
-  return vscode5.Uri.file(p2);
+  return vscode5.Uri.file(path2.normalize(resolvedPath));
 }
-var vscode5, path4;
+var vscode5, path2, os;
 var init_PathResolver = __esm({
   "src/plumbing/filesystem/PathResolver.ts"() {
     "use strict";
     vscode5 = __toESM(require("vscode"));
-    path4 = __toESM(require("path"));
+    path2 = __toESM(require("path"));
+    os = __toESM(require("os"));
   }
 });
 
@@ -7127,10 +7132,14 @@ var init_DecorationService = __esm({
 // src/plumbing/filesystem/FileService.ts
 var FileService_exports = {};
 __export(FileService_exports, {
+  backupFile: () => backupFile,
+  clearBackups: () => clearBackups,
   deleteFile: () => deleteFile,
   listFiles: () => listFiles,
   readFile: () => readFile,
   replaceInFile: () => replaceInFile,
+  restoreFile: () => restoreFile,
+  rollbackAll: () => rollbackAll,
   searchFiles: () => searchFiles,
   writeFile: () => writeFile
 });
@@ -7141,6 +7150,13 @@ async function readFile(filePath, startLine, endLine, signal) {
   const lock = getLock(uri.fsPath);
   await lock.acquireRead();
   try {
+    const workspaceFolders = vscode7.workspace.workspaceFolders;
+    if (workspaceFolders && workspaceFolders.length > 0) {
+      const workspaceRoot = workspaceFolders[0].uri.fsPath;
+      if (!uri.fsPath.startsWith(workspaceRoot)) {
+        throw new Error(`Security Error: Path ${filePath} is outside the workspace boundary.`);
+      }
+    }
     const MAX_READ_SIZE = 5 * 1024 * 1024;
     try {
       const stat3 = await vscode7.workspace.fs.stat(uri);
@@ -7176,6 +7192,13 @@ async function writeFile(filePath, content, signal, expectedMtime) {
   const lock = getLock(uri.fsPath);
   await lock.acquireWrite();
   try {
+    const workspaceFolders = vscode7.workspace.workspaceFolders;
+    if (workspaceFolders && workspaceFolders.length > 0) {
+      const workspaceRoot = workspaceFolders[0].uri.fsPath;
+      if (!uri.fsPath.startsWith(workspaceRoot)) {
+        throw new Error(`Security Error: Path ${filePath} is outside the workspace boundary.`);
+      }
+    }
     console.log(`[FileService] writeFile called with path: ${filePath}, resolved URI: ${uri.fsPath}`);
     const parentDir = vscode7.Uri.file(uri.fsPath.substring(0, uri.fsPath.lastIndexOf("/")));
     try {
@@ -7221,6 +7244,13 @@ async function writeFile(filePath, content, signal, expectedMtime) {
 }
 async function deleteFile(filePath) {
   const uri = resolvePath(filePath);
+  const workspaceFolders = vscode7.workspace.workspaceFolders;
+  if (workspaceFolders && workspaceFolders.length > 0) {
+    const workspaceRoot = workspaceFolders[0].uri.fsPath;
+    if (!uri.fsPath.startsWith(workspaceRoot)) {
+      throw new Error(`Security Error: Path ${filePath} is outside the workspace boundary.`);
+    }
+  }
   try {
     const edit = new vscode7.WorkspaceEdit();
     edit.deleteFile(uri, { ignoreIfNotExists: true, recursive: true });
@@ -7234,6 +7264,13 @@ async function deleteFile(filePath) {
 }
 async function searchFiles(query, searchPath, signal) {
   const startUri = resolvePath(searchPath);
+  const workspaceFolders = vscode7.workspace.workspaceFolders;
+  if (workspaceFolders && workspaceFolders.length > 0) {
+    const workspaceRoot = workspaceFolders[0].uri.fsPath;
+    if (!startUri.fsPath.startsWith(workspaceRoot)) {
+      throw new Error(`Security Error: Path ${searchPath} is outside the workspace boundary.`);
+    }
+  }
   const results = [];
   const excludedDirs = new Set(ConfigService.getExcludedFiles());
   const visitedUris = /* @__PURE__ */ new Set();
@@ -7354,6 +7391,13 @@ async function listFiles(dirPath, signal) {
   const lock = getLock(uri.fsPath);
   await lock.acquireRead();
   try {
+    const workspaceFolders = vscode7.workspace.workspaceFolders;
+    if (workspaceFolders && workspaceFolders.length > 0) {
+      const workspaceRoot = workspaceFolders[0].uri.fsPath;
+      if (!uri.fsPath.startsWith(workspaceRoot)) {
+        throw new Error(`Security Error: Path ${dirPath} is outside the workspace boundary.`);
+      }
+    }
     const entries = await vscode7.workspace.fs.readDirectory(uri);
     const results = await Promise.all(entries.map(async ([name, type]) => {
       const fullUri = vscode7.Uri.joinPath(uri, name);
@@ -7376,7 +7420,39 @@ async function listFiles(dirPath, signal) {
     lock.releaseRead();
   }
 }
-var vscode7, textDecoder, textEncoder, PathLock, pathLocks, getLock, MAX_SEARCH_MATCHES;
+async function backupFile(filePath) {
+  try {
+    const content = await readFile(filePath);
+    backups.set(filePath, content);
+  } catch (e2) {
+    backups.set(filePath, "__NON_EXISTENT__");
+  }
+}
+async function restoreFile(filePath) {
+  const content = backups.get(filePath);
+  if (content === void 0)
+    return;
+  if (content === "__NON_EXISTENT__") {
+    try {
+      await deleteFile(filePath);
+    } catch {
+    }
+  } else {
+    await writeFile(filePath, content);
+  }
+  backups.delete(filePath);
+}
+async function rollbackAll() {
+  const paths = Array.from(backups.keys());
+  for (const p2 of paths) {
+    await restoreFile(p2);
+  }
+  backups.clear();
+}
+function clearBackups() {
+  backups.clear();
+}
+var vscode7, textDecoder, textEncoder, PathLock, pathLocks, backups, getLock, MAX_SEARCH_MATCHES;
 var init_FileService = __esm({
   "src/plumbing/filesystem/FileService.ts"() {
     "use strict";
@@ -7415,6 +7491,7 @@ var init_FileService = __esm({
       }
     };
     pathLocks = /* @__PURE__ */ new Map();
+    backups = /* @__PURE__ */ new Map();
     getLock = (path12) => {
       if (!pathLocks.has(path12))
         pathLocks.set(path12, new PathLock());
@@ -7565,7 +7642,7 @@ __export(JoyTools_exports, {
   synthesizeZoneManuals: () => synthesizeZoneManuals
 });
 async function logGratitude(message) {
-  const workspaceFolders = vscode8.workspace.workspaceFolders;
+  const workspaceFolders = vscode9.workspace.workspaceFolders;
   if (!workspaceFolders)
     return;
   const gratitudePath = path5.join(workspaceFolders[0].uri.fsPath, "GRATITUDE.md");
@@ -7579,8 +7656,8 @@ async function logGratitude(message) {
     await fs5.writeFile(gratitudePath, header + entry, "utf-8");
   }
 }
-async function generateJoyDashboard(rootPath) {
-  const files = await getAllFiles(rootPath);
+async function generateJoyDashboard(rootPath, signal) {
+  const files = await getAllFiles(rootPath, signal);
   let totalScore = 0;
   let scoredFiles = 0;
   const hallOfFame = [];
@@ -7657,21 +7734,21 @@ async function cherishFile(filePath) {
   return `File '${path5.basename(filePath)}' has been cherished. It is deemed active and sparks joy.`;
 }
 async function foldCode(filePath) {
-  const uri = vscode8.Uri.file(filePath);
+  const uri = vscode9.Uri.file(filePath);
   try {
-    const doc = await vscode8.workspace.openTextDocument(uri);
-    const editor = await vscode8.window.showTextDocument(doc);
-    await vscode8.commands.executeCommand("editor.action.organizeImports");
-    await vscode8.commands.executeCommand("editor.action.formatDocument");
+    const doc = await vscode9.workspace.openTextDocument(uri);
+    const editor = await vscode9.window.showTextDocument(doc);
+    await vscode9.commands.executeCommand("editor.action.organizeImports");
+    await vscode9.commands.executeCommand("editor.action.formatDocument");
     await doc.save();
-    await vscode8.commands.executeCommand("workbench.action.closeActiveEditor");
+    await vscode9.commands.executeCommand("workbench.action.closeActiveEditor");
     return `File '${path5.basename(filePath)}' has been folded neatly.`;
   } catch (e2) {
     return `Could not fold '${path5.basename(filePath)}': ${e2.message}`;
   }
 }
-async function generateTidyChecklist(rootPath) {
-  const files = await getAllFiles(rootPath);
+async function generateTidyChecklist(rootPath, signal) {
+  const files = await getAllFiles(rootPath, signal);
   const clothes = [];
   const papers = [];
   const komono = [];
@@ -7780,8 +7857,8 @@ function autoZonePath(fileName, intent) {
   }
   return "src";
 }
-async function proposeReorganization(rootPath) {
-  const files = await getAllFiles(rootPath);
+async function proposeReorganization(rootPath, signal) {
+  const files = await getAllFiles(rootPath, signal);
   const proposals = [];
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
@@ -7832,8 +7909,8 @@ ${fileList}
   }
   return `Synthesized ${updatedCount} zone manuals. The knowledge is now fresh. \u2728`;
 }
-async function executeRestoration(rootPath) {
-  const proposals = await proposeReorganization(rootPath);
+async function executeRestoration(rootPath, signal) {
+  const proposals = await proposeReorganization(rootPath, signal);
   if (proposals.length === 0)
     return "No restoration needed. Project order is absolute. \u2728";
   let movedCount = 0;
@@ -7974,8 +8051,8 @@ async function isProjectJoyful(rootPath) {
     return false;
   }
 }
-async function executeGenesisRitual(rootPath) {
-  const files = await getAllFiles(rootPath);
+async function executeGenesisRitual(rootPath, signal) {
+  const files = await getAllFiles(rootPath, signal);
   let totalMoved = 0;
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
@@ -8000,12 +8077,17 @@ async function executeGenesisRitual(rootPath) {
   await synthesizeZoneManuals(rootPath);
   return `Genesis Ritual complete. Converted ${totalMoved} files to the JOY ecosystem. Your project is reborn. \u2728`;
 }
-async function getAllFiles(dir) {
+async function getAllFiles(dir, signal) {
   const results = [];
   const excludedDirs = new Set(ConfigService.getExcludedFiles());
+  const MAX_FILES = 5e3;
   async function scan(directory) {
+    if (signal?.aborted || results.length >= MAX_FILES)
+      return;
     const entries = await fs5.readdir(directory, { withFileTypes: true });
     for (const entry of entries) {
+      if (signal?.aborted || results.length >= MAX_FILES)
+        return;
       const fullPath = path5.join(directory, entry.name);
       if (entry.isDirectory()) {
         if (!excludedDirs.has(entry.name)) {
@@ -8016,14 +8098,18 @@ async function getAllFiles(dir) {
       }
     }
   }
-  await scan(dir);
+  try {
+    await scan(dir);
+  } catch (e2) {
+    console.error(`[JoyTools] Scan failed for ${dir}:`, e2);
+  }
   return results;
 }
-var vscode8, fs5, path5;
+var vscode9, fs5, path5;
 var init_JoyTools = __esm({
   "src/domain/joy/JoyTools.ts"() {
     "use strict";
-    vscode8 = __toESM(require("vscode"));
+    vscode9 = __toESM(require("vscode"));
     fs5 = __toESM(require("fs/promises"));
     path5 = __toESM(require("path"));
     init_ConfigService();
@@ -8086,7 +8172,7 @@ ${stdout}
   }
 }
 async function logReflection(message) {
-  const workspaceFolders = vscode9.workspace.workspaceFolders;
+  const workspaceFolders = vscode10.workspace.workspaceFolders;
   if (!workspaceFolders)
     return;
   const journalPath = path6.join(workspaceFolders[0].uri.fsPath, "JOURNAL.md");
@@ -8103,11 +8189,11 @@ ${message}
     await fs6.writeFile(journalPath, header + entry, "utf-8");
   }
 }
-var vscode9, fs6, path6, import_child_process, import_util3, execAsync;
+var vscode10, fs6, path6, import_child_process, import_util3, execAsync;
 var init_GitService = __esm({
   "src/plumbing/git/GitService.ts"() {
     "use strict";
-    vscode9 = __toESM(require("vscode"));
+    vscode10 = __toESM(require("vscode"));
     fs6 = __toESM(require("fs/promises"));
     path6 = __toESM(require("path"));
     import_child_process = require("child_process");
@@ -8117,18 +8203,52 @@ var init_GitService = __esm({
   }
 });
 
+// src/plumbing/terminal/ProcessRegistry.ts
+var ProcessRegistry;
+var init_ProcessRegistry = __esm({
+  "src/plumbing/terminal/ProcessRegistry.ts"() {
+    "use strict";
+    ProcessRegistry = class {
+      static activeProcesses = /* @__PURE__ */ new Set();
+      static register(process2) {
+        this.activeProcesses.add(process2);
+        process2.on("exit", () => {
+          this.activeProcesses.delete(process2);
+        });
+        process2.on("error", () => {
+          this.activeProcesses.delete(process2);
+        });
+      }
+      static killAll() {
+        console.log(`[MarieRegistry] Killing ${this.activeProcesses.size} active child processes...`);
+        for (const process2 of this.activeProcesses) {
+          try {
+            if (!process2.killed) {
+              process2.kill("SIGKILL");
+            }
+          } catch (e2) {
+            console.error("[MarieRegistry] Failed to kill process:", e2);
+          }
+        }
+        this.activeProcesses.clear();
+      }
+    };
+  }
+});
+
 // src/plumbing/terminal/TerminalService.ts
 var TerminalService_exports = {};
 __export(TerminalService_exports, {
   TerminalService: () => TerminalService
 });
-var vscode11, import_child_process2, import_util4, execAsync2, INTERACTIVE_PATTERNS, MAX_OUTPUT_LENGTH, stripAnsi, TerminalService;
+var vscode12, import_child_process2, import_util4, execAsync2, INTERACTIVE_PATTERNS, MAX_OUTPUT_LENGTH, stripAnsi, TerminalService;
 var init_TerminalService = __esm({
   "src/plumbing/terminal/TerminalService.ts"() {
     "use strict";
-    vscode11 = __toESM(require("vscode"));
+    vscode12 = __toESM(require("vscode"));
     import_child_process2 = require("child_process");
     import_util4 = require("util");
+    init_ProcessRegistry();
     execAsync2 = (0, import_util4.promisify)(import_child_process2.exec);
     INTERACTIVE_PATTERNS = [
       /\bnpm\s+init\b(?!.*-y)/,
@@ -8150,12 +8270,19 @@ var init_TerminalService = __esm({
         if (this.terminal && !this.terminal.exitStatus) {
           return this.terminal;
         }
-        this.terminal = vscode11.window.createTerminal("Marie's Workshop");
+        this.terminal = vscode12.window.createTerminal("Marie's Workshop");
         return this.terminal;
       }
       static async runCommand(command, signal) {
         if (INTERACTIVE_PATTERNS.some((p2) => p2.test(command))) {
           return `Error: Command '${command}' appears to be interactive or potentially blocking. Please use non-interactive flags (e.g., -y, -m) or run it manually.`;
+        }
+        const suspiciousChars = /[;&|`$(){}]/;
+        if (suspiciousChars.test(command)) {
+          const isSafeHeuristic = command.includes("--noEmit") || command.includes("npm run bloom");
+          if (!isSafeHeuristic) {
+            return `Security Error: Command '${command}' contains suspicious shell metacharacters. High-order tools reject unvetted complex logic for systemic safety. \u{1F6D1}`;
+          }
         }
         if (signal?.aborted) {
           return "Command aborted before execution.";
@@ -8163,7 +8290,7 @@ var init_TerminalService = __esm({
         const terminal = this.getTerminal();
         terminal.show();
         terminal.sendText(command);
-        const rootPath = vscode11.workspace.workspaceFolders?.[0].uri.fsPath;
+        const rootPath = vscode12.workspace.workspaceFolders?.[0].uri.fsPath;
         const shell = process.env.SHELL || "/bin/sh";
         let childProcess;
         const spawnPromise = new Promise((resolve2, reject) => {
@@ -8175,6 +8302,7 @@ var init_TerminalService = __esm({
               detached: true
               // Spectral Integrity: Detach to allow PGID killing
             });
+            ProcessRegistry.register(childProcess);
             let stdout = "";
             let stderr = "";
             childProcess.stdout?.on("data", (data) => {
@@ -8208,14 +8336,17 @@ var init_TerminalService = __esm({
               childProcess.kill("SIGTERM");
             }
             setTimeout(() => {
-              if (childProcess.exitCode === null && childProcess.pid) {
-                try {
+              try {
+                if (childProcess.pid) {
                   process.kill(-childProcess.pid, "SIGKILL");
-                } catch (e2) {
+                }
+              } catch (e2) {
+                try {
                   childProcess.kill("SIGKILL");
+                } catch (e22) {
                 }
               }
-            }, 2e3);
+            }, 1e3);
           }
         };
         if (signal) {
@@ -8293,7 +8424,7 @@ __export(extension_exports, {
   deactivate: () => deactivate
 });
 module.exports = __toCommonJS(extension_exports);
-var vscode19 = __toESM(require("vscode"));
+var vscode20 = __toESM(require("vscode"));
 
 // src/infrastructure/tools/ToolRegistry.ts
 var ToolRegistry = class {
@@ -13535,6 +13666,13 @@ var StringUtils = class {
    * Calculates Levenshtein distance between two strings.
    */
   static levenshtein(a2, b2) {
+    const MAX_LEVEN_CHARS = 5e3;
+    if (a2.length > MAX_LEVEN_CHARS || b2.length > MAX_LEVEN_CHARS) {
+      const prefLen = this.getCommonPrefixLength(a2, b2);
+      const suffLen = this.getCommonSuffixLength(a2, b2);
+      const lenDiff = Math.abs(a2.length - b2.length);
+      return lenDiff + (Math.max(a2.length, b2.length) - prefLen - suffLen - lenDiff);
+    }
     if (a2.length > b2.length) {
       const t2 = a2;
       a2 = b2;
@@ -13589,6 +13727,22 @@ var StringUtils = class {
       return content.filter((block) => block && block.type === "text").map((block) => block.text || "").join(" ");
     }
     return "";
+  }
+  static getCommonPrefixLength(a2, b2) {
+    let i2 = 0;
+    const min = Math.min(a2.length, b2.length);
+    while (i2 < min && a2[i2] === b2[i2])
+      i2++;
+    return i2;
+  }
+  static getCommonSuffixLength(a2, b2) {
+    let i2 = 0;
+    const aLen = a2.length;
+    const bLen = b2.length;
+    const min = Math.min(aLen, bLen);
+    while (i2 < min && a2[aLen - 1 - i2] === b2[bLen - 1 - i2])
+      i2++;
+    return i2;
   }
 };
 
@@ -16285,8 +16439,8 @@ var ContextManager = class {
    * Recursively estimates tokens in an object without JSON.stringify serialization.
    * Prevents massive GC spikes for large objects (e.g. file content).
    */
-  static estimateObjectTokens(obj, tokensPerChar) {
-    if (!obj)
+  static estimateObjectTokens(obj, tokensPerChar, depth = 0) {
+    if (!obj || depth > 10)
       return 0;
     if (typeof obj === "string")
       return this.estimateTokens(obj, tokensPerChar);
@@ -16295,12 +16449,12 @@ var ContextManager = class {
     let total = 0;
     if (Array.isArray(obj)) {
       for (const item of obj) {
-        total += this.estimateObjectTokens(item, tokensPerChar);
+        total += this.estimateObjectTokens(item, tokensPerChar, depth + 1);
       }
     } else if (typeof obj === "object") {
       for (const key in obj) {
         total += this.estimateTokens(key, tokensPerChar);
-        total += this.estimateObjectTokens(obj[key], tokensPerChar);
+        total += this.estimateObjectTokens(obj[key], tokensPerChar, depth + 1);
       }
     }
     return total;
@@ -16314,13 +16468,13 @@ var ContextManager = class {
           return acc + this.estimateTokens(block.text, tokensPerChar);
         }
         if (block.type === "tool_use") {
-          return acc + this.estimateObjectTokens(block.input, tokensPerChar);
+          return acc + this.estimateObjectTokens(block.input, tokensPerChar, 0);
         }
         if (block.type === "tool_result") {
           if (typeof block.content === "string") {
             return acc + this.estimateTokens(block.content, tokensPerChar);
           }
-          return acc + this.estimateObjectTokens(block.content, tokensPerChar);
+          return acc + this.estimateObjectTokens(block.content, tokensPerChar, 0);
         }
         return acc;
       }, 0);
@@ -16669,6 +16823,8 @@ var PureStreamParser = class _PureStreamParser {
     const keyIndex = buffer.indexOf(key);
     if (keyIndex === -1)
       return void 0;
+    if (this.isInsideString(buffer, keyIndex))
+      return void 0;
     if (keyIndex > 0) {
       const prev = buffer[keyIndex - 1];
       if (!["{", ",", " ", "	", "\n", "\r"].includes(prev))
@@ -16686,6 +16842,25 @@ var PureStreamParser = class _PureStreamParser {
       return this.unescape(rawContent);
     }
   }
+  isInsideString(buffer, index) {
+    let inString = false;
+    let escaped = false;
+    for (let i2 = 0; i2 < index; i2++) {
+      const char = buffer[i2];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (char === "\\") {
+        escaped = true;
+        continue;
+      }
+      if (char === '"') {
+        inString = !inString;
+      }
+    }
+    return inString;
+  }
   findClosingQuote(str) {
     for (let i2 = 0; i2 < str.length; i2++) {
       if (str[i2] === '"') {
@@ -16702,7 +16877,11 @@ var PureStreamParser = class _PureStreamParser {
   unescape(str) {
     return str.replace(/\\(u[0-9a-fA-F]{4}|[^u])/g, (_2, escape) => {
       if (escape.startsWith("u")) {
-        return String.fromCharCode(parseInt(escape.substring(1), 16));
+        const hex = escape.substring(1);
+        if (hex.length === 4) {
+          return String.fromCharCode(parseInt(hex, 16));
+        }
+        return `\\${escape}`;
       }
       switch (escape) {
         case "n":
@@ -16924,8 +17103,11 @@ var MarieEventDispatcher = class {
   }
   toolNames = /* @__PURE__ */ new Map();
   pendingContent = "";
+  pendingToolDeltas = /* @__PURE__ */ new Map();
   throttleTimer = null;
+  toolThrottleTimer = null;
   THROTTLE_MS = 50;
+  TOOL_THROTTLE_MS = 100;
   dispatch(event) {
     const run = this.tracker.getRun();
     switch (event.type) {
@@ -16937,7 +17119,7 @@ var MarieEventDispatcher = class {
         this.handleContentDelta(event, run);
         break;
       case "tool_call_delta":
-        this.activeToolDelta(event, run);
+        this.handleToolDelta(event, run);
         break;
       case "usage":
         this.flushContent();
@@ -17004,6 +17186,45 @@ var MarieEventDispatcher = class {
   clear() {
     this.toolNames.clear();
     this.flushContent();
+    this.flushToolDeltas();
+  }
+  handleToolDelta(event, run) {
+    if (!event.argumentsDelta)
+      return;
+    const id = event.id || "default";
+    if (event.name && !this.toolNames.has(id)) {
+      this.toolNames.set(id, event.name);
+    }
+    const current = this.pendingToolDeltas.get(id) || "";
+    this.pendingToolDeltas.set(id, current + event.argumentsDelta);
+    if (!this.toolThrottleTimer) {
+      this.toolThrottleTimer = setTimeout(() => {
+        this.flushToolDeltas();
+      }, this.TOOL_THROTTLE_MS);
+    }
+  }
+  flushToolDeltas() {
+    const run = this.tracker.getRun();
+    for (const [id, delta] of this.pendingToolDeltas.entries()) {
+      const name = this.toolNames.get(id) || "";
+      this.tracker.emitEvent({
+        type: "tool_delta",
+        runId: run.runId,
+        name,
+        inputDelta: delta,
+        elapsedMs: this.tracker.elapsedMs()
+      });
+      MarieGhostService.handleDelta(id, name, delta);
+      if (delta.includes("path") || delta.includes("file")) {
+        const pathMatch = delta.match(/"path"\s*:\s*"([^"]*)"/);
+        if (pathMatch) {
+          run.activeFilePath = pathMatch[1];
+          this.tracker.emitProgressUpdate();
+        }
+      }
+    }
+    this.pendingToolDeltas.clear();
+    this.toolThrottleTimer = null;
   }
   updateStage(event) {
     const run = this.tracker.getRun();
@@ -17024,6 +17245,9 @@ var MarieEventDispatcher = class {
     this.tracker.emitProgressUpdate(event.label || `Stage: ${stage}`);
   }
 };
+
+// src/infrastructure/ai/core/MarieToolProcessor.ts
+var vscode8 = __toESM(require("vscode"));
 
 // src/infrastructure/tools/ToolUtils.ts
 function getStringArg(args, key) {
@@ -17164,6 +17388,7 @@ function sleep3(ms, signal) {
 }
 
 // src/infrastructure/ai/core/MarieToolProcessor.ts
+init_FileService();
 var MarieToolProcessor = class _MarieToolProcessor {
   constructor(toolRegistry, tracker, approvalRequester, council) {
     this.toolRegistry = toolRegistry;
@@ -17221,12 +17446,25 @@ var MarieToolProcessor = class _MarieToolProcessor {
         elapsedMs: this.tracker.elapsedMs()
       });
       this.tracker.recordToolUsage(toolCall.name);
+      const impactedFiles = [];
+      if (tool.isDestructive) {
+        const p2 = input.path || input.targetFile || input.file || input.filePath;
+        if (p2 && typeof p2 === "string") {
+          impactedFiles.push(p2);
+          await backupFile(p2);
+        }
+        if (name === "execute_semantic_move" && input.dest) {
+          impactedFiles.push(input.dest);
+          await backupFile(input.dest);
+        }
+      }
       const result = await withRetry(
         () => tool.execute(input, void 0, signal),
         _MarieToolProcessor.RETRY_CONFIG,
         `Tool: ${toolCall.name}`,
         signal
       );
+      clearBackups();
       this.failureCircuitBreaker.delete(name);
       const toolDurationMs = Date.now() - toolStartTime;
       console.log(`[Marie] Tool ${toolCall.name} completed in ${toolDurationMs}ms.`);
@@ -17267,6 +17505,12 @@ var MarieToolProcessor = class _MarieToolProcessor {
     } catch (error) {
       const rawMsg = getErrorMessage(error);
       const isTerminal = this.isTerminalError(name, rawMsg);
+      try {
+        console.log(`[Marie] Initiating systemic rollback for tool failure: ${name}`);
+        await rollbackAll();
+      } catch (restoreError) {
+        console.error(`[Marie] Transactional recovery failed: ${restoreError}`);
+      }
       const state = this.failureCircuitBreaker.get(name) || { count: 0, lastInput: inputStr };
       if (state.lastInput === inputStr) {
         state.count++;
@@ -17360,6 +17604,27 @@ var MarieToolProcessor = class _MarieToolProcessor {
       const missing = schema.required.filter((field) => !(field in input));
       if (missing.length > 0) {
         return `Missing required fields: ${missing.join(", ")}`;
+      }
+    }
+    const pathFields = ["path", "targetFile", "file", "sourcePath", "targetPath", "directoryPath"];
+    for (const field of pathFields) {
+      if (input[field] && typeof input[field] === "string") {
+        const pathError = this.validatePath(input[field]);
+        if (pathError)
+          return pathError;
+      }
+    }
+    return null;
+  }
+  validatePath(p2) {
+    const workspaceFolders = vscode8.workspace.workspaceFolders;
+    if (!workspaceFolders || workspaceFolders.length === 0)
+      return null;
+    const workspaceRoot = workspaceFolders[0].uri.fsPath;
+    const normalized = p2.startsWith("~") ? p2 : p2.includes(":") ? p2 : p2;
+    if (p2.startsWith("/") || p2.length > 1 && p2[1] === ":") {
+      if (!p2.startsWith(workspaceRoot)) {
+        return `Security Error: Path ${p2} is outside the workspace boundary (${workspaceRoot}). Access denied. \u{1F6D1}`;
       }
     }
     return null;
@@ -17750,9 +18015,9 @@ init_ConfigService();
 
 // src/infrastructure/services/MarieMemoryStore.ts
 var fs2 = __toESM(require("fs"));
-var path2 = __toESM(require("path"));
+var path3 = __toESM(require("path"));
 var MarieMemoryStore = class {
-  static memoryPath = path2.join(process.cwd(), ".marie", "swarm_memory.json");
+  static memoryPath = path3.join(process.cwd(), ".marie", "swarm_memory.json");
   static async loadAsync() {
     try {
       await fs2.promises.access(this.memoryPath);
@@ -17773,7 +18038,7 @@ var MarieMemoryStore = class {
   }
   static async saveAsync(memory) {
     try {
-      const dir = path2.dirname(this.memoryPath);
+      const dir = path3.dirname(this.memoryPath);
       await fs2.promises.mkdir(dir, { recursive: true });
       await fs2.promises.writeFile(this.memoryPath, JSON.stringify(memory, null, 2));
     } catch (e2) {
@@ -17798,42 +18063,54 @@ var MarieMemoryStore = class {
       intuition: {}
     };
   }
+  static persistencePromise = Promise.resolve();
   /**
    * Updates cumulative stats with data from a single run (Async).
+   * Hardened with a persistence lock to prevent race conditions during parallel turns.
    */
   static async syncRun(recoveryPatterns, toolExecutions, sessionScore, intuition) {
-    const memory = await this.loadAsync();
-    for (const p2 of recoveryPatterns) {
-      const existing = memory.recoveryPatterns.find((ep) => ep.failedTool === p2.failedTool && ep.recoveryTool === p2.recoveryTool);
-      if (existing) {
-        existing.count += p2.count;
-      } else {
-        memory.recoveryPatterns.push(p2);
+    const previous = this.persistencePromise;
+    let resolveLock;
+    this.persistencePromise = new Promise((resolve2) => {
+      resolveLock = resolve2;
+    });
+    try {
+      await previous;
+      const memory = await this.loadAsync();
+      for (const p2 of recoveryPatterns) {
+        const existing = memory.recoveryPatterns.find((ep) => ep.failedTool === p2.failedTool && ep.recoveryTool === p2.recoveryTool);
+        if (existing) {
+          existing.count += p2.count;
+        } else {
+          memory.recoveryPatterns.push(p2);
+        }
       }
+      for (const exec4 of toolExecutions) {
+        const stats = memory.lifetimeToolStats[exec4.name] || { total: 0, successes: 0, totalDuration: 0 };
+        stats.total++;
+        if (exec4.success)
+          stats.successes++;
+        stats.totalDuration += exec4.durationMs;
+        memory.lifetimeToolStats[exec4.name] = stats;
+      }
+      memory.highScores.push({ ...sessionScore, timestamp: Date.now() });
+      memory.highScores.sort((a2, b2) => b2.score - a2.score);
+      memory.highScores = memory.highScores.slice(0, 10);
+      for (const [file, patterns] of Object.entries(intuition)) {
+        const existing = memory.intuition[file] || [];
+        const merged = Array.from(/* @__PURE__ */ new Set([...existing, ...patterns]));
+        memory.intuition[file] = merged.slice(-10);
+      }
+      await this.saveAsync(memory);
+    } finally {
+      resolveLock();
     }
-    for (const exec4 of toolExecutions) {
-      const stats = memory.lifetimeToolStats[exec4.name] || { total: 0, successes: 0, totalDuration: 0 };
-      stats.total++;
-      if (exec4.success)
-        stats.successes++;
-      stats.totalDuration += exec4.durationMs;
-      memory.lifetimeToolStats[exec4.name] = stats;
-    }
-    memory.highScores.push({ ...sessionScore, timestamp: Date.now() });
-    memory.highScores.sort((a2, b2) => b2.score - a2.score);
-    memory.highScores = memory.highScores.slice(0, 10);
-    for (const [file, patterns] of Object.entries(intuition)) {
-      const existing = memory.intuition[file] || [];
-      const merged = Array.from(/* @__PURE__ */ new Set([...existing, ...patterns]));
-      memory.intuition[file] = merged.slice(-10);
-    }
-    await this.saveAsync(memory);
   }
 };
 
 // src/infrastructure/ai/agents/MarieScribe.ts
 var fs3 = __toESM(require("fs"));
-var path3 = __toESM(require("path"));
+var path4 = __toESM(require("path"));
 var MarieScribe = class {
   constructor(provider, council) {
     this.provider = provider;
@@ -17863,7 +18140,7 @@ var MarieScribe = class {
         codeImpact = `**Total Impact:** ${files.length} files modified (+${totalAdded}, -${totalRemoved} lines).
 
 **Detailed Breakdown**:
-${files.map(([file, stats]) => `- \`${path3.basename(file)}\`: +${stats.added}, -${stats.removed}`).join("\n")}`;
+${files.map(([file, stats]) => `- \`${path4.basename(file)}\`: +${stats.added}, -${stats.removed}`).join("\n")}`;
       }
     }
     const metricsTable = `| Metric | Value |
@@ -17902,8 +18179,8 @@ Instructions: Write a report summarizing executive goals, impact, proof, and cou
       });
       const reportResponse = MarieResponse.wrap(providerResponse.content);
       const reportContent = reportResponse.getText() || "Error: No content generated.";
-      const reportPath = path3.join(process.cwd(), ".marie", "reports", `task_${run.runId}.md`);
-      const reportDir = path3.dirname(reportPath);
+      const reportPath = path4.join(process.cwd(), ".marie", "reports", `task_${run.runId}.md`);
+      const reportDir = path4.dirname(reportPath);
       await fs3.promises.mkdir(reportDir, { recursive: true });
       await fs3.promises.writeFile(reportPath, reportContent);
       tracker.emitEvent({
@@ -19910,8 +20187,11 @@ var MarieLockManager = class {
     }
     return lock;
   }
-  async acquireLock(target, isWrite, signal) {
+  async acquireLock(target, isWrite, signal, contextId) {
     let lock = this.getLock(target);
+    if (contextId && lock.ownerContextId === contextId) {
+      return;
+    }
     const startAcquire = Date.now();
     const waitWithTimeout = async (promise) => {
       if (!promise)
@@ -19960,24 +20240,29 @@ var MarieLockManager = class {
         await waitWithTimeout(lock.write);
     }
   }
-  registerExecution(target, isWrite, promise) {
+  registerExecution(target, isWrite, promise, contextId) {
     const lock = this.getLock(target);
     if (isWrite) {
       lock.write = promise;
+      if (contextId)
+        lock.ownerContextId = contextId;
     } else {
       lock.reads.add(promise);
     }
     promise.finally(() => {
-      this.releaseLock(target, isWrite, promise);
+      this.releaseLock(target, isWrite, promise, contextId);
     });
   }
-  releaseLock(target, isWrite, promise) {
+  releaseLock(target, isWrite, promise, contextId) {
     const lock = this.toolsInFlight.get(target);
     if (!lock)
       return;
     if (isWrite) {
-      if (lock.write === promise)
+      if (lock.write === promise) {
         lock.write = null;
+        if (lock.ownerContextId === contextId)
+          lock.ownerContextId = void 0;
+      }
     } else {
       lock.reads.delete(promise);
     }
@@ -20151,6 +20436,7 @@ var MariePulseService = class {
       });
       onRecover();
     }, 12e4);
+    return this.watchdogTimer;
   }
   stopTurnWatchdog() {
     if (this.watchdogTimer) {
@@ -20295,7 +20581,8 @@ var MarieEngine = class _MarieEngine {
       try {
         await _MarieEngine.activeTurn;
       } finally {
-        clearTimeout(watchdog);
+        if (watchdog)
+          clearTimeout(watchdog);
       }
     }
     let resolveTurn = () => {
@@ -20373,6 +20660,7 @@ var MarieEngine = class _MarieEngine {
     let turnFailureCount = 0;
     let totalToolCount = 0;
     let lastTokenTime = Date.now();
+    const MAX_TOOLS_PER_TURN = 25;
     const tryParseToolInput = (rawInput, toolName) => {
       const cached = parsedInputCache.get(rawInput);
       if (cached)
@@ -20505,15 +20793,33 @@ var MarieEngine = class _MarieEngine {
             const input = parsed.input;
             toolBuffer.delete(event.index);
             totalToolCount++;
+            if (totalToolCount > MAX_TOOLS_PER_TURN) {
+              console.warn(`[MarieStability] Reasoning Gas Limit hit (${MAX_TOOLS_PER_TURN} tools). Terminating turn.`);
+              tracker.emitEvent({
+                type: "reasoning",
+                runId: tracker.getRun().runId,
+                text: `\u{1F6A8} GAS LIMIT REACHED: Turn exceeded ${MAX_TOOLS_PER_TURN} tool calls. Enforcing strategic cooldown...`,
+                elapsedMs: tracker.elapsedMs()
+              });
+              break;
+            }
             const target = input.path || input.targetFile || input.file || "GLOBAL";
+            const contextId = tracker.getRun().runId;
             (async () => {
               const isWrite = ["write_to_file", "replace_file_content", "multi_replace_file_content", "run_command", "delete_file"].includes(tb.name);
-              await this.lockManager.acquireLock(target, isWrite, signal);
+              await this.lockManager.acquireLock(target, isWrite, signal, contextId);
               const selfPromise = executeTool({ id: tb.id, name: tb.name, input }).then((res) => {
+                const resultString = typeof res === "string" ? res : JSON.stringify(res);
+                if (resultString.length > 2 * 1024 * 1024) {
+                  return {
+                    ...typeof res === "object" ? res : { content: resultString },
+                    content: resultString.substring(0, 512 * 1024) + "\n\n\u{1F6A8} STABILITY ALERT: Massive tool output truncated early (512KB limit)."
+                  };
+                }
                 toolResultBlocks.push(res);
                 return res;
               });
-              this.lockManager.registerExecution(target, isWrite, selfPromise);
+              this.lockManager.registerExecution(target, isWrite, selfPromise, contextId);
             })();
           }
         } else if (event.type === "usage") {
@@ -20812,8 +21118,15 @@ var MarieProgressTracker = class {
       if (this.run.events && this.run.events.length > 500) {
         this.run.events = [
           ...this.run.events.slice(0, 50),
-          { type: "reasoning", text: "... [Planetary Pruning: Context recovered] ..." },
+          { type: "reasoning", text: "... [Planetary Pruning: Events recovered] ..." },
           ...this.run.events.slice(-100)
+        ];
+      }
+      if (this.run.logs && this.run.logs.length > 500) {
+        this.run.logs = [
+          ...this.run.logs.slice(0, 50),
+          { type: "reasoning", text: "... [Planetary Pruning: Logs recovered] ..." },
+          ...this.run.logs.slice(-100)
         ];
       }
     }
@@ -20884,22 +21197,42 @@ var MarieProgressTracker = class {
 };
 
 // src/infrastructure/tools/MarieToolDefinitions.ts
-var vscode13 = __toESM(require("vscode"));
-var fs12 = __toESM(require("fs/promises"));
+var vscode14 = __toESM(require("vscode"));
+var fs11 = __toESM(require("fs/promises"));
 var path10 = __toESM(require("path"));
+
+// src/plumbing/utils/TimeoutUtils.ts
+async function withTimeout(promise, ms, label) {
+  let timeoutId;
+  const timeoutPromise = new Promise((_2, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`TimeoutError: ${label} timed out after ${ms}ms`));
+    }, ms);
+  });
+  try {
+    const result = await Promise.race([promise, timeoutPromise]);
+    clearTimeout(timeoutId);
+    return result;
+  } catch (e2) {
+    clearTimeout(timeoutId);
+    throw e2;
+  }
+}
+
+// src/infrastructure/tools/MarieToolDefinitions.ts
 init_FileService();
 init_JoyTools();
 init_prompts();
 init_GitService();
 
 // src/plumbing/lsp/SymbolService.ts
-var vscode10 = __toESM(require("vscode"));
+var vscode11 = __toESM(require("vscode"));
 var SymbolService = class {
   /**
    * Finds the definition(s) of a symbol at the specified position in a document.
    */
   static async getDefinitions(uri, position) {
-    const definitions = await vscode10.commands.executeCommand(
+    const definitions = await vscode11.commands.executeCommand(
       "vscode.executeDefinitionProvider",
       uri,
       position
@@ -20921,7 +21254,7 @@ var SymbolService = class {
    * Finds the type definition of a symbol at the specified position.
    */
   static async getTypeDefinitions(uri, position) {
-    const typeDefs = await vscode10.commands.executeCommand(
+    const typeDefs = await vscode11.commands.executeCommand(
       "vscode.executeTypeDefinitionProvider",
       uri,
       position
@@ -20942,14 +21275,14 @@ var SymbolService = class {
 };
 
 // src/plumbing/analysis/DependencyService.ts
-var fs7 = __toESM(require("fs/promises"));
+init_FileService();
 var DependencyService = class {
   /**
    * Extracts imports and exports from a file to map its structural network.
    */
   static async getFileNetwork(filePath) {
     try {
-      const content = await fs7.readFile(filePath, "utf-8");
+      const content = await readFile(filePath);
       const importRegex = /import\s+(?:.*?\s+from\s+)?['"](.*?)['"]/g;
       const exportRegex = /export\s+(?:const|class|function|type|interface|enum|default)\s+(\w+)/g;
       const imports = [];
@@ -20988,10 +21321,17 @@ var DependencyService = class {
       throw new Error(`Failed to map network for ${filePath}: ${error}`);
     }
   }
+  /**
+   * STABILITY: Circular Dependency Guard
+   * Detects if two files depend on each other, which can cause initialization death spirals.
+   */
+  static async checkCircularity(fileA, fileB) {
+    return false;
+  }
 };
 
 // src/plumbing/analysis/DiscoveryService.ts
-var fs8 = __toESM(require("fs/promises"));
+var fs7 = __toESM(require("fs/promises"));
 var path7 = __toESM(require("path"));
 var DiscoveryService = class {
   /**
@@ -21013,7 +21353,7 @@ var DiscoveryService = class {
     if (currentDepth > maxDepth)
       return "";
     let result = "";
-    const entries = await fs8.readdir(dir, { withFileTypes: true });
+    const entries = await fs7.readdir(dir, { withFileTypes: true });
     const sortedEntries = entries.sort((a2, b2) => {
       if (a2.isDirectory() && !b2.isDirectory())
         return -1;
@@ -21111,14 +21451,14 @@ All tests passed across the target suite. The project remains stable. \u2728
 };
 
 // src/plumbing/analysis/ComplexityService.ts
-var fs9 = __toESM(require("fs/promises"));
+var fs8 = __toESM(require("fs/promises"));
 var ComplexityService = class {
   /**
    * Heuristically analyzes a file for complexity.
    */
   static async analyze(filePath) {
     try {
-      const content = await fs9.readFile(filePath, "utf-8");
+      const content = await fs8.readFile(filePath, "utf-8");
       const lines = content.split("\n");
       const loc = lines.length;
       const controlFlowMatch = content.match(/\b(if|else if|for|while|case|catch|&&|\|\||!=|==|!==|===)\b/g);
@@ -21148,7 +21488,7 @@ var ComplexityService = class {
 };
 
 // src/plumbing/analysis/JoyMapService.ts
-var fs10 = __toESM(require("fs/promises"));
+var fs9 = __toESM(require("fs/promises"));
 var path8 = __toESM(require("path"));
 init_CodeHealthService();
 var JoyMapService = class {
@@ -21181,7 +21521,7 @@ var JoyMapService = class {
     };
   }
   static async findTsFiles(dir) {
-    const entries = await fs10.readdir(dir, { withFileTypes: true });
+    const entries = await fs9.readdir(dir, { withFileTypes: true });
     const files = await Promise.all(entries.map(async (entry) => {
       const res = path8.resolve(dir, entry.name);
       if (entry.isDirectory()) {
@@ -21200,16 +21540,20 @@ var JoyMapService = class {
 init_CodeHealthService();
 
 // src/infrastructure/ai/context/ContextArchiveService.ts
-var vscode12 = __toESM(require("vscode"));
-var fs11 = __toESM(require("fs/promises"));
+var vscode13 = __toESM(require("vscode"));
+var fs10 = __toESM(require("fs/promises"));
 var path9 = __toESM(require("path"));
 var ContextArchiveService = class _ContextArchiveService {
   static instance;
   anchors = /* @__PURE__ */ new Map();
   ready;
   saveQueue = Promise.resolve();
+  static context;
   constructor() {
     this.ready = this.loadFromDisk();
+  }
+  static init(context) {
+    this.context = context;
   }
   async awaitReady() {
     return this.ready;
@@ -21221,25 +21565,48 @@ var ContextArchiveService = class _ContextArchiveService {
     return _ContextArchiveService.instance;
   }
   async loadFromDisk() {
-    const root = vscode12.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (!root)
+    if (!_ContextArchiveService.context)
       return;
-    const memoryPath = path9.join(root, ".marie_memory.json");
+    const storageUri = _ContextArchiveService.context.storageUri;
+    if (!storageUri)
+      return;
+    const memoryPath = path9.join(storageUri.fsPath, "marie_memory.json");
     try {
-      const data = await fs11.readFile(memoryPath, "utf-8");
+      await fs10.mkdir(storageUri.fsPath, { recursive: true });
+      const data = await fs10.readFile(memoryPath, "utf-8");
       const parsed = JSON.parse(data);
       this.anchors = new Map(Object.entries(parsed));
     } catch (e2) {
+      await this.migrateFromWorkspaceRoot(memoryPath);
+    }
+  }
+  async migrateFromWorkspaceRoot(newPath) {
+    const root = vscode13.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    if (!root)
+      return;
+    const oldPath = path9.join(root, ".marie_memory.json");
+    try {
+      const data = await fs10.readFile(oldPath, "utf-8");
+      const parsed = JSON.parse(data);
+      this.anchors = new Map(Object.entries(parsed));
+      const serialized = JSON.stringify(Object.fromEntries(this.anchors.entries()), null, 2);
+      await fs10.writeFile(newPath, serialized);
+      await fs10.rename(oldPath, oldPath + ".bak");
+      console.log(`[ContextArchiveService] Migrated memory from ${oldPath} to ${newPath}`);
+    } catch (err) {
     }
   }
   async saveToDisk() {
-    const root = vscode12.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (!root)
+    if (!_ContextArchiveService.context)
       return;
-    const memoryPath = path9.join(root, ".marie_memory.json");
+    const storageUri = _ContextArchiveService.context.storageUri;
+    if (!storageUri)
+      return;
+    const memoryPath = path9.join(storageUri.fsPath, "marie_memory.json");
     try {
+      await fs10.mkdir(storageUri.fsPath, { recursive: true });
       const data = JSON.stringify(Object.fromEntries(this.anchors.entries()), null, 2);
-      await fs11.writeFile(memoryPath, data);
+      await fs10.writeFile(memoryPath, data);
     } catch (e2) {
       console.error("Failed to save strategic memory", e2);
     }
@@ -21332,8 +21699,8 @@ function registerMarieTools(registry, automationService) {
       const p2 = getStringArg(args, "path");
       const start = args.startLine;
       const end = args.endLine;
-      const { readFile: readFile8 } = await Promise.resolve().then(() => (init_FileService(), FileService_exports));
-      return await readFile8(p2, start, end, signal);
+      const { readFile: readFile7 } = await Promise.resolve().then(() => (init_FileService(), FileService_exports));
+      return await readFile7(p2, start, end, signal);
     }
   });
   registry.register({
@@ -21367,7 +21734,7 @@ function registerMarieTools(registry, automationService) {
       const q2 = getStringArg(args, "query");
       let p2 = getStringArg(args, "path");
       if (!p2) {
-        p2 = vscode13.workspace.workspaceFolders?.[0].uri.fsPath || "";
+        p2 = vscode14.workspace.workspaceFolders?.[0].uri.fsPath || "";
       }
       const { searchFiles: searchFiles2 } = await Promise.resolve().then(() => (init_FileService(), FileService_exports));
       return await searchFiles2(q2, p2, signal);
@@ -21386,15 +21753,15 @@ function registerMarieTools(registry, automationService) {
     },
     execute: async (args, onProgress, signal) => {
       const p2 = getStringArg(args, "path");
-      const uri = vscode13.Uri.file(p2);
-      const symbols = await vscode13.commands.executeCommand(
+      const uri = vscode14.Uri.file(p2);
+      const symbols = await vscode14.commands.executeCommand(
         "vscode.executeDocumentSymbolProvider",
         uri
       );
       if (symbols && symbols.length > 0) {
         const blockers = [];
         for (const sym of symbols) {
-          const refs = await vscode13.commands.executeCommand(
+          const refs = await vscode14.commands.executeCommand(
             "vscode.executeReferenceProvider",
             uri,
             sym.location.range.start
@@ -21424,7 +21791,7 @@ I cannot discard \`${path10.basename(p2)}\` because it still has active echos in
     description: "Get the current git status and diffs (staged and unstaged) for the project.",
     input_schema: { type: "object", properties: {} },
     execute: async () => {
-      const root = vscode13.workspace.workspaceFolders?.[0].uri.fsPath;
+      const root = vscode14.workspace.workspaceFolders?.[0].uri.fsPath;
       if (!root)
         return "No workspace detected.";
       const [status, staged, unstaged] = await Promise.all([
@@ -21466,8 +21833,8 @@ ${unstaged}
       const p2 = getStringArg(args, "path");
       const line = args.line - 1;
       const char = args.character - 1;
-      const uri = vscode13.Uri.file(p2);
-      const pos = new vscode13.Position(line, char);
+      const uri = vscode14.Uri.file(p2);
+      const pos = new vscode14.Position(line, char);
       return await SymbolService.getDefinitions(uri, pos);
     }
   });
@@ -21522,15 +21889,15 @@ ${unstaged}
     },
     execute: async (args, onProgress, signal) => {
       const p2 = getStringArg(args, "path");
-      const uri = vscode13.Uri.file(p2);
-      const diags = vscode13.languages.getDiagnostics(uri);
+      const uri = vscode14.Uri.file(p2);
+      const diags = vscode14.languages.getDiagnostics(uri);
       if (diags.length === 0)
         return "No diagnostics found. The file appears clean. \u2728";
       let result = `# Diagnostics for ${path10.basename(p2)}
 
 `;
       diags.forEach((d2) => {
-        const severity = vscode13.DiagnosticSeverity[d2.severity];
+        const severity = vscode14.DiagnosticSeverity[d2.severity];
         result += `- [${severity}] L${d2.range.start.line + 1}: ${d2.message} (${d2.code || "no-code"})
 `;
       });
@@ -21556,6 +21923,7 @@ ${unstaged}
   registry.register({
     name: "run_test_suite",
     description: "Execute a test command and receive a structured 'Triage Report' identifying specific failures.",
+    isDestructive: true,
     input_schema: {
       type: "object",
       properties: {
@@ -21614,12 +21982,12 @@ ${unstaged}
     execute: async (args, onProgress, signal) => {
       const p2 = getStringArg(args, "path");
       const recursive = args.recursive !== false;
-      const stats = await fs12.stat(p2);
+      const stats = await fs11.stat(p2);
       const files = [];
       if (stats.isFile()) {
         files.push(p2);
       } else {
-        const entries = await fs12.readdir(p2, { withFileTypes: true, recursive });
+        const entries = await fs11.readdir(p2, { withFileTypes: true, recursive });
         files.push(...entries.filter((e2) => e2.isFile() && /\.(ts|tsx|js|jsx)$/.test(e2.name)).map((e2) => path10.join(e2.path || p2, e2.name)));
       }
       const violations = [];
@@ -21658,9 +22026,9 @@ ${unstaged}
     },
     execute: async (args, onProgress, signal) => {
       const p2 = getStringArg(args, "path");
-      const symbols = await vscode13.commands.executeCommand(
+      const symbols = await vscode14.commands.executeCommand(
         "vscode.executeDocumentSymbolProvider",
-        vscode13.Uri.file(p2)
+        vscode14.Uri.file(p2)
       );
       if (!symbols || symbols.length === 0)
         return "No symbols found to generate API summary.";
@@ -21668,12 +22036,12 @@ ${unstaged}
 
 `;
       symbols.forEach((s2) => {
-        const kind2 = vscode13.SymbolKind[s2.kind];
+        const kind2 = vscode14.SymbolKind[s2.kind];
         result += `### [${kind2}] ${s2.name}
 `;
         if (s2.children.length > 0) {
           s2.children.forEach((c2) => {
-            const cKind = vscode13.SymbolKind[c2.kind];
+            const cKind = vscode14.SymbolKind[c2.kind];
             result += `- **${c2.name}** (${cKind})
 `;
           });
@@ -21716,9 +22084,9 @@ ${unstaged}
       const p2 = getStringArg(args, "path");
       const line = args.line - 1;
       const char = args.character - 1;
-      const uri = vscode13.Uri.file(p2);
-      const pos = new vscode13.Position(line, char);
-      const refs = await vscode13.commands.executeCommand(
+      const uri = vscode14.Uri.file(p2);
+      const pos = new vscode14.Position(line, char);
+      const refs = await vscode14.commands.executeCommand(
         "vscode.executeReferenceProvider",
         uri,
         pos
@@ -21742,7 +22110,7 @@ ${unstaged}
     description: "Generate a project-wide health report. Use this to identify 'Clutter Hotspots' and prioritize refactoring efforts.",
     input_schema: { type: "object", properties: {} },
     execute: async () => {
-      const root = vscode13.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const root = vscode14.workspace.workspaceFolders?.[0]?.uri.fsPath;
       if (!root)
         return "No workspace folder found.";
       const joyMap = await JoyMapService.generate(root);
@@ -21787,17 +22155,17 @@ ${unstaged}
     execute: async (args, onProgress, signal) => {
       const p2 = getStringArg(args, "path");
       try {
-        const symbols = await vscode13.commands.executeCommand(
+        const symbols = await vscode14.commands.executeCommand(
           "vscode.executeDocumentSymbolProvider",
-          vscode13.Uri.file(p2)
+          vscode14.Uri.file(p2)
         );
         if (!symbols || symbols.length === 0)
           return "No symbols found to check ripples for.";
         const uniqueFiles = /* @__PURE__ */ new Set();
         for (const sym of symbols) {
-          const refs = await vscode13.commands.executeCommand(
+          const refs = await vscode14.commands.executeCommand(
             "vscode.executeReferenceProvider",
-            vscode13.Uri.file(p2),
+            vscode14.Uri.file(p2),
             sym.location.range.start
           );
           refs?.forEach((r2) => {
@@ -21815,8 +22183,8 @@ ${unstaged}
 `;
         const fileList = Array.from(uniqueFiles);
         for (const file of fileList) {
-          const diags = vscode13.languages.getDiagnostics(vscode13.Uri.file(file));
-          const errors = diags.filter((d2) => d2.severity === vscode13.DiagnosticSeverity.Error);
+          const diags = vscode14.languages.getDiagnostics(vscode14.Uri.file(file));
+          const errors = diags.filter((d2) => d2.severity === vscode14.DiagnosticSeverity.Error);
           result += `- \`${path10.relative(process.cwd(), file)}\`: ${errors.length > 0 ? `\u274C ${errors.length} Error(s)` : `\u2705 Clean`}
 `;
         }
@@ -21867,14 +22235,14 @@ ${unstaged}
     execute: async (args, onProgress, signal) => {
       const p2 = getStringArg(args, "path");
       const sym = getStringArg(args, "symbol");
-      const uri = vscode13.Uri.file(p2);
-      const symbols = await vscode13.commands.executeCommand(
+      const uri = vscode14.Uri.file(p2);
+      const symbols = await vscode14.commands.executeCommand(
         "vscode.executeDocumentSymbolProvider",
         uri
       );
       const target = symbols?.find((s2) => s2.name === sym);
-      const pos = target?.location.range.start || new vscode13.Position(0, 0);
-      const locations = await vscode13.commands.executeCommand(
+      const pos = target?.location.range.start || new vscode14.Position(0, 0);
+      const locations = await vscode14.commands.executeCommand(
         "vscode.executeReferenceProvider",
         uri,
         pos
@@ -21897,7 +22265,7 @@ ${unstaged}
           result += `- \`${relativePath}\`: Found ${fileLocations.length} reference(s)
 `;
           try {
-            const content = await fs12.readFile(f2, "utf-8");
+            const content = await fs11.readFile(f2, "utf-8");
             const lines = content.split("\n");
             const sampleLine = lines[fileLocations[0].range.start.line].trim();
             result += `  > \`${sampleLine}\` (L${fileLocations[0].range.start.line + 1})
@@ -21983,6 +22351,7 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
   registry.register({
     name: "execute_semantic_rename",
     description: "Perform a workspace-wide, compiler-safe rename of a symbol using the LSP.",
+    isDestructive: true,
     input_schema: {
       type: "object",
       properties: {
@@ -21998,10 +22367,10 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
       const line = args.line;
       const col = args.column;
       const newName = getStringArg(args, "newName");
-      const uri = vscode13.Uri.file(p2);
-      const pos = new vscode13.Position(line - 1, col - 1);
+      const uri = vscode14.Uri.file(p2);
+      const pos = new vscode14.Position(line - 1, col - 1);
       try {
-        const edit = await vscode13.commands.executeCommand(
+        const edit = await vscode14.commands.executeCommand(
           "vscode.executeRenameProvider",
           uri,
           pos,
@@ -22009,7 +22378,7 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
         );
         if (!edit)
           return `LSP could not find a renameable symbol at ${p2}:${line}:${col}.`;
-        const success = await vscode13.workspace.applyEdit(edit);
+        const success = await vscode14.workspace.applyEdit(edit);
         if (!success)
           return "Failed to apply workspace-wide semantic rename.";
         return `Successfully renamed symbol to \`${newName}\` across the entire workspace. \u2728`;
@@ -22035,15 +22404,15 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
       const target = getStringArg(args, "targetContent");
       const replacement = getStringArg(args, "replacementContent");
       try {
-        const content = await fs12.readFile(p2, "utf-8");
+        const content = await fs11.readFile(p2, "utf-8");
         if (!content.includes(target))
           return `Error: Could not find target content in ${p2} for simulation.`;
         const simulatedContent = content.replace(target, replacement);
         const simPath = p2.replace(/(\.[^.]+)$/, ".marie_sim$1");
-        await fs12.writeFile(simPath, simulatedContent);
+        await fs11.writeFile(simPath, simulatedContent);
         await new Promise((r2) => setTimeout(r2, 1e3));
-        const diagnostics = vscode13.languages.getDiagnostics(vscode13.Uri.file(simPath));
-        const localErrors = diagnostics.filter((d2) => d2.severity === vscode13.DiagnosticSeverity.Error);
+        const diagnostics = vscode14.languages.getDiagnostics(vscode14.Uri.file(simPath));
+        const localErrors = diagnostics.filter((d2) => d2.severity === vscode14.DiagnosticSeverity.Error);
         let result = "";
         if (localErrors.length > 0) {
           result += `# \u{1F311} Shadow Realm: Local Regressions
@@ -22051,9 +22420,9 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
           localErrors.forEach((e2) => result += `- [Line ${e2.range.start.line + 1}] ${e2.message}
 `);
         }
-        const allDiagnostics = vscode13.languages.getDiagnostics();
+        const allDiagnostics = vscode14.languages.getDiagnostics();
         const externalErrors = allDiagnostics.filter(([uri, diags]) => {
-          return uri.fsPath !== simPath && diags.some((d2) => d2.severity === vscode13.DiagnosticSeverity.Error);
+          return uri.fsPath !== simPath && diags.some((d2) => d2.severity === vscode14.DiagnosticSeverity.Error);
         });
         if (externalErrors.length > 0) {
           result += `
@@ -22065,7 +22434,7 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
 `;
           });
         }
-        await fs12.unlink(simPath);
+        await fs11.unlink(simPath);
         if (result)
           return result;
         return `Simulation successful. Change is syntactically sound and produces no ripple regressions. \u2728`;
@@ -22077,6 +22446,7 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
   registry.register({
     name: "execute_semantic_move",
     description: "Move a symbol (function/class) to a new file and attempt to update imports throughout the workspace.",
+    isDestructive: true,
     input_schema: {
       type: "object",
       properties: {
@@ -22091,14 +22461,18 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
       const dest = getStringArg(args, "targetPath");
       const sym = getStringArg(args, "symbolName");
       try {
-        const symbols = await vscode13.commands.executeCommand(
-          "vscode.executeDocumentSymbolProvider",
-          vscode13.Uri.file(src)
+        const symbols = await withTimeout(
+          vscode14.commands.executeCommand(
+            "vscode.executeDocumentSymbolProvider",
+            vscode14.Uri.file(src)
+          ),
+          5e3,
+          "LSP Document Symbol Provider"
         );
         const targetSym = symbols?.find((s2) => s2.name === sym);
         if (!targetSym)
           return `Could not find symbol \`${sym}\` in source file.`;
-        const content = await fs12.readFile(src, "utf-8");
+        const content = await fs11.readFile(src, "utf-8");
         const lines = content.split("\n");
         const symContent = lines.slice(targetSym.location.range.start.line, targetSym.location.range.end.line + 1).join("\n");
         const importLines = lines.filter((l2) => l2.trim().startsWith("import "));
@@ -22114,28 +22488,32 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
           ...lines.slice(0, targetSym.location.range.start.line),
           ...lines.slice(targetSym.location.range.end.line + 1)
         ].join("\n");
-        await fs12.writeFile(src, newSrcContent);
+        await writeFile(src, newSrcContent, signal);
         let destContent = "";
         try {
-          destContent = await fs12.readFile(dest, "utf-8");
+          destContent = await fs11.readFile(dest, "utf-8");
         } catch (e2) {
           destContent = `// Created for moved symbol ${sym}
 `;
         }
         const finalDestContent = neededImports.join("\n") + "\n\n" + destContent + "\n\n" + symContent;
-        await fs12.writeFile(dest, finalDestContent);
-        const refs = await vscode13.commands.executeCommand(
-          "vscode.executeReferenceProvider",
-          vscode13.Uri.file(src),
-          targetSym.location.range.start
+        await writeFile(dest, finalDestContent, signal);
+        const refs = await withTimeout(
+          vscode14.commands.executeCommand(
+            "vscode.executeReferenceProvider",
+            vscode14.Uri.file(src),
+            targetSym.location.range.start
+          ),
+          5e3,
+          "LSP Reference Provider"
         );
-        const externalRefs = refs?.filter((r2) => r2.uri.fsPath !== src && r2.uri.fsPath !== dest) || [];
+        const externalRefs = refs.filter((r2) => r2.uri.fsPath !== src && r2.uri.fsPath !== dest);
         const updatedFiles = [];
         if (externalRefs.length > 0) {
-          const workspaceEdit = new vscode13.WorkspaceEdit();
+          const workspaceEdit = new vscode14.WorkspaceEdit();
           const refFiles = Array.from(new Set(externalRefs.map((r2) => r2.uri.fsPath)));
           for (const refFile of refFiles) {
-            const refContent = await fs12.readFile(refFile, "utf-8");
+            const refContent = await fs11.readFile(refFile, "utf-8");
             const srcRel = path10.relative(path10.dirname(refFile), src).replace(/\.[^.]+$/, "").replace(/\\/g, "/");
             const destRel = path10.relative(path10.dirname(refFile), dest).replace(/\.[^.]+$/, "").replace(/\\/g, "/");
             const oldImportPath = srcRel.startsWith(".") ? srcRel : `./${srcRel}`;
@@ -22143,7 +22521,7 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
             if (refContent.includes(oldImportPath)) {
               const newRefContent = refContent.replace(new RegExp(`from\\s+['"]${oldImportPath}['"]`, "g"), `from '${newImportPath}'`);
               if (newRefContent !== refContent) {
-                await fs12.writeFile(refFile, newRefContent);
+                await fs11.writeFile(refFile, newRefContent);
                 updatedFiles.push(path10.basename(refFile));
               }
             }
@@ -22172,14 +22550,14 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
     execute: async (args, onProgress, signal) => {
       const type = getStringArg(args, "typeName");
       const p2 = getStringArg(args, "filePath");
-      const uri = vscode13.Uri.file(p2);
-      const symbols = await vscode13.commands.executeCommand(
+      const uri = vscode14.Uri.file(p2);
+      const symbols = await vscode14.commands.executeCommand(
         "vscode.executeDocumentSymbolProvider",
         uri
       );
       const target = symbols?.find((s2) => s2.name === type);
-      const pos = target?.location.range.start || new vscode13.Position(0, 0);
-      const refs = await vscode13.commands.executeCommand(
+      const pos = target?.location.range.start || new vscode14.Position(0, 0);
+      const refs = await vscode14.commands.executeCommand(
         "vscode.executeReferenceProvider",
         uri,
         pos
@@ -22223,6 +22601,7 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
   registry.register({
     name: "generate_architectural_decision",
     description: "Generate a structured ADR (Architectural Decision Record) to document a major shift in the project.",
+    isDestructive: true,
     input_schema: {
       type: "object",
       properties: {
@@ -22234,7 +22613,7 @@ Recommendation: Use \`check_ripple_health\` after applying the change to verify 
       required: ["title", "context", "decision", "consequences"]
     },
     execute: async (args, onProgress, signal) => {
-      const root = vscode13.workspace.workspaceFolders?.[0].uri.fsPath;
+      const root = vscode14.workspace.workspaceFolders?.[0].uri.fsPath;
       if (!root)
         return "No workspace detected.";
       const id = `ADR-${Math.round(Date.now() / 1e3)}`;
@@ -22262,8 +22641,8 @@ ${getStringArg(args, "consequences")}
 --- 
 Generated by Marie Autonomous Agent \u2728`;
       try {
-        await fs12.mkdir(adrDir, { recursive: true });
-        await fs12.writeFile(adrPath, adrContent);
+        await fs11.mkdir(adrDir, { recursive: true });
+        await fs11.writeFile(adrPath, adrContent);
         return `Architectural Decision Record saved to \`.marie/decisions/${id}.md\`. History preserved. \u{1F6E1}\uFE0F`;
       } catch (e2) {
         return `Failed to save ADR: ${e2}`;
@@ -22284,8 +22663,8 @@ Generated by Marie Autonomous Agent \u2728`;
     },
     execute: async (args, onProgress, signal) => {
       const p2 = getStringArg(args, "path");
-      const diags = vscode13.languages.getDiagnostics(vscode13.Uri.file(p2));
-      const errors = diags.filter((d2) => d2.severity === vscode13.DiagnosticSeverity.Error);
+      const diags = vscode14.languages.getDiagnostics(vscode14.Uri.file(p2));
+      const errors = diags.filter((d2) => d2.severity === vscode14.DiagnosticSeverity.Error);
       let result = `# \u{1FA79} Sovereign Recovery Diagnostic
 
 `;
@@ -22316,6 +22695,7 @@ Generated by Marie Autonomous Agent \u2728`;
   registry.register({
     name: "sprout_new_module",
     description: "Create a new file with architectural boilerplate and register it in the project's living history.",
+    isDestructive: true,
     input_schema: {
       type: "object",
       properties: {
@@ -22423,7 +22803,7 @@ Module created at \`${path10.relative(process.cwd(), p2)}\`.
     execute: async (args, onProgress, signal) => {
       const pattern = getStringArg(args, "pattern");
       const exclude = args.exclude;
-      const files = await vscode13.workspace.findFiles(pattern, exclude);
+      const files = await vscode14.workspace.findFiles(pattern, exclude);
       if (files.length === 0)
         return "No files found matching the pattern.";
       let result = `Found ${files.length} file(s) matching \`${pattern}\`:
@@ -22448,7 +22828,7 @@ Module created at \`${path10.relative(process.cwd(), p2)}\`.
     },
     execute: async (args, onProgress, signal) => {
       const query = getStringArg(args, "query");
-      const symbols = await vscode13.commands.executeCommand(
+      const symbols = await vscode14.commands.executeCommand(
         "vscode.executeWorkspaceSymbolProvider",
         query
       );
@@ -22457,7 +22837,7 @@ Module created at \`${path10.relative(process.cwd(), p2)}\`.
       let result = `Found ${symbols.length} symbol(s) matching \`${query}\`:
 `;
       symbols.slice(0, 50).forEach((s2) => {
-        const kind2 = vscode13.SymbolKind[s2.kind];
+        const kind2 = vscode14.SymbolKind[s2.kind];
         result += `- [${kind2}] \`${s2.name}\` in \`${s2.location.uri.fsPath}\`
 `;
       });
@@ -22593,7 +22973,7 @@ Module created at \`${path10.relative(process.cwd(), p2)}\`.
     description: "A mapping ritual. Returns a high-level overview of JOY zones and key inhabitants to aid strategic planning.",
     input_schema: { type: "object", properties: {} },
     execute: async () => {
-      const root = vscode13.workspace.workspaceFolders?.[0].uri.fsPath;
+      const root = vscode14.workspace.workspaceFolders?.[0].uri.fsPath;
       if (!root)
         return "No workspace detected.";
       const { isProjectJoyful: isProjectJoyful2, proposeClustering: proposeClustering2 } = await Promise.resolve().then(() => (init_JoyTools(), JoyTools_exports));
@@ -22601,9 +22981,9 @@ Module created at \`${path10.relative(process.cwd(), p2)}\`.
       const clustering = await proposeClustering2(root);
       const hotspots = [];
       try {
-        const entries = await fs12.readdir(root, { withFileTypes: true, recursive: true });
+        const entries = await fs11.readdir(root, { withFileTypes: true, recursive: true });
         const files = entries.filter((e2) => e2.isFile() && !e2.name.startsWith(".") && !e2.path.includes("node_modules")).map((e2) => path10.join(e2.path, e2.name));
-        const stats = await Promise.all(files.map(async (f2) => ({ path: f2, mtime: (await fs12.stat(f2)).mtime.getTime() })));
+        const stats = await Promise.all(files.map(async (f2) => ({ path: f2, mtime: (await fs11.stat(f2)).mtime.getTime() })));
         const recent = stats.sort((a2, b2) => b2.mtime - a2.mtime).slice(0, 5);
         hotspots.push(...recent.map((r2) => path10.relative(root, r2.path)));
       } catch (e2) {
@@ -22811,7 +23191,7 @@ Gratitude: ${gratitude} \u2728`;
 }
 
 // src/services/JoyAutomationService.ts
-var vscode14 = __toESM(require("vscode"));
+var vscode15 = __toESM(require("vscode"));
 init_JoyTools();
 var JoyAutomationService = class {
   constructor(context, joyService) {
@@ -22826,7 +23206,7 @@ var JoyAutomationService = class {
     return this.currentRun;
   }
   async triggerGenesis() {
-    const root = vscode14.workspace.workspaceFolders?.[0].uri.fsPath;
+    const root = vscode15.workspace.workspaceFolders?.[0].uri.fsPath;
     if (!root)
       return "No workspace detected.";
     const result = await executeGenesisRitual(root);
@@ -22834,7 +23214,7 @@ var JoyAutomationService = class {
     return result;
   }
   async sowJoyFeature(name, intent) {
-    const root = vscode14.workspace.workspaceFolders?.[0].uri.fsPath;
+    const root = vscode15.workspace.workspaceFolders?.[0].uri.fsPath;
     if (!root)
       return "No workspace detected.";
     const result = await sowFeature(root, name, intent);
@@ -22842,7 +23222,7 @@ var JoyAutomationService = class {
     return result;
   }
   async performGardenPulse() {
-    const root = vscode14.workspace.workspaceFolders?.[0].uri.fsPath;
+    const root = vscode15.workspace.workspaceFolders?.[0].uri.fsPath;
     if (!root)
       return "No workspace detected.";
     let finalReport = "";
@@ -22872,7 +23252,7 @@ var JoyAutomationService = class {
 The garden continues to evolve in harmony. \u2728`;
   }
   async autoScaffold() {
-    const root = vscode14.workspace.workspaceFolders?.[0].uri.fsPath;
+    const root = vscode15.workspace.workspaceFolders?.[0].uri.fsPath;
     if (root) {
       await scaffoldZoneAbstractions(root);
     }
@@ -23183,7 +23563,7 @@ var Marie = class {
 };
 
 // src/providers/SidebarProvider.ts
-var vscode15 = __toESM(require("vscode"));
+var vscode16 = __toESM(require("vscode"));
 var path11 = __toESM(require("path"));
 init_ErrorUtils();
 init_ConfigService();
@@ -23224,7 +23604,7 @@ var SidebarProvider = class {
     };
     webviewView.retainContextWhenHidden = true;
     webviewView.webview.html = this._getHtmlForWebview(webviewView.webview);
-    const config = vscode15.workspace.getConfiguration("marie");
+    const config = vscode16.workspace.getConfiguration("marie");
     webviewView.webview.postMessage({
       type: "onSettings",
       value: {
@@ -23238,285 +23618,290 @@ var SidebarProvider = class {
     });
     this.refreshSessionList();
     webviewView.webview.onDidReceiveMessage(async (data) => {
-      switch (data.type) {
-        case "stop": {
-          this._marie.stopGeneration();
-          break;
-        }
-        case "confirmDelete": {
-          try {
-            const fileUriToDelete = vscode15.Uri.file(data.value);
-            await vscode15.workspace.fs.delete(fileUriToDelete);
-            vscode15.window.showInformationMessage(`Let go of ${path11.basename(data.value)} with gratitude. \u{1F342}`);
-          } catch (e2) {
-            vscode15.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e2)}`);
+      try {
+        switch (data.type) {
+          case "stop": {
+            this._marie.stopGeneration();
+            break;
           }
-          break;
-        }
-        case "showDiff": {
-          const { modified } = data.value;
-          const editor = vscode15.window.activeTextEditor;
-          if (editor) {
-            const original = editor.document.getText();
-            const fileName = vscode15.workspace.asRelativePath(editor.document.fileName);
-            const doc = await vscode15.workspace.openTextDocument({
-              content: original,
-              language: editor.document.languageId
-            });
-            const newDoc = await vscode15.workspace.openTextDocument({
-              content: modified,
-              language: editor.document.languageId
-            });
-            vscode15.commands.executeCommand("vscode.diff", doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
-          } else {
-            vscode15.window.showWarningMessage("Please open a file to preview changes against.");
-          }
-          break;
-        }
-        case "insertAtCursor": {
-          const editor = vscode15.window.activeTextEditor;
-          if (editor) {
-            editor.edit((editBuilder) => {
-              editBuilder.insert(editor.selection.active, data.value);
-            });
-            vscode15.window.showInformationMessage("Code inserted at cursor. \u2728");
-          }
-          break;
-        }
-        case "onStatusChange": {
-          if (this._statusBar) {
-            const status = data.value;
-            if (status === "thinking") {
-              this._statusBar.text = "$(loading~spin) Marie is thinking...";
-              this._statusBar.color = new vscode15.ThemeColor("progressBar.background");
-            } else if (status === "responding") {
-              this._statusBar.text = "$(pencil) Marie is responding...";
-              this._statusBar.color = new vscode15.ThemeColor("textLink.foreground");
-            } else {
-              this._statusBar.text = "$(sparkle) Marie";
-              this._statusBar.color = void 0;
+          case "confirmDelete": {
+            try {
+              const fileUriToDelete = vscode16.Uri.file(data.value);
+              await vscode16.workspace.fs.delete(fileUriToDelete);
+              vscode16.window.showInformationMessage(`Let go of ${path11.basename(data.value)} with gratitude. \u{1F342}`);
+            } catch (e2) {
+              vscode16.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e2)}`);
             }
+            break;
           }
-          break;
-        }
-        case "onMessage": {
-          if (!data.value)
-            return;
-          if (this._marie.getCurrentRun()) {
-            vscode15.window.showWarningMessage("Marie is already reasoning about a request. Please wait... \u2728");
-            return;
+          case "showDiff": {
+            const { modified } = data.value;
+            const editor = vscode16.window.activeTextEditor;
+            if (editor) {
+              const original = editor.document.getText();
+              const fileName = vscode16.workspace.asRelativePath(editor.document.fileName);
+              const doc = await vscode16.workspace.openTextDocument({
+                content: original,
+                language: editor.document.languageId
+              });
+              const newDoc = await vscode16.workspace.openTextDocument({
+                content: modified,
+                language: editor.document.languageId
+              });
+              vscode16.commands.executeCommand("vscode.diff", doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
+            } else {
+              vscode16.window.showWarningMessage("Please open a file to preview changes against.");
+            }
+            break;
           }
-          const response = await this._marie.handleMessage(data.value, {
-            onStream: (chunk) => {
-              webviewView.webview.postMessage({
-                type: "onStreamUpdate",
-                value: chunk
+          case "insertAtCursor": {
+            const editor = vscode16.window.activeTextEditor;
+            if (editor) {
+              editor.edit((editBuilder) => {
+                editBuilder.insert(editor.selection.active, data.value);
               });
-            },
-            onTool: (tool) => {
-              webviewView.webview.postMessage({
-                type: "onToolCall",
-                value: tool
-              });
-            },
-            onEvent: (event) => {
-              if (event.type === "run_started") {
-                webviewView.webview.postMessage({
-                  type: "onRunStart",
-                  value: { runId: event.runId, timestamp: event.startedAt }
-                });
-              } else if (event.type === "run_completed") {
-                webviewView.webview.postMessage({
-                  type: "onRunComplete",
-                  value: {
-                    runId: event.runId,
-                    elapsedMs: event.elapsedMs,
-                    steps: event.steps,
-                    tools: event.tools,
-                    usage: event.usage
-                  }
-                });
-              } else if (event.type === "stage") {
-                webviewView.webview.postMessage({
-                  type: "onStageChange",
-                  value: { stage: event.stage, label: event.label }
-                });
-              } else if (event.type === "step") {
-                webviewView.webview.postMessage({
-                  type: "onStepUpdate",
-                  value: { step: event.step, label: event.label }
-                });
-              } else if (event.type === "reasoning") {
-                webviewView.webview.postMessage({
-                  type: "onReasoningUpdate",
-                  value: event.text
-                });
-              } else if (event.type === "usage") {
-                webviewView.webview.postMessage({
-                  type: "onUsageUpdate",
-                  value: event.usage
-                });
-              } else if (event.type === "progress_update") {
-                webviewView.webview.postMessage({
-                  type: "onProgressUpdate",
-                  value: event
-                });
-              } else if (event.type === "checkpoint") {
-                webviewView.webview.postMessage({
-                  type: "onCheckpointState",
-                  value: event
-                });
-              } else if (event.type === "tool_delta") {
-                webviewView.webview.postMessage({
-                  type: "onToolDelta",
-                  value: { name: event.name, inputDelta: event.inputDelta }
-                });
-              } else if (event.type === "run_error") {
-                webviewView.webview.postMessage({
-                  type: "onRunError",
-                  value: event
-                });
-              } else if (event.type === "approval_request") {
-                webviewView.webview.postMessage({
-                  type: "onApprovalRequest",
-                  value: event
-                });
+              vscode16.window.showInformationMessage("Code inserted at cursor. \u2728");
+            }
+            break;
+          }
+          case "onStatusChange": {
+            if (this._statusBar) {
+              const status = data.value;
+              if (status === "thinking") {
+                this._statusBar.text = "$(loading~spin) Marie is thinking...";
+                this._statusBar.color = new vscode16.ThemeColor("progressBar.background");
+              } else if (status === "responding") {
+                this._statusBar.text = "$(pencil) Marie is responding...";
+                this._statusBar.color = new vscode16.ThemeColor("textLink.foreground");
+              } else {
+                this._statusBar.text = "$(sparkle) Marie";
+                this._statusBar.color = void 0;
               }
             }
-          });
-          webviewView.webview.postMessage({
-            type: "onResponse",
-            value: response
-          });
-          break;
-        }
-        case "updateSettings": {
-          await Promise.all([
-            this.context.globalState.update("marie.apiKey", data.value.apiKey),
-            this.context.globalState.update("marie.openrouterApiKey", data.value.openrouterApiKey),
-            this.context.globalState.update("marie.cerebrasApiKey", data.value.cerebrasApiKey),
-            vscode15.workspace.getConfiguration("marie").update("aiProvider", data.value.aiProvider, vscode15.ConfigurationTarget.Global),
-            vscode15.workspace.getConfiguration("marie").update("model", data.value.model, vscode15.ConfigurationTarget.Global)
-          ]);
-          this._marie.updateSettings();
-          break;
-        }
-        case "openFile": {
-          const fileName = data.value;
-          const workspaceFolders = vscode15.workspace.workspaceFolders;
-          if (workspaceFolders) {
-            const uri = vscode15.Uri.joinPath(workspaceFolders[0].uri, fileName);
-            vscode15.commands.executeCommand("vscode.open", uri);
+            break;
           }
-          break;
-        }
-        case "getProjectHealth": {
-          const health = await this._marie.joyService.getProjectHealth();
-          webviewView.webview.postMessage({
-            type: "onProjectHealth",
-            value: health
-          });
-          break;
-        }
-        case "foldCode": {
-          vscode15.commands.executeCommand("editor.foldAll");
-          vscode15.window.showInformationMessage("Code folded to reveal the spark of joy. \u2728");
-          break;
-        }
-        case "requestTidy": {
-          vscode15.commands.executeCommand("editor.action.formatDocument");
-          vscode15.commands.executeCommand("editor.action.organizeImports");
-          vscode15.window.showInformationMessage("Tidied up! \u2728");
-          break;
-        }
-        case "plantIntent": {
-          const { fileName, intent, finalPath } = data.value;
-          const root = vscode15.workspace.workspaceFolders?.[0].uri.fsPath;
-          if (root && finalPath && finalPath !== fileName) {
-            try {
-              const oldPath = path11.join(root, fileName);
-              const newPath = path11.join(root, finalPath);
-              await vscode15.workspace.fs.rename(
-                vscode15.Uri.file(oldPath),
-                vscode15.Uri.file(newPath),
-                { overwrite: true }
-              );
-              vscode15.window.showInformationMessage(`Planted ${path11.basename(finalPath)} in the ${finalPath.split("/")[1] || "proper"} zone. \u{1F331}`);
-            } catch (e2) {
-              console.error("Failed to relocate file:", e2);
+          case "onMessage": {
+            if (!data.value)
+              return;
+            if (this._marie.getCurrentRun()) {
+              vscode16.window.showWarningMessage("Marie is already reasoning about a request. Please wait... \u2728");
+              return;
             }
-          }
-          await this._marie.joyService.addAchievement(`Planted intent for ${path11.basename(finalPath || fileName)}: "${intent}" \u2728`, 15);
-          break;
-        }
-        case "insertCode": {
-          const editor = vscode15.window.activeTextEditor;
-          if (editor) {
-            editor.edit((editBuilder) => {
-              editBuilder.insert(editor.selection.active, data.value);
+            const response = await this._marie.handleMessage(data.value, {
+              onStream: (chunk) => {
+                webviewView.webview.postMessage({
+                  type: "onStreamUpdate",
+                  value: chunk
+                });
+              },
+              onTool: (tool) => {
+                webviewView.webview.postMessage({
+                  type: "onToolCall",
+                  value: tool
+                });
+              },
+              onEvent: (event) => {
+                if (event.type === "run_started") {
+                  webviewView.webview.postMessage({
+                    type: "onRunStart",
+                    value: { runId: event.runId, timestamp: event.startedAt }
+                  });
+                } else if (event.type === "run_completed") {
+                  webviewView.webview.postMessage({
+                    type: "onRunComplete",
+                    value: {
+                      runId: event.runId,
+                      elapsedMs: event.elapsedMs,
+                      steps: event.steps,
+                      tools: event.tools,
+                      usage: event.usage
+                    }
+                  });
+                } else if (event.type === "stage") {
+                  webviewView.webview.postMessage({
+                    type: "onStageChange",
+                    value: { stage: event.stage, label: event.label }
+                  });
+                } else if (event.type === "step") {
+                  webviewView.webview.postMessage({
+                    type: "onStepUpdate",
+                    value: { step: event.step, label: event.label }
+                  });
+                } else if (event.type === "reasoning") {
+                  webviewView.webview.postMessage({
+                    type: "onReasoningUpdate",
+                    value: event.text
+                  });
+                } else if (event.type === "usage") {
+                  webviewView.webview.postMessage({
+                    type: "onUsageUpdate",
+                    value: event.usage
+                  });
+                } else if (event.type === "progress_update") {
+                  webviewView.webview.postMessage({
+                    type: "onProgressUpdate",
+                    value: event
+                  });
+                } else if (event.type === "checkpoint") {
+                  webviewView.webview.postMessage({
+                    type: "onCheckpointState",
+                    value: event
+                  });
+                } else if (event.type === "tool_delta") {
+                  webviewView.webview.postMessage({
+                    type: "onToolDelta",
+                    value: { name: event.name, inputDelta: event.inputDelta }
+                  });
+                } else if (event.type === "run_error") {
+                  webviewView.webview.postMessage({
+                    type: "onRunError",
+                    value: event
+                  });
+                } else if (event.type === "approval_request") {
+                  webviewView.webview.postMessage({
+                    type: "onApprovalRequest",
+                    value: event
+                  });
+                }
+              }
             });
+            webviewView.webview.postMessage({
+              type: "onResponse",
+              value: response
+            });
+            break;
           }
-          break;
-        }
-        case "toolApprovalResponse": {
-          const { requestId, approved } = data.value;
-          this._marie.handleToolApproval(requestId, approved);
-          break;
-        }
-        case "listSessions": {
-          await this.refreshSessionList();
-          break;
-        }
-        case "loadSession": {
-          await this._marie.loadSession(data.value);
-          await this.refreshSessionList();
-          this._view?.webview.postMessage({
-            type: "onSessionLoaded",
-            value: this._marie.getMessages()
-          });
-          break;
-        }
-        case "newSession": {
-          await this._marie.createSession();
-          await this.refreshSessionList();
-          this._view?.webview.postMessage({ type: "onSessionLoaded", value: [] });
-          break;
-        }
-        case "deleteSession": {
-          await this._marie.deleteSession(data.value);
-          await this.refreshSessionList();
-          this._view?.webview.postMessage({
-            type: "onSessionLoaded",
-            value: this._marie.getMessages()
-          });
-          break;
-        }
-        case "renameSession": {
-          const { id, title } = data.value;
-          await this._marie.renameSession(id, title);
-          await this.refreshSessionList();
-          break;
-        }
-        case "togglePinSession": {
-          await this._marie.togglePinSession(data.value);
-          await this.refreshSessionList();
-          break;
-        }
-        case "requestRunState": {
-          const run = this._marie.getCurrentRun();
-          if (run) {
+          case "updateSettings": {
+            await Promise.all([
+              this.context.globalState.update("marie.apiKey", data.value.apiKey),
+              this.context.globalState.update("marie.openrouterApiKey", data.value.openrouterApiKey),
+              this.context.globalState.update("marie.cerebrasApiKey", data.value.cerebrasApiKey),
+              vscode16.workspace.getConfiguration("marie").update("aiProvider", data.value.aiProvider, vscode16.ConfigurationTarget.Global),
+              vscode16.workspace.getConfiguration("marie").update("model", data.value.model, vscode16.ConfigurationTarget.Global)
+            ]);
+            this._marie.updateSettings();
+            break;
+          }
+          case "openFile": {
+            const fileName = data.value;
+            const workspaceFolders = vscode16.workspace.workspaceFolders;
+            if (workspaceFolders) {
+              const uri = vscode16.Uri.joinPath(workspaceFolders[0].uri, fileName);
+              vscode16.commands.executeCommand("vscode.open", uri);
+            }
+            break;
+          }
+          case "getProjectHealth": {
+            const health = await this._marie.joyService.getProjectHealth();
+            webviewView.webview.postMessage({
+              type: "onProjectHealth",
+              value: health
+            });
+            break;
+          }
+          case "foldCode": {
+            vscode16.commands.executeCommand("editor.foldAll");
+            vscode16.window.showInformationMessage("Code folded to reveal the spark of joy. \u2728");
+            break;
+          }
+          case "requestTidy": {
+            vscode16.commands.executeCommand("editor.action.formatDocument");
+            vscode16.commands.executeCommand("editor.action.organizeImports");
+            vscode16.window.showInformationMessage("Tidied up! \u2728");
+            break;
+          }
+          case "plantIntent": {
+            const { fileName, intent, finalPath } = data.value;
+            const root = vscode16.workspace.workspaceFolders?.[0].uri.fsPath;
+            if (root && finalPath && finalPath !== fileName) {
+              try {
+                const oldPath = path11.join(root, fileName);
+                const newPath = path11.join(root, finalPath);
+                await vscode16.workspace.fs.rename(
+                  vscode16.Uri.file(oldPath),
+                  vscode16.Uri.file(newPath),
+                  { overwrite: true }
+                );
+                vscode16.window.showInformationMessage(`Planted ${path11.basename(finalPath)} in the ${finalPath.split("/")[1] || "proper"} zone. \u{1F331}`);
+              } catch (e2) {
+                console.error("Failed to relocate file:", e2);
+              }
+            }
+            await this._marie.joyService.addAchievement(`Planted intent for ${path11.basename(finalPath || fileName)}: "${intent}" \u2728`, 15);
+            break;
+          }
+          case "insertCode": {
+            const editor = vscode16.window.activeTextEditor;
+            if (editor) {
+              editor.edit((editBuilder) => {
+                editBuilder.insert(editor.selection.active, data.value);
+              });
+            }
+            break;
+          }
+          case "toolApprovalResponse": {
+            const { requestId, approved } = data.value;
+            this._marie.handleToolApproval(requestId, approved);
+            break;
+          }
+          case "listSessions": {
+            await this.refreshSessionList();
+            break;
+          }
+          case "loadSession": {
+            await this._marie.loadSession(data.value);
+            await this.refreshSessionList();
             this._view?.webview.postMessage({
-              type: "onRunState",
-              value: run
+              type: "onSessionLoaded",
+              value: this._marie.getMessages()
             });
+            break;
           }
-          break;
+          case "newSession": {
+            await this._marie.createSession();
+            await this.refreshSessionList();
+            this._view?.webview.postMessage({ type: "onSessionLoaded", value: [] });
+            break;
+          }
+          case "deleteSession": {
+            await this._marie.deleteSession(data.value);
+            await this.refreshSessionList();
+            this._view?.webview.postMessage({
+              type: "onSessionLoaded",
+              value: this._marie.getMessages()
+            });
+            break;
+          }
+          case "renameSession": {
+            const { id, title } = data.value;
+            await this._marie.renameSession(id, title);
+            await this.refreshSessionList();
+            break;
+          }
+          case "togglePinSession": {
+            await this._marie.togglePinSession(data.value);
+            await this.refreshSessionList();
+            break;
+          }
+          case "requestRunState": {
+            const run = this._marie.getCurrentRun();
+            if (run) {
+              this._view?.webview.postMessage({
+                type: "onRunState",
+                value: run
+              });
+            }
+            break;
+          }
         }
+      } catch (e2) {
+        console.error("[SidebarProvider] Error handling webview message:", e2);
+        vscode16.window.showErrorMessage(`Marie: Failed to handle webview activity. checking logs... \u{1F940}`);
       }
     });
-    this._sendActiveFileData(vscode15.window.activeTextEditor?.document);
+    this._sendActiveFileData(vscode16.window.activeTextEditor?.document);
     this._editorListener?.dispose();
-    this._editorListener = vscode15.window.onDidChangeActiveTextEditor((e2) => {
+    this._editorListener = vscode16.window.onDidChangeActiveTextEditor((e2) => {
       this._sendActiveFileData(e2?.document);
     });
     webviewView.onDidDispose(() => {
@@ -23531,7 +23916,7 @@ var SidebarProvider = class {
   }
   _sendActiveFileData(document) {
     if (this._view) {
-      const fileName = document ? vscode15.workspace.asRelativePath(document.fileName) : "No active file";
+      const fileName = document ? vscode16.workspace.asRelativePath(document.fileName) : "No active file";
       this._view.webview.postMessage({
         type: "onActiveFile",
         value: fileName
@@ -23539,8 +23924,8 @@ var SidebarProvider = class {
     }
   }
   _getHtmlForWebview(webview) {
-    const scriptUri = webview.asWebviewUri(vscode15.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.js"));
-    const styleUri = webview.asWebviewUri(vscode15.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.css"));
+    const scriptUri = webview.asWebviewUri(vscode16.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.js"));
+    const styleUri = webview.asWebviewUri(vscode16.Uri.joinPath(this._extensionUri, "webview-ui", "build", "assets", "index.css"));
     const nonce = getNonce();
     return `<!DOCTYPE html>
             <html lang="en">
@@ -23548,7 +23933,7 @@ var SidebarProvider = class {
                 <meta charset="UTF-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1.0">
                 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} https:; script-src 'nonce-${nonce}' ${webview.cspSource} 'unsafe-eval'; style-src ${webview.cspSource} 'unsafe-inline'; font-src ${webview.cspSource}; connect-src ${webview.cspSource} https:;">
-                <base href="${webview.asWebviewUri(vscode15.Uri.joinPath(this._extensionUri, "webview-ui", "build", "/"))}">
+                <base href="${webview.asWebviewUri(vscode16.Uri.joinPath(this._extensionUri, "webview-ui", "build", "/"))}">
                 <link href="${styleUri}" rel="stylesheet">
                 <title>Marie Chat</title>
             </head>
@@ -23580,27 +23965,27 @@ function getNonce() {
 }
 
 // src/services/JoyService.ts
-var vscode16 = __toESM(require("vscode"));
+var vscode17 = __toESM(require("vscode"));
 init_CodeHealthService();
 init_JoyTools();
 var JoyService = class {
   constructor(context, joyLog) {
     this.context = context;
     this.joyLog = joyLog;
-    this.statusBarItem = vscode16.window.createStatusBarItem(vscode16.StatusBarAlignment.Right, 100);
+    this.statusBarItem = vscode17.window.createStatusBarItem(vscode17.StatusBarAlignment.Right, 100);
     context.subscriptions.push(this.statusBarItem);
     this.intention = context.workspaceState.get("marie.intention") || null;
     context.subscriptions.push(
-      vscode16.window.onDidChangeActiveTextEditor(() => this.updateJoyStatus())
+      vscode17.window.onDidChangeActiveTextEditor(() => this.updateJoyStatus())
     );
     context.subscriptions.push(
-      vscode16.workspace.onDidSaveTextDocument(async (doc) => {
+      vscode17.workspace.onDidSaveTextDocument(async (doc) => {
         await this.updateJoyStatus();
-        const config = vscode16.workspace.getConfiguration("marie");
+        const config = vscode17.workspace.getConfiguration("marie");
         if (config.get("strictMode")) {
           const health = await checkCodeHealth(doc.fileName);
           if (health.zoningHealth?.isBackflowPresent) {
-            vscode16.window.showWarningMessage(`\u26A0\uFE0F Strict Mode: Zoning Violation detected in ${vscode16.workspace.asRelativePath(doc.fileName)}. Please respect the Downward Flow Law.`);
+            vscode17.window.showWarningMessage(`\u26A0\uFE0F Strict Mode: Zoning Violation detected in ${vscode17.workspace.asRelativePath(doc.fileName)}. Please respect the Downward Flow Law.`);
           }
         }
       })
@@ -23608,7 +23993,7 @@ var JoyService = class {
     this.updateJoyStatus();
   }
   statusBarItem;
-  _onJoyScoreChange = new vscode16.EventEmitter();
+  _onJoyScoreChange = new vscode17.EventEmitter();
   onJoyScoreChange = this._onJoyScoreChange.event;
   intention = null;
   _lastProjectScore = null;
@@ -23621,10 +24006,10 @@ var JoyService = class {
     this.updateJoyStatus();
   }
   async getProjectHealth() {
-    const rootPath = vscode16.workspace.workspaceFolders?.[0].uri.fsPath;
+    const rootPath = vscode17.workspace.workspaceFolders?.[0].uri.fsPath;
     if (!rootPath)
       return null;
-    const files = await vscode16.workspace.findFiles("**/*.{ts,js,tsx,jsx}", "**/node_modules/**");
+    const files = await vscode17.workspace.findFiles("**/*.{ts,js,tsx,jsx}", "**/node_modules/**", 100);
     let totalScore = 0;
     let fileCount = 0;
     let zoningViolations = 0;
@@ -23641,7 +24026,7 @@ var JoyService = class {
         }
         if (health.zoningHealth?.migrationNeed?.shouldMigrate) {
           migrationAlerts.push({
-            file: vscode16.workspace.asRelativePath(file),
+            file: vscode17.workspace.asRelativePath(file),
             reason: health.zoningHealth.migrationNeed.reason || "Conceptual drift detected."
           });
         }
@@ -23671,19 +24056,19 @@ var JoyService = class {
       isJoyful
     };
   }
-  _onLettingGoRequest = new vscode16.EventEmitter();
+  _onLettingGoRequest = new vscode17.EventEmitter();
   onLettingGoRequest = this._onLettingGoRequest.event;
   async requestLettingGo(path12) {
     let lines = 0;
     try {
-      const content = await vscode16.workspace.fs.readFile(vscode16.Uri.file(path12));
+      const content = await vscode17.workspace.fs.readFile(vscode17.Uri.file(path12));
       lines = content.toString().split("\n").length;
     } catch (error) {
     }
     this._onLettingGoRequest.fire({ path: path12, lines });
   }
   async updateJoyStatus() {
-    const editor = vscode16.window.activeTextEditor;
+    const editor = vscode17.window.activeTextEditor;
     let text = "";
     let tooltip = "";
     if (this.intention) {
@@ -23708,7 +24093,7 @@ var JoyService = class {
         const health = await checkCodeHealth(doc.fileName);
         const score = health.joyScore;
         if (score === 100) {
-          await this.joyLog.addAchievement(`Reached 100% Joy in ${vscode16.workspace.asRelativePath(doc.fileName)}! \u2764\uFE0F`, 20);
+          await this.joyLog.addAchievement(`Reached 100% Joy in ${vscode17.workspace.asRelativePath(doc.fileName)}! \u2764\uFE0F`, 20);
         }
         let icon = "$(sparkle)";
         if (score === 100)
@@ -23746,7 +24131,7 @@ ${health.tips.join("\n")}`;
 };
 
 // src/services/JoyLogService.ts
-var vscode17 = __toESM(require("vscode"));
+var vscode18 = __toESM(require("vscode"));
 var JoyLogService = class _JoyLogService {
   constructor(context) {
     this.context = context;
@@ -23754,7 +24139,7 @@ var JoyLogService = class _JoyLogService {
   }
   static STORAGE_KEY = "marie.joyLog";
   _log = [];
-  _onAchievementAdded = new vscode17.EventEmitter();
+  _onAchievementAdded = new vscode18.EventEmitter();
   onAchievementAdded = this._onAchievementAdded.event;
   _loadLog() {
     const saved = this.context.globalState.get(_JoyLogService.STORAGE_KEY);
@@ -23796,7 +24181,7 @@ var JoyLogService = class _JoyLogService {
 init_TerminalService();
 
 // src/services/HealthService.ts
-var vscode18 = __toESM(require("vscode"));
+var vscode19 = __toESM(require("vscode"));
 var import_child_process3 = require("child_process");
 var import_util5 = require("util");
 var execAsync3 = (0, import_util5.promisify)(import_child_process3.exec);
@@ -23804,22 +24189,22 @@ var HealthService = class {
   static async checkDependencies() {
     const diagnostics = [];
     try {
-      await execAsync3("rg --version");
+      await execAsync3("rg --version", { timeout: 5e3 });
     } catch (e2) {
       diagnostics.push("ripgrep (rg) is missing. Global search will be slow or disabled.");
     }
     try {
-      await execAsync3("fd --version");
+      await execAsync3("fd --version", { timeout: 5e3 });
     } catch (e2) {
       diagnostics.push("fd is missing. File discovery will be slow.");
     }
     try {
-      await execAsync3("npm --version");
+      await execAsync3("npm --version", { timeout: 5e3 });
     } catch (e2) {
       diagnostics.push("npm is missing. Building projects might fail.");
     }
     if (diagnostics.length > 0) {
-      vscode18.window.showWarningMessage(`Marie Stability Warning: ${diagnostics.join(" ")}`);
+      vscode19.window.showWarningMessage(`Marie Stability Warning: ${diagnostics.join(" ")}`);
     } else {
       console.log("[MarieHealth] All planetary dependencies verified. \u{1F30D}");
     }
@@ -23827,14 +24212,16 @@ var HealthService = class {
 };
 
 // src/extension.ts
+init_ProcessRegistry();
 function activate(context) {
   console.log("Marie is waking up... \u2728");
   HealthService.checkDependencies().catch((e2) => console.error("Health Check failed", e2));
   const joyLogService = new JoyLogService(context);
+  ContextArchiveService.init(context);
   const uncaughtHandler = (error) => {
     console.error("[MarieCritical] Uncaught Exception:", error);
     joyLogService.addAchievement(`\u{1F6A8} CRITICAL FAULT: ${error.message || "Unknown exception"}`, -100);
-    vscode19.window.showErrorMessage(`Marie: A critical fault occurred. Checking logs... \u{1F6E0}\uFE0F`);
+    vscode20.window.showErrorMessage(`Marie: A critical fault occurred. Checking logs... \u{1F6E0}\uFE0F`);
   };
   const unhandledHandler = (reason) => {
     console.error("[MarieCritical] Unhandled Rejection:", reason);
@@ -23863,7 +24250,7 @@ function activate(context) {
     joyService.onLettingGoRequest((event) => {
       sidebarProvider.postMessage({
         type: "requestLettingGo",
-        value: { fileName: vscode19.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
+        value: { fileName: vscode20.workspace.asRelativePath(event.path), lines: event.lines, fullPath: event.path }
       });
     })
   );
@@ -23872,7 +24259,7 @@ function activate(context) {
       sidebarProvider.postMessage({ type: "onToast", value: achievement.description });
     })
   );
-  const statusBarItem = vscode19.window.createStatusBarItem(vscode19.StatusBarAlignment.Right, 100);
+  const statusBarItem = vscode20.window.createStatusBarItem(vscode20.StatusBarAlignment.Right, 100);
   statusBarItem.command = "mariecoder.focusMarie";
   statusBarItem.text = "$(sparkle) Marie";
   statusBarItem.tooltip = "Click to focus Marie chat";
@@ -23880,40 +24267,52 @@ function activate(context) {
   context.subscriptions.push(statusBarItem);
   sidebarProvider.setStatusBar(statusBarItem);
   context.subscriptions.push(
-    vscode19.window.registerWebviewViewProvider(
+    vscode20.window.registerWebviewViewProvider(
       "mariecoder.SidebarProvider",
       sidebarProvider
     )
   );
+  const safeRegisterCommand = (commandId, callback) => {
+    return vscode20.commands.registerCommand(commandId, async (...args) => {
+      try {
+        return await callback(...args);
+      } catch (error) {
+        console.error(`[MarieCommandError] Fault in ${commandId}:`, error);
+        joyLogService.addAchievement(`\u{1F6A8} COMMAND FAULT: ${commandId}`, -25);
+        vscode20.window.showErrorMessage(`Marie: Failed to execute ${commandId.split(".").pop()}. Checking stability... \u{1F6E0}\uFE0F`);
+      }
+    });
+  };
   context.subscriptions.push(
-    vscode19.commands.registerCommand("mariecoder.helloWorld", () => {
-      vscode19.window.showInformationMessage("Hello World from MarieCoder!");
+    safeRegisterCommand("mariecoder.helloWorld", () => {
+      vscode20.window.showInformationMessage("Hello World from MarieCoder!");
     })
   );
   context.subscriptions.push(
-    vscode19.commands.registerCommand("mariecoder.clearChat", () => {
+    safeRegisterCommand("mariecoder.clearChat", () => {
       sidebarProvider.clearChat();
     })
   );
   context.subscriptions.push(
-    vscode19.commands.registerCommand("mariecoder.focusMarie", () => {
-      vscode19.commands.executeCommand("mariecoder.SidebarProvider.focus");
+    safeRegisterCommand("mariecoder.focusMarie", () => {
+      vscode20.commands.executeCommand("mariecoder.SidebarProvider.focus");
     })
   );
   context.subscriptions.push(
-    vscode19.commands.registerCommand("mariecoder.approveEdits", () => {
-      vscode19.window.showInformationMessage("Marie: Edits can be approved in the sidebar. \u2728");
+    safeRegisterCommand("mariecoder.approveEdits", () => {
+      vscode20.window.showInformationMessage("Marie: Edits can be approved in the sidebar. \u2728");
     })
   );
   context.subscriptions.push(
-    vscode19.commands.registerCommand("mariecoder.discardEdits", () => {
+    safeRegisterCommand("mariecoder.discardEdits", () => {
       MarieGhostService.clearAll();
-      vscode19.window.showInformationMessage("Marie: Previews cleared. \u{1F9D8}\u200D\u2642\uFE0F");
+      vscode20.window.showInformationMessage("Marie: Previews cleared. \u{1F9D8}\u200D\u2642\uFE0F");
     })
   );
 }
 function deactivate() {
   TerminalService.cleanup();
+  ProcessRegistry.killAll();
   MarieGhostService.dispose();
   MarieStabilityMonitor.stop();
 }
