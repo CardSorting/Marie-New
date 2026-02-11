@@ -1,5 +1,5 @@
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { MarieGhostService } from "../../../services/MarieGhostService";
+import { MarieProgressTracker } from "./MarieProgressTracker.js";
+import { MarieGhostService } from "../../../services/MarieGhostService.js";
 
 /**
  * ATMOSPHERIC SEPARATION: MariePulseService

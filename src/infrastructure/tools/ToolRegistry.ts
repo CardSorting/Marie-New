@@ -1,5 +1,5 @@
-import { ProgressUpdate } from "../../domain/marie/MarieTypes";
-import type { JsonObjectSchema } from "../ai/providers/AIProvider";
+import { ProgressUpdate } from "../../domain/marie/MarieTypes.js";
+import type { JsonObjectSchema } from "../ai/providers/AIProvider.js";
 
 export interface ToolDefinition {
     name: string;

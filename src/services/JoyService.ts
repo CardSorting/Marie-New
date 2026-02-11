@@ -8,6 +8,14 @@ export class JoyService implements vscode.Disposable {
     private statusBarItem: vscode.StatusBarItem;
     private readonly _onJoyScoreChange = new vscode.EventEmitter<{ score: number, status: string, tips: string[] }>();
     public readonly onJoyScoreChange = this._onJoyScoreChange.event;
+    private readonly _onRunProgress = new vscode.EventEmitter<{
+        runId?: string;
+        activeToolName?: string;
+        lastToolName?: string;
+        activeObjectiveId?: string;
+        context?: string;
+    }>();
+    public readonly onRunProgress = this._onRunProgress.event;
     private intention: string | null = null;
     private _lastProjectScore: number | null = null;
 
@@ -203,5 +211,6 @@ export class JoyService implements vscode.Disposable {
         this.statusBarItem.dispose();
         this._onJoyScoreChange.dispose();
         this._onLettingGoRequest.dispose();
+        this._onRunProgress.dispose();
     }
 }

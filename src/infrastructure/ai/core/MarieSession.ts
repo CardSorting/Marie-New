@@ -1,9 +1,9 @@
-import { AIProvider, AIStreamEvent } from "../providers/AIProvider";
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { ConfigService } from "../../config/ConfigService";
-import { ContextManager } from "../context/ContextManager";
-import { SYSTEM_PROMPT } from "../../../prompts";
-import { MarieResponse } from "./MarieResponse";
+import { AIProvider, AIStreamEvent } from "../providers/AIProvider.js";
+import { MarieProgressTracker } from "./MarieProgressTracker.js";
+import { ConfigService } from "../../config/ConfigService.js";
+import { ContextManager } from "../context/ContextManager.js";
+import { SYSTEM_PROMPT } from "../../../prompts.js";
+import { MarieResponse } from "./MarieResponse.js";
 
 /**
  * Manages a single AI chat session with a reactive streaming model.

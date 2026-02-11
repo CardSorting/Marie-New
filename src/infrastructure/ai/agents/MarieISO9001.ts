@@ -1,7 +1,7 @@
-import { AIProvider } from "../providers/AIProvider";
-import { MARIE_ISO_9001_SYSTEM_PROMPT } from "../../../prompts";
-import { ConfigService } from "../../config/ConfigService";
-import { MarieResponse } from "../core/MarieResponse";
+import { AIProvider } from "../providers/AIProvider.js";
+import { MARIE_ISO_9001_SYSTEM_PROMPT } from "../../../prompts.js";
+import { ConfigService } from "../../config/ConfigService.js";
+import { MarieResponse } from "../core/MarieResponse.js";
 
 export class MarieISO9001 {
     constructor(private provider: AIProvider) { }

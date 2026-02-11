@@ -1,4 +1,4 @@
-import { StringUtils } from "../../../plumbing/utils/StringUtils";
+import { StringUtils } from "../../../plumbing/utils/StringUtils.js";
 
 /**
  * Normalizes AI message content (string | block[]) into a stable interface.

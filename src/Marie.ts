@@ -1,18 +1,18 @@
 import * as vscode from "vscode";
-import { ToolRegistry } from "./infrastructure/tools/ToolRegistry";
-import { ConfigService } from "./infrastructure/config/ConfigService";
-import { AnthropicProvider } from "./infrastructure/ai/providers/AnthropicProvider";
-import { OpenRouterProvider } from "./infrastructure/ai/providers/OpenRouterProvider";
-import { CerebrasProvider } from "./infrastructure/ai/providers/CerebrasProvider";
-import { AIProvider } from "./infrastructure/ai/providers/AIProvider";
-import { MarieEngine } from "./infrastructure/ai/core/MarieEngine";
-import { MarieProgressTracker } from "./infrastructure/ai/core/MarieProgressTracker";
-import { MarieCallbacks, RunTelemetry } from "./domain/marie/MarieTypes";
-import { registerMarieTools } from "./infrastructure/tools/MarieToolDefinitions";
-import { JoyAutomationService } from "./services/JoyAutomationService";
-import { JoyService } from "./services/JoyService";
-import { StringUtils } from "./plumbing/utils/StringUtils";
-import { MarieResponse } from "./infrastructure/ai/core/MarieResponse";
+import { ToolRegistry } from "./infrastructure/tools/ToolRegistry.js";
+import { ConfigService } from "./infrastructure/config/ConfigService.js";
+import { AnthropicProvider } from "./infrastructure/ai/providers/AnthropicProvider.js";
+import { OpenRouterProvider } from "./infrastructure/ai/providers/OpenRouterProvider.js";
+import { CerebrasProvider } from "./infrastructure/ai/providers/CerebrasProvider.js";
+import { AIProvider } from "./infrastructure/ai/providers/AIProvider.js";
+import { MarieEngine } from "./infrastructure/ai/core/MarieEngine.js";
+import { MarieProgressTracker } from "./infrastructure/ai/core/MarieProgressTracker.js";
+import { MarieCallbacks, RunTelemetry } from "./domain/marie/MarieTypes.js";
+import { registerMarieTools } from "./infrastructure/tools/MarieToolDefinitions.js";
+import { JoyAutomationService } from "./services/JoyAutomationService.js";
+import { JoyService } from "./services/JoyService.js";
+import { StringUtils } from "./plumbing/utils/StringUtils.js";
+import { MarieResponse } from "./infrastructure/ai/core/MarieResponse.js";
 
 export class Marie implements vscode.Disposable {
     private provider: AIProvider | undefined;
@@ -226,6 +226,18 @@ export class Marie implements vscode.Disposable {
         const tracker = new MarieProgressTracker(callbacks, run);
         this.currentRun = run;
         this.automationService.setCurrentRun(run);
+
+        // Wire progress updates to JoyService for global exception diagnostics
+        const originalOnEvent = callbacks?.onEvent;
+        callbacks = {
+            ...callbacks,
+            onEvent: (event) => {
+                if (event.type === 'progress_update') {
+                    this.joyService.onRunProgress(event as any);
+                }
+                originalOnEvent?.(event);
+            }
+        };
 
         // Custom approval requester that bridges to the frontend
         const approvalRequester = async (name: string, input: any, diff?: { old: string, new: string }): Promise<boolean> => {

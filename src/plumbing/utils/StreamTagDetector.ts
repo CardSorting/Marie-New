@@ -1,4 +1,4 @@
-import { PrefixTree } from "./PrefixTree";
+import { PrefixTree } from "./PrefixTree.js";
 
 export class StreamTagDetector {
     private buffer: string = "";

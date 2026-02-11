@@ -1,4 +1,4 @@
-import { MarieMemoryStore } from "../../services/MarieMemoryStore";
+import { MarieMemoryStore } from "../../services/MarieMemoryStore.js";
 import {
     CouncilStrategy,
     CouncilMood,
@@ -8,13 +8,13 @@ import {
     ToolExecution,
     Blackboard,
     YoloTelemetry
-} from "./MarieCouncilTypes";
-import { CouncilState } from "./CouncilState";
-import { CouncilConsensus } from "./CouncilConsensus";
-import { CouncilBrain } from "./CouncilBrain";
-import { CouncilMoods } from "./CouncilMoods";
+} from "./MarieCouncilTypes.js";
+import { CouncilState } from "./CouncilState.js";
+import { CouncilConsensus } from "./CouncilConsensus.js";
+import { CouncilBrain } from "./CouncilBrain.js";
+import { CouncilMoods } from "./CouncilMoods.js";
 
-export * from "./MarieCouncilTypes";
+export * from "./MarieCouncilTypes.js";
 
 export class MarieCouncil {
     private state: CouncilState;

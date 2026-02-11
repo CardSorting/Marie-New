@@ -1,16 +1,16 @@
 import * as vscode from "vscode"
 import * as path from 'path';
-import { Marie } from "./Marie"
-import { SidebarProvider } from "./providers/SidebarProvider"
-import { JoyService } from "./services/JoyService"
-import { JoyLogService } from './services/JoyLogService'
-import { MarieGhostService } from './services/MarieGhostService'
-import { MarieSCMProvider } from './services/MarieSCMProvider'
-import { TerminalService } from './plumbing/terminal/TerminalService';
-import { HealthService } from './services/HealthService';
-import { MarieStabilityMonitor } from "./infrastructure/ai/core/MarieStabilityMonitor";
-import { ContextArchiveService } from "./infrastructure/ai/context/ContextArchiveService";
-import { ProcessRegistry } from './plumbing/terminal/ProcessRegistry';
+import { Marie } from "./Marie.js"
+import { SidebarProvider } from "./providers/SidebarProvider.js"
+import { JoyService } from "./services/JoyService.js"
+import { JoyLogService } from './services/JoyLogService.js'
+import { MarieGhostService } from './services/MarieGhostService.js'
+import { MarieSCMProvider } from './services/MarieSCMProvider.js'
+import { TerminalService } from './plumbing/terminal/TerminalService.js';
+import { HealthService } from './services/HealthService.js';
+import { MarieStabilityMonitor } from "./infrastructure/ai/core/MarieStabilityMonitor.js";
+import { ContextArchiveService } from "./infrastructure/ai/context/ContextArchiveService.js";
+import { ProcessRegistry } from './plumbing/terminal/ProcessRegistry.js';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Marie is waking up... ✨');
@@ -21,14 +21,34 @@ export function activate(context: vscode.ExtensionContext) {
     const joyLogService = new JoyLogService(context);
     ContextArchiveService.init(context);
 
-    // SUB-ATOMIC INTEGRITY: Global Exception Handlers (Idempotent)
+    // SUB-ATOMIC INTEGRITY: Global Exception Handlers with Diagnostic Context
+    // Track latest run state for enriched crash diagnostics
+    let latestRunContext: { runId?: string; activeToolName?: string; lastToolName?: string; activeObjectiveId?: string; currentContext?: string } = {};
+
     const uncaughtHandler = (error: Error) => {
-        console.error('[MarieCritical] Uncaught Exception:', error);
+        const ctx = latestRunContext;
+        console.error('[MarieCritical] Uncaught Exception:', {
+            error: error.message,
+            stack: error.stack,
+            runId: ctx.runId,
+            activeTool: ctx.activeToolName,
+            lastTool: ctx.lastToolName,
+            activeObjective: ctx.activeObjectiveId,
+            context: ctx.currentContext
+        });
         joyLogService.addAchievement(`🚨 CRITICAL FAULT: ${error.message || 'Unknown exception'}`, -100);
         vscode.window.showErrorMessage(`Marie: A critical fault occurred. Checking logs... 🛠️`);
     };
     const unhandledHandler = (reason: any) => {
-        console.error('[MarieCritical] Unhandled Rejection:', reason);
+        const ctx = latestRunContext;
+        console.error('[MarieCritical] Unhandled Rejection:', {
+            reason,
+            runId: ctx.runId,
+            activeTool: ctx.activeToolName,
+            lastTool: ctx.lastToolName,
+            activeObjective: ctx.activeObjectiveId,
+            context: ctx.currentContext
+        });
         joyLogService.addAchievement(`⚠️ UNHANDLED REJECTION: ${reason}`, -50);
     };
 
@@ -46,7 +66,20 @@ export function activate(context: vscode.ExtensionContext) {
     const marie = new Marie(context, joyService)
     const sidebarProvider = new SidebarProvider(context.extensionUri, marie, context)
 
-    context.subscriptions.push(joyService, marie);
+    // Update global exception context when progress updates occur
+    context.subscriptions.push(
+        joyService.onRunProgress((progress) => {
+            latestRunContext = {
+                runId: progress.runId,
+                activeToolName: progress.activeToolName,
+                lastToolName: progress.lastToolName,
+                activeObjectiveId: progress.activeObjectiveId,
+                currentContext: progress.context
+            };
+        })
+    );
+
+    context.subscriptions.push(joyService, marie, sidebarProvider);
 
     // Init stability-critical services
     MarieGhostService.init(context);

@@ -1,5 +1,5 @@
-import { MarieCallbacks, MarieStreamEvent, RunTelemetry, ObjectiveStatus, ProgressObjective } from "../../../domain/marie/MarieTypes";
-import { MarieSanitizer } from "./MarieSanitizer";
+import { MarieCallbacks, MarieStreamEvent, RunTelemetry, ObjectiveStatus, ProgressObjective } from "../../../domain/marie/MarieTypes.js";
+import { MarieSanitizer } from "./MarieSanitizer.js";
 
 export class MarieProgressTracker {
     constructor(
@@ -173,6 +173,8 @@ export class MarieProgressTracker {
             runId: this.run.runId,
             completionPercent,
             activeObjectiveId: this.run.activeObjectiveId,
+            activeToolName: this.run.activeToolName,
+            lastToolName: this.run.lastToolName,
             objectives: objectivesChanged ? objectivesSnapshot : undefined, // Compact if unchanged
             achieved: achievedChanged ? achievedSnapshot : undefined, // Compact if unchanged
             waitingForApproval: this.run.waitingForApproval,

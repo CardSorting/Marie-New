@@ -59,6 +59,8 @@ export type MarieStreamEvent =
         runId: string;
         completionPercent: number;
         activeObjectiveId?: string;
+        activeToolName?: string;
+        lastToolName?: string;
         objectives?: ProgressObjective[];
         achieved?: string[];
         waitingForApproval?: boolean;
@@ -132,6 +134,8 @@ export interface RunTelemetry {
     startedAt: number;
     steps: number;
     tools: number;
+    activeToolName?: string;
+    lastToolName?: string;
     toolUsage?: Record<string, number>;
     codeStats?: {
         modifiedFiles: Record<string, { added: number, removed: number }>;

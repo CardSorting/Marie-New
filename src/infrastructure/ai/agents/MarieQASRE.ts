@@ -1,8 +1,8 @@
-import { AIProvider } from "../providers/AIProvider";
-import { MARIE_QA_SRE_SYSTEM_PROMPT } from "../../../prompts";
-import { ConfigService } from "../../config/ConfigService";
-import { MarieResponse } from "../core/MarieResponse";
-import { MarieCouncil } from "../council/MarieCouncil";
+import { AIProvider } from "../providers/AIProvider.js";
+import { MARIE_QA_SRE_SYSTEM_PROMPT } from "../../../prompts.js";
+import { ConfigService } from "../../config/ConfigService.js";
+import { MarieResponse } from "../core/MarieResponse.js";
+import { MarieCouncil } from "../council/MarieCouncil.js";
 
 export class MarieQASRE {
     constructor(

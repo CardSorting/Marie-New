@@ -17445,6 +17445,10 @@ var MarieToolProcessor = class _MarieToolProcessor {
         input: sanitizedInput,
         elapsedMs: this.tracker.elapsedMs()
       });
+      const run = this.tracker.getRun();
+      run.activeToolName = toolCall.name;
+      run.lastToolName = toolCall.name;
+      this.tracker.emitProgressUpdate();
       this.tracker.recordToolUsage(toolCall.name);
       const impactedFiles = [];
       if (tool.isDestructive) {
@@ -17476,6 +17480,9 @@ var MarieToolProcessor = class _MarieToolProcessor {
         message: typeof result === "string" ? result.substring(0, 100) : "Completed",
         elapsedMs: this.tracker.elapsedMs()
       });
+      run.activeToolName = void 0;
+      run.lastToolName = toolCall.name;
+      this.tracker.emitProgressUpdate();
       if (result && typeof result === "object") {
         this.applyUpdate(result, toolCall.name);
       }
@@ -17484,27 +17491,31 @@ var MarieToolProcessor = class _MarieToolProcessor {
         const execFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
         this.council.recordToolExecution(toolCall.name, toolDurationMs, true, execFile);
       }
-      const run = this.tracker.getRun();
-      if (!run.metrics)
-        run.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
+      const runMetrics = this.tracker.getRun();
+      if (!runMetrics.metrics)
+        runMetrics.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
       if (toolCall.name === "cherish_file" && input && typeof input === "object") {
         try {
           const p2 = getStringArg(input, "path");
-          if (p2 && !run.metrics.cherishedFiles.includes(p2)) {
-            run.metrics.cherishedFiles.push(p2);
+          if (p2 && !runMetrics.metrics.cherishedFiles.includes(p2)) {
+            runMetrics.metrics.cherishedFiles.push(p2);
             this.tracker.emitProgressUpdate(`File cherished: ${p2.split("/").pop()}`);
           }
         } catch (e2) {
           console.warn("Failed to extract path for cherish_file metric", e2);
         }
       } else if (toolCall.name === "discard_file") {
-        run.metrics.releasedDebtCount++;
+        runMetrics.metrics.releasedDebtCount++;
         this.tracker.emitProgressUpdate("Technical debt released \u{1F342}");
       }
       return typeof result === "string" ? result : JSON.stringify(result);
     } catch (error) {
       const rawMsg = getErrorMessage(error);
       const isTerminal = this.isTerminalError(name, rawMsg);
+      const run = this.tracker.getRun();
+      run.activeToolName = void 0;
+      run.lastToolName = name;
+      this.tracker.emitProgressUpdate();
       try {
         console.log(`[Marie] Initiating systemic rollback for tool failure: ${name}`);
         await rollbackAll();
@@ -20551,6 +20562,7 @@ var MarieEngine = class _MarieEngine {
       yolo
     );
   }
+  static CONTENT_BUFFER_MAX_BYTES = 1024 * 1024;
   scribe;
   strategist;
   council;
@@ -20564,7 +20576,11 @@ var MarieEngine = class _MarieEngine {
   contentBuffer = "";
   lastContentEmit = 0;
   static activeTurn = null;
+  disposed = false;
   async chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount = 0, depth = 0) {
+    if (this.disposed) {
+      throw new Error("MarieEngine has been disposed.");
+    }
     if (_MarieEngine.activeTurn) {
       console.warn("[MarieEngine] TURN COLLISION DETECTED. Waiting for previous turn to finalize...");
       tracker.emitEvent({
@@ -20573,9 +20589,8 @@ var MarieEngine = class _MarieEngine {
         text: "\u23F3 TURN COLLISION: Another AI turn is active. Queuing reasoning loop...",
         elapsedMs: tracker.elapsedMs()
       });
-      if (!this.pulseService)
-        this.pulseService = new MariePulseService(tracker);
-      const watchdog = this.pulseService.startTurnWatchdog(() => {
+      const pulse = this.ensurePulseService(tracker);
+      const watchdog = pulse.startTurnWatchdog(() => {
         _MarieEngine.activeTurn = null;
       });
       try {
@@ -20600,6 +20615,7 @@ var MarieEngine = class _MarieEngine {
     }
   }
   async _executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount = 0, depth = 0) {
+    const pulse = this.ensurePulseService(tracker);
     if (depth > 15) {
       throw new Error("Extreme Stability Alert: Maximum chatLoop depth reached. Possible infinite reasoning loop detected.");
     }
@@ -20704,7 +20720,7 @@ var MarieEngine = class _MarieEngine {
       this.strategist.announceToolStart(tracker, toolCall.name, toolCall.input);
       const startTime = Date.now();
       this.council.recordToolCall(toolCall.name);
-      this.pulseService?.startHeartbeat();
+      pulse.startHeartbeat();
       try {
         let toolResult = await processor.process(toolCall, signal);
         if (typeof toolResult === "string" && toolResult.length > 1024 * 1024) {
@@ -20737,7 +20753,7 @@ var MarieEngine = class _MarieEngine {
         this.toolCallCounter++;
         return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
       } finally {
-        this.pulseService?.stopHeartbeat();
+        pulse.stopHeartbeat();
       }
     };
     const session = new MarieSession(this.provider, saveHistory, messages, tracker, this.providerFactory);
@@ -20747,18 +20763,20 @@ var MarieEngine = class _MarieEngine {
         const now = Date.now();
         const tokenDuration = now - lastTokenTime;
         lastTokenTime = now;
-        this.pulseService?.startHeartbeat();
+        pulse.startHeartbeat();
         if (event.type === "content_delta") {
-          if (finalContent.length < 2 * 1024 * 1024)
-            finalContent += event.text;
-          if (this.contentBuffer.length < 2 * 1024 * 1024)
-            this.contentBuffer += event.text;
-          if (this.contentBuffer.length >= 2 * 1024 * 1024) {
-            console.warn("[MarieStability] Buffer Hard-Cap hit (2MB). Force-finalizing turn.");
+          if (finalContent.length < _MarieEngine.CONTENT_BUFFER_MAX_BYTES) {
+            finalContent += event.text.slice(0, _MarieEngine.CONTENT_BUFFER_MAX_BYTES - finalContent.length);
+          }
+          if (this.contentBuffer.length < _MarieEngine.CONTENT_BUFFER_MAX_BYTES) {
+            this.contentBuffer += event.text.slice(0, _MarieEngine.CONTENT_BUFFER_MAX_BYTES - this.contentBuffer.length);
+          }
+          if (this.contentBuffer.length >= _MarieEngine.CONTENT_BUFFER_MAX_BYTES) {
+            console.warn("[MarieStability] Buffer Hard-Cap hit (1MB). Force-finalizing turn.");
             tracker.emitEvent({
               type: "reasoning",
               runId: tracker.getRun().runId,
-              text: "\u{1F6A8} STABILITY ALERT: Content buffer exceeded 2MB. Finalizing results early to preserve memory.",
+              text: "\u{1F6A8} STABILITY ALERT: Content buffer exceeded 1MB. Finalizing results early to preserve memory.",
               elapsedMs: tracker.elapsedMs()
             });
             break;
@@ -20827,7 +20845,7 @@ var MarieEngine = class _MarieEngine {
         }
       }
     } finally {
-      this.pulseService?.cleanup();
+      pulse.cleanup();
     }
     if (this.contentBuffer.length > 0) {
       tracker.emitStream(this.contentBuffer);
@@ -20951,6 +20969,20 @@ You MUST call \`perform_strategic_planning\`.` });
       }
     }
     return !inString && stack.length === 0;
+  }
+  dispose() {
+    this.disposed = true;
+    this.pulseService?.cleanup();
+    this.pulseService = void 0;
+    this.contentBuffer = "";
+    this.lastContentEmit = 0;
+    this.lastFailedFile = void 0;
+  }
+  ensurePulseService(tracker) {
+    if (!this.pulseService) {
+      this.pulseService = new MariePulseService(tracker);
+    }
+    return this.pulseService;
   }
 };
 
@@ -21143,6 +21175,8 @@ var MarieProgressTracker = class {
       runId: this.run.runId,
       completionPercent,
       activeObjectiveId: this.run.activeObjectiveId,
+      activeToolName: this.run.activeToolName,
+      lastToolName: this.run.lastToolName,
       objectives: objectivesChanged ? objectivesSnapshot : void 0,
       // Compact if unchanged
       achieved: achievedChanged ? achievedSnapshot : void 0,
@@ -23435,6 +23469,16 @@ var Marie = class {
     const tracker = new MarieProgressTracker(callbacks, run);
     this.currentRun = run;
     this.automationService.setCurrentRun(run);
+    const originalOnEvent = callbacks?.onEvent;
+    callbacks = {
+      ...callbacks,
+      onEvent: (event) => {
+        if (event.type === "progress_update") {
+          this.joyService.onRunProgress(event);
+        }
+        originalOnEvent?.(event);
+      }
+    };
     const approvalRequester = async (name, input, diff) => {
       return new Promise((resolve2) => {
         const requestId = `req_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -23576,6 +23620,9 @@ var SidebarProvider = class {
   _view;
   _statusBar;
   _editorListener;
+  _messageListener;
+  _disposeListener;
+  _disposed = false;
   /** Refresh the session list in the webview — extracted to avoid 6× duplication */
   async refreshSessionList() {
     const sessions = await this._marie.listSessions();
@@ -23617,7 +23664,8 @@ var SidebarProvider = class {
       }
     });
     this.refreshSessionList();
-    webviewView.webview.onDidReceiveMessage(async (data) => {
+    this._messageListener?.dispose();
+    this._messageListener = webviewView.webview.onDidReceiveMessage(async (data) => {
       try {
         switch (data.type) {
           case "stop": {
@@ -23904,10 +23952,21 @@ var SidebarProvider = class {
     this._editorListener = vscode16.window.onDidChangeActiveTextEditor((e2) => {
       this._sendActiveFileData(e2?.document);
     });
-    webviewView.onDidDispose(() => {
-      this._editorListener?.dispose();
-      this._editorListener = void 0;
+    this._disposeListener?.dispose();
+    this._disposeListener = webviewView.onDidDispose(() => {
+      this.dispose();
     });
+  }
+  dispose() {
+    if (this._disposed)
+      return;
+    this._disposed = true;
+    this._messageListener?.dispose();
+    this._editorListener?.dispose();
+    this._disposeListener?.dispose();
+    this._messageListener = void 0;
+    this._editorListener = void 0;
+    this._disposeListener = void 0;
   }
   clearChat() {
     if (this._view) {
@@ -23995,6 +24054,8 @@ var JoyService = class {
   statusBarItem;
   _onJoyScoreChange = new vscode17.EventEmitter();
   onJoyScoreChange = this._onJoyScoreChange.event;
+  _onRunProgress = new vscode17.EventEmitter();
+  onRunProgress = this._onRunProgress.event;
   intention = null;
   _lastProjectScore = null;
   async addAchievement(description, points = 10) {
@@ -24127,6 +24188,7 @@ ${health.tips.join("\n")}`;
     this.statusBarItem.dispose();
     this._onJoyScoreChange.dispose();
     this._onLettingGoRequest.dispose();
+    this._onRunProgress.dispose();
   }
 };
 
@@ -24218,13 +24280,31 @@ function activate(context) {
   HealthService.checkDependencies().catch((e2) => console.error("Health Check failed", e2));
   const joyLogService = new JoyLogService(context);
   ContextArchiveService.init(context);
+  let latestRunContext = {};
   const uncaughtHandler = (error) => {
-    console.error("[MarieCritical] Uncaught Exception:", error);
+    const ctx = latestRunContext;
+    console.error("[MarieCritical] Uncaught Exception:", {
+      error: error.message,
+      stack: error.stack,
+      runId: ctx.runId,
+      activeTool: ctx.activeToolName,
+      lastTool: ctx.lastToolName,
+      activeObjective: ctx.activeObjectiveId,
+      context: ctx.currentContext
+    });
     joyLogService.addAchievement(`\u{1F6A8} CRITICAL FAULT: ${error.message || "Unknown exception"}`, -100);
     vscode20.window.showErrorMessage(`Marie: A critical fault occurred. Checking logs... \u{1F6E0}\uFE0F`);
   };
   const unhandledHandler = (reason) => {
-    console.error("[MarieCritical] Unhandled Rejection:", reason);
+    const ctx = latestRunContext;
+    console.error("[MarieCritical] Unhandled Rejection:", {
+      reason,
+      runId: ctx.runId,
+      activeTool: ctx.activeToolName,
+      lastTool: ctx.lastToolName,
+      activeObjective: ctx.activeObjectiveId,
+      context: ctx.currentContext
+    });
     joyLogService.addAchievement(`\u26A0\uFE0F UNHANDLED REJECTION: ${reason}`, -50);
   };
   process.on("uncaughtException", uncaughtHandler);
@@ -24238,7 +24318,18 @@ function activate(context) {
   const joyService = new JoyService(context, joyLogService);
   const marie = new Marie(context, joyService);
   const sidebarProvider = new SidebarProvider(context.extensionUri, marie, context);
-  context.subscriptions.push(joyService, marie);
+  context.subscriptions.push(
+    joyService.onRunProgress((progress) => {
+      latestRunContext = {
+        runId: progress.runId,
+        activeToolName: progress.activeToolName,
+        lastToolName: progress.lastToolName,
+        activeObjectiveId: progress.activeObjectiveId,
+        currentContext: progress.context
+      };
+    })
+  );
+  context.subscriptions.push(joyService, marie, sidebarProvider);
   MarieGhostService.init(context);
   const scmProvider = new MarieSCMProvider(context);
   context.subscriptions.push(

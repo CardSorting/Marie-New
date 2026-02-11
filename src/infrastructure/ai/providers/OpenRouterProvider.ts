@@ -1,8 +1,8 @@
-import { AIProvider, AIRequestParams, AIResponse, AIStreamEvent } from "./AIProvider";
-import { ConfigService } from "../../config/ConfigService";
-import { getErrorMessage } from "../../../plumbing/utils/ErrorUtils";
-import { JsonUtils } from "../../../plumbing/utils/JsonUtils";
-import { OpenRouterStreamParser } from "./OpenRouterStreamParser";
+import { AIProvider, AIRequestParams, AIResponse, AIStreamEvent } from "./AIProvider.js";
+import { ConfigService } from "../../config/ConfigService.js";
+import { getErrorMessage } from "../../../plumbing/utils/ErrorUtils.js";
+import { JsonUtils } from "../../../plumbing/utils/JsonUtils.js";
+import { OpenRouterStreamParser } from "./OpenRouterStreamParser.js";
 
 interface OpenRouterMessage {
     role: string;

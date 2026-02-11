@@ -1,12 +1,12 @@
 import * as vscode from "vscode";
-import { ToolRegistry } from "../../tools/ToolRegistry";
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { RitualService } from "../../../domain/joy/RitualService";
-import { getStringArg } from "../../tools/ToolUtils";
-import { getErrorMessage } from "../../../plumbing/utils/ErrorUtils";
-import { MarieGhostService } from "../../../services/MarieGhostService";
-import { MarieCouncil } from "../council/MarieCouncil";
-import { withRetry, RetryConfig } from "../../../plumbing/utils/RetryUtils";
+import { ToolRegistry } from "../../tools/ToolRegistry.js";
+import { MarieProgressTracker } from "./MarieProgressTracker.js";
+import { RitualService } from "../../../domain/joy/RitualService.js";
+import { getStringArg } from "../../tools/ToolUtils.js";
+import { getErrorMessage } from "../../../plumbing/utils/ErrorUtils.js";
+import { MarieGhostService } from "../../../services/MarieGhostService.js";
+import { MarieCouncil } from "../council/MarieCouncil.js";
+import { withRetry, RetryConfig } from "../../../plumbing/utils/RetryUtils.js";
 import { backupFile, restoreFile, clearBackups, rollbackAll } from "../../../plumbing/filesystem/FileService.js";
 
 /**
@@ -81,6 +81,11 @@ export class MarieToolProcessor {
                 elapsedMs: this.tracker.elapsedMs()
             });
 
+            const run = this.tracker.getRun();
+            run.activeToolName = toolCall.name;
+            run.lastToolName = toolCall.name;
+            this.tracker.emitProgressUpdate();
+
             this.tracker.recordToolUsage(toolCall.name);
 
             // TRANSACTIONAL INTEGRITY: Backup files before destructive operations
@@ -123,6 +128,10 @@ export class MarieToolProcessor {
                 elapsedMs: this.tracker.elapsedMs()
             });
 
+            run.activeToolName = undefined;
+            run.lastToolName = toolCall.name;
+            this.tracker.emitProgressUpdate();
+
             if (result && typeof result === 'object') {
                 this.applyUpdate(result, toolCall.name);
             }
@@ -137,21 +146,21 @@ export class MarieToolProcessor {
             }
 
             // Phase 7: Track sentimental metrics
-            const run = this.tracker.getRun();
-            if (!run.metrics) run.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
+            const runMetrics = this.tracker.getRun();
+            if (!runMetrics.metrics) runMetrics.metrics = { cherishedFiles: [], releasedDebtCount: 0 };
 
             if (toolCall.name === 'cherish_file' && input && typeof input === 'object') {
                 try {
                     const p = getStringArg(input, 'path');
-                    if (p && !run.metrics.cherishedFiles.includes(p)) {
-                        run.metrics.cherishedFiles.push(p);
+                    if (p && !runMetrics.metrics.cherishedFiles.includes(p)) {
+                        runMetrics.metrics.cherishedFiles.push(p);
                         this.tracker.emitProgressUpdate(`File cherished: ${p.split('/').pop()}`);
                     }
                 } catch (e) {
                     console.warn("Failed to extract path for cherish_file metric", e);
                 }
             } else if (toolCall.name === 'discard_file') {
-                run.metrics.releasedDebtCount++;
+                runMetrics.metrics.releasedDebtCount++;
                 this.tracker.emitProgressUpdate('Technical debt released 🍂');
             }
 
@@ -160,6 +169,10 @@ export class MarieToolProcessor {
         } catch (error) {
             const rawMsg = getErrorMessage(error);
             const isTerminal = this.isTerminalError(name, rawMsg);
+            const run = this.tracker.getRun();
+            run.activeToolName = undefined;
+            run.lastToolName = name;
+            this.tracker.emitProgressUpdate();
 
             // TRANSACTIONAL RECOVERY: Restore state on failure
             try {

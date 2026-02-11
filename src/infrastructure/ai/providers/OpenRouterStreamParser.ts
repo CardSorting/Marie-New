@@ -1,6 +1,6 @@
-import { AIStreamEvent } from "./AIProvider";
-import { JsonUtils } from "../../../plumbing/utils/JsonUtils";
-import { StreamTagDetector } from "../../../plumbing/utils/StreamTagDetector";
+import { AIStreamEvent } from "./AIProvider.js";
+import { JsonUtils } from "../../../plumbing/utils/JsonUtils.js";
+import { StreamTagDetector } from "../../../plumbing/utils/StreamTagDetector.js";
 
 export class OpenRouterStreamParser {
     private tagDetector: StreamTagDetector;

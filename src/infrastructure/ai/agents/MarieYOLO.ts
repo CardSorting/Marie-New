@@ -1,8 +1,8 @@
-import { AIProvider } from "../providers/AIProvider";
-import { MARIE_YOLO_SYSTEM_PROMPT } from "../../../prompts";
-import { ConfigService } from "../../config/ConfigService";
-import { MarieResponse } from "../core/MarieResponse";
-import { CouncilStrategy } from "../council/MarieCouncilTypes";
+import { AIProvider } from "../providers/AIProvider.js";
+import { MARIE_YOLO_SYSTEM_PROMPT } from "../../../prompts.js";
+import { ConfigService } from "../../config/ConfigService.js";
+import { MarieResponse } from "../core/MarieResponse.js";
+import { CouncilStrategy } from "../council/MarieCouncilTypes.js";
 
 type YoloUrgency = 'LOW' | 'MEDIUM' | 'HIGH';
 export type YoloStopCondition = 'landed' | 'structural_uncertainty';

@@ -3,7 +3,7 @@ import * as fs from "fs/promises";
 import * as path from "path";
 import { exec } from "child_process";
 import { promisify } from "util";
-import { getErrorMessage } from "../utils/ErrorUtils";
+import { getErrorMessage } from "../utils/ErrorUtils.js";
 
 const execAsync = promisify(exec);
 

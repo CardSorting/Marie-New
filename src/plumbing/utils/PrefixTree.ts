@@ -1,4 +1,4 @@
-import { StringUtils } from "./StringUtils";
+import { StringUtils } from "./StringUtils.js";
 
 /**
  * Prefix Tree (Trie) for efficient tag detection.

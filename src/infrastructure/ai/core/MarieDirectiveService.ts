@@ -1,4 +1,4 @@
-import { MarieCouncil } from "../council/MarieCouncil";
+import { MarieCouncil } from "../council/MarieCouncil.js";
 
 /**
  * ATMOSPHERIC SEPARATION: MarieDirectiveService

@@ -1,28 +1,29 @@
 import * as vscode from 'vscode';
-import { AIProvider } from "../providers/AIProvider";
-import { ToolRegistry } from "../../tools/ToolRegistry";
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { MarieSession } from "./MarieSession";
-import { MarieEventDispatcher } from "./MarieEventDispatcher";
-import { MarieToolProcessor } from "./MarieToolProcessor";
-import { MarieAuditor } from "../agents/MarieAuditor";
-import { MarieScribe } from "../agents/MarieScribe";
-import { MarieStrategist } from "../agents/MarieStrategist";
-import { MarieCouncil } from "../council/MarieCouncil";
-import { MarieAgentSwarm } from "../agents/MarieAgentSwarm";
-import { MarieQASRE } from "../agents/MarieQASRE";
-import { MarieISO9001 } from "../agents/MarieISO9001";
-import { MarieYOLO } from "../agents/MarieYOLO";
-import { MarieLockManager } from "./MarieLockManager";
-import { MarieToolMender } from "./MarieToolMender";
-import { MarieDirectiveService } from "./MarieDirectiveService";
-import { MariePulseService } from "./MariePulseService";
-import { MarieStabilityMonitor } from "./MarieStabilityMonitor";
+import { AIProvider } from "../providers/AIProvider.js";
+import { ToolRegistry } from "../../tools/ToolRegistry.js";
+import { MarieProgressTracker } from "./MarieProgressTracker.js";
+import { MarieSession } from "./MarieSession.js";
+import { MarieEventDispatcher } from "./MarieEventDispatcher.js";
+import { MarieToolProcessor } from "./MarieToolProcessor.js";
+import { MarieAuditor } from "../agents/MarieAuditor.js";
+import { MarieScribe } from "../agents/MarieScribe.js";
+import { MarieStrategist } from "../agents/MarieStrategist.js";
+import { MarieCouncil } from "../council/MarieCouncil.js";
+import { MarieAgentSwarm } from "../agents/MarieAgentSwarm.js";
+import { MarieQASRE } from "../agents/MarieQASRE.js";
+import { MarieISO9001 } from "../agents/MarieISO9001.js";
+import { MarieYOLO } from "../agents/MarieYOLO.js";
+import { MarieLockManager } from "./MarieLockManager.js";
+import { MarieToolMender } from "./MarieToolMender.js";
+import { MarieDirectiveService } from "./MarieDirectiveService.js";
+import { MariePulseService } from "./MariePulseService.js";
+import { MarieStabilityMonitor } from "./MarieStabilityMonitor.js";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.
  */
 export class MarieEngine {
+    private static readonly CONTENT_BUFFER_MAX_BYTES = 1024 * 1024;
     private scribe: MarieScribe;
     private strategist: MarieStrategist;
     private council: MarieCouncil;
@@ -36,6 +37,7 @@ export class MarieEngine {
     private contentBuffer: string = "";
     private lastContentEmit: number = 0;
     private static activeTurn: Promise<void> | null = null;
+    private disposed: boolean = false;
 
     constructor(
         private provider: AIProvider,
@@ -72,6 +74,10 @@ export class MarieEngine {
         consecutiveErrorCount: number = 0,
         depth: number = 0
     ): Promise<string> {
+        if (this.disposed) {
+            throw new Error("MarieEngine has been disposed.");
+        }
+
         // TURN COLLISION GUARD: Wait for any existing turn to finish
         if (MarieEngine.activeTurn) {
             console.warn("[MarieEngine] TURN COLLISION DETECTED. Waiting for previous turn to finalize...");
@@ -83,8 +89,8 @@ export class MarieEngine {
                 elapsedMs: tracker.elapsedMs()
             });
 
-            if (!this.pulseService) this.pulseService = new MariePulseService(tracker);
-            const watchdog = this.pulseService.startTurnWatchdog(() => {
+            const pulse = this.ensurePulseService(tracker);
+            const watchdog = pulse.startTurnWatchdog(() => {
                 MarieEngine.activeTurn = null;
             });
 
@@ -116,6 +122,8 @@ export class MarieEngine {
         consecutiveErrorCount: number = 0,
         depth: number = 0
     ): Promise<string> {
+        const pulse = this.ensurePulseService(tracker);
+
         if (depth > 15) {
             throw new Error("Extreme Stability Alert: Maximum chatLoop depth reached. Possible infinite reasoning loop detected.");
         }
@@ -233,7 +241,7 @@ export class MarieEngine {
             this.strategist.announceToolStart(tracker, toolCall.name, toolCall.input);
             const startTime = Date.now();
             this.council.recordToolCall(toolCall.name);
-            this.pulseService?.startHeartbeat();
+            pulse.startHeartbeat();
 
             try {
                 let toolResult = await processor.process(toolCall, signal);
@@ -273,7 +281,7 @@ export class MarieEngine {
                 this.toolCallCounter++;
                 return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
             } finally {
-                this.pulseService?.stopHeartbeat();
+                pulse.stopHeartbeat();
             }
         };
 
@@ -284,19 +292,23 @@ export class MarieEngine {
                 const now = Date.now();
                 const tokenDuration = now - lastTokenTime;
                 lastTokenTime = now;
-                this.pulseService?.startHeartbeat();
+                pulse.startHeartbeat();
 
                 if (event.type === 'content_delta') {
                     // Engine Buffer Hard-Cap
-                    if (finalContent.length < 2 * 1024 * 1024) finalContent += event.text;
-                    if (this.contentBuffer.length < 2 * 1024 * 1024) this.contentBuffer += event.text;
+                    if (finalContent.length < MarieEngine.CONTENT_BUFFER_MAX_BYTES) {
+                        finalContent += event.text.slice(0, MarieEngine.CONTENT_BUFFER_MAX_BYTES - finalContent.length);
+                    }
+                    if (this.contentBuffer.length < MarieEngine.CONTENT_BUFFER_MAX_BYTES) {
+                        this.contentBuffer += event.text.slice(0, MarieEngine.CONTENT_BUFFER_MAX_BYTES - this.contentBuffer.length);
+                    }
 
-                    if (this.contentBuffer.length >= 2 * 1024 * 1024) {
-                        console.warn("[MarieStability] Buffer Hard-Cap hit (2MB). Force-finalizing turn.");
+                    if (this.contentBuffer.length >= MarieEngine.CONTENT_BUFFER_MAX_BYTES) {
+                        console.warn("[MarieStability] Buffer Hard-Cap hit (1MB). Force-finalizing turn.");
                         tracker.emitEvent({
                             type: 'reasoning',
                             runId: tracker.getRun().runId,
-                            text: "🚨 STABILITY ALERT: Content buffer exceeded 2MB. Finalizing results early to preserve memory.",
+                            text: "🚨 STABILITY ALERT: Content buffer exceeded 1MB. Finalizing results early to preserve memory.",
                             elapsedMs: tracker.elapsedMs()
                         });
                         break; // Exit stream loop
@@ -370,7 +382,7 @@ export class MarieEngine {
                 }
             }
         } finally {
-            this.pulseService?.cleanup();
+            pulse.cleanup();
         }
 
         if (this.contentBuffer.length > 0) {
@@ -508,5 +520,21 @@ export class MarieEngine {
         }
 
         return !inString && stack.length === 0;
+    }
+
+    public dispose(): void {
+        this.disposed = true;
+        this.pulseService?.cleanup();
+        this.pulseService = undefined;
+        this.contentBuffer = "";
+        this.lastContentEmit = 0;
+        this.lastFailedFile = undefined;
+    }
+
+    private ensurePulseService(tracker: MarieProgressTracker): MariePulseService {
+        if (!this.pulseService) {
+            this.pulseService = new MariePulseService(tracker);
+        }
+        return this.pulseService;
     }
 }

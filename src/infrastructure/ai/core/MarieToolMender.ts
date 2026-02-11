@@ -1,9 +1,9 @@
-import { ToolRegistry } from "../../tools/ToolRegistry";
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { MarieToolProcessor } from "./MarieToolProcessor";
-import { MarieCouncil } from "../council/MarieCouncil";
-import { StringUtils } from "../../../plumbing/utils/StringUtils";
-import { JsonUtils } from "../../../plumbing/utils/JsonUtils";
+import { ToolRegistry } from "../../tools/ToolRegistry.js";
+import { MarieProgressTracker } from "./MarieProgressTracker.js";
+import { MarieToolProcessor } from "./MarieToolProcessor.js";
+import { MarieCouncil } from "../council/MarieCouncil.js";
+import { StringUtils } from "../../../plumbing/utils/StringUtils.js";
+import { JsonUtils } from "../../../plumbing/utils/JsonUtils.js";
 
 /**
  * ATMOSPHERIC SEPARATION: MarieToolMender

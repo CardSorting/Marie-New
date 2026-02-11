@@ -1,5 +1,5 @@
 import { HiveMemory, CouncilVote, ToolExecution, Blackboard, BlackboardRoutine, CouncilStrategy } from './MarieCouncilTypes';
-import { MarieMemoryStore } from "../../services/MarieMemoryStore";
+import { MarieMemoryStore } from "../../services/MarieMemoryStore.js";
 
 export class CouncilState {
     public memory: HiveMemory = {

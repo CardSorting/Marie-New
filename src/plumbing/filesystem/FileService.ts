@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
-import { ConfigService } from "../../infrastructure/config/ConfigService";
-import { resolvePath } from "./PathResolver";
-import { DecorationService } from "../ui/DecorationService";
+import { ConfigService } from "../../infrastructure/config/ConfigService.js";
+import { resolvePath } from "./PathResolver.js";
+import { DecorationService } from "../ui/DecorationService.js";
 
 const textDecoder = new TextDecoder();
 const textEncoder = new TextEncoder();

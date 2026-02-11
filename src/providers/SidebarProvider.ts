@@ -1,19 +1,22 @@
 import * as vscode from "vscode"
 import * as path from "path"
-import { Marie } from "../Marie"
-import { getErrorMessage } from "../plumbing/utils/ErrorUtils"
-import { ConfigService } from "../infrastructure/config/ConfigService"
-import { MarieSanitizer } from "../infrastructure/ai/core/MarieSanitizer"
+import { Marie } from "../Marie.js"
+import { getErrorMessage } from "../plumbing/utils/ErrorUtils.js"
+import { ConfigService } from "../infrastructure/config/ConfigService.js"
+import { MarieSanitizer } from "../infrastructure/ai/core/MarieSanitizer.js"
 
 export interface WebviewMessage {
     type: string;
     value?: unknown;
 }
 
-export class SidebarProvider implements vscode.WebviewViewProvider {
+export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Disposable {
     private _view?: vscode.WebviewView
     private _statusBar?: vscode.StatusBarItem
     private _editorListener?: vscode.Disposable
+    private _messageListener?: vscode.Disposable
+    private _disposeListener?: vscode.Disposable
+    private _disposed: boolean = false
 
     /** Refresh the session list in the webview — extracted to avoid 6× duplication */
     private async refreshSessionList(): Promise<void> {
@@ -76,7 +79,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
         });
         this.refreshSessionList();
 
-        webviewView.webview.onDidReceiveMessage(async (data) => {
+        this._messageListener?.dispose();
+        this._messageListener = webviewView.webview.onDidReceiveMessage(async (data) => {
             try {
                 switch (data.type) {
                     case "stop": {
@@ -377,10 +381,21 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
             this._sendActiveFileData(e?.document);
         });
 
-        webviewView.onDidDispose(() => {
-            this._editorListener?.dispose();
-            this._editorListener = undefined;
+        this._disposeListener?.dispose();
+        this._disposeListener = webviewView.onDidDispose(() => {
+            this.dispose();
         });
+    }
+
+    public dispose(): void {
+        if (this._disposed) return;
+        this._disposed = true;
+        this._messageListener?.dispose();
+        this._editorListener?.dispose();
+        this._disposeListener?.dispose();
+        this._messageListener = undefined;
+        this._editorListener = undefined;
+        this._disposeListener = undefined;
     }
 
     public clearChat() {

@@ -1,11 +1,11 @@
-import { MarieCouncil } from "../council/MarieCouncil";
-import { MarieStrategist } from "./MarieStrategist";
-import { MarieAuditor } from "./MarieAuditor";
-import { MarieQASRE } from "./MarieQASRE";
-import { MarieISO9001 } from "./MarieISO9001";
-import { MarieYOLO } from "./MarieYOLO";
-import { MarieProgressTracker } from "../core/MarieProgressTracker";
-import { ConfigService } from "../../config/ConfigService";
+import { MarieCouncil } from "../council/MarieCouncil.js";
+import { MarieStrategist } from "./MarieStrategist.js";
+import { MarieAuditor } from "./MarieAuditor.js";
+import { MarieQASRE } from "./MarieQASRE.js";
+import { MarieISO9001 } from "./MarieISO9001.js";
+import { MarieYOLO } from "./MarieYOLO.js";
+import { MarieProgressTracker } from "../core/MarieProgressTracker.js";
+import { ConfigService } from "../../config/ConfigService.js";
 
 /**
  * Orchestrates parallel agent interactions.

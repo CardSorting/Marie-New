@@ -1,8 +1,8 @@
 import * as vscode from "vscode";
 import * as fs from "fs/promises";
 import * as path from "path";
-import { ConfigService } from "../../infrastructure/config/ConfigService";
-import { checkCodeHealth, HealthReport } from "../../plumbing/analysis/CodeHealthService";
+import { ConfigService } from "../../infrastructure/config/ConfigService.js";
+import { checkCodeHealth, HealthReport } from "../../plumbing/analysis/CodeHealthService.js";
 
 export async function logGratitude(message: string): Promise<void> {
     const workspaceFolders = vscode.workspace.workspaceFolders;

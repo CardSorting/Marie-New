@@ -1,10 +1,10 @@
-import { AIProvider } from "../providers/AIProvider";
-import { MarieProgressTracker } from "../core/MarieProgressTracker";
-import { ConfigService } from "../../config/ConfigService";
-import { RunTelemetry } from "../../../domain/marie/MarieTypes";
-import { MarieCouncil } from "../council/MarieCouncil";
-import { MarieMemoryStore } from "../../services/MarieMemoryStore";
-import { MarieResponse } from "../core/MarieResponse";
+import { AIProvider } from "../providers/AIProvider.js";
+import { MarieProgressTracker } from "../core/MarieProgressTracker.js";
+import { ConfigService } from "../../config/ConfigService.js";
+import { RunTelemetry } from "../../../domain/marie/MarieTypes.js";
+import { MarieCouncil } from "../council/MarieCouncil.js";
+import { MarieMemoryStore } from "../../services/MarieMemoryStore.js";
+import { MarieResponse } from "../core/MarieResponse.js";
 import * as fs from 'fs';
 import * as path from 'path';
 

@@ -1,14 +1,14 @@
-import { AIProvider } from "../providers/AIProvider";
-import { ToolRegistry } from "../../tools/ToolRegistry";
-import { MarieProgressTracker } from "../core/MarieProgressTracker";
-import { MarieSession } from "../core/MarieSession";
-import { MarieToolProcessor } from "../core/MarieToolProcessor";
-import { MarieEventDispatcher } from "../core/MarieEventDispatcher";
-import { AUDITOR_SYSTEM_PROMPT } from "../../../prompts";
-import { ConfigService } from "../../config/ConfigService";
-import { MarieCouncil } from "../council/MarieCouncil";
-import { StringUtils } from "../../../plumbing/utils/StringUtils";
-import { MarieResponse } from "../core/MarieResponse";
+import { AIProvider } from "../providers/AIProvider.js";
+import { ToolRegistry } from "../../tools/ToolRegistry.js";
+import { MarieProgressTracker } from "../core/MarieProgressTracker.js";
+import { MarieSession } from "../core/MarieSession.js";
+import { MarieToolProcessor } from "../core/MarieToolProcessor.js";
+import { MarieEventDispatcher } from "../core/MarieEventDispatcher.js";
+import { AUDITOR_SYSTEM_PROMPT } from "../../../prompts.js";
+import { ConfigService } from "../../config/ConfigService.js";
+import { MarieCouncil } from "../council/MarieCouncil.js";
+import { StringUtils } from "../../../plumbing/utils/StringUtils.js";
+import { MarieResponse } from "../core/MarieResponse.js";
 
 export class MarieAuditor {
     constructor(

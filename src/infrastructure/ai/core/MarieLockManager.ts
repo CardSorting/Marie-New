@@ -1,4 +1,4 @@
-import { MarieProgressTracker } from "./MarieProgressTracker";
+import { MarieProgressTracker } from "./MarieProgressTracker.js";
 
 export interface ToolLock {
     write: Promise<any> | null;

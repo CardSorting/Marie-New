@@ -1,4 +1,4 @@
-import { withRetry, RetryConfig } from "./plumbing/utils/RetryUtils";
+import { withRetry, RetryConfig } from "./plumbing/utils/RetryUtils.js";
 
 console.log("Starting RetryUtils Tests...\n");
 

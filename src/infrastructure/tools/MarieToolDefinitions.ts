@@ -1,24 +1,24 @@
 import * as vscode from "vscode";
 import * as fs from "fs/promises";
 import * as path from "path";
-import { ToolRegistry } from "./ToolRegistry";
+import { ToolRegistry } from "./ToolRegistry.js";
 import { getStringArg, getArrayArg } from "./ToolUtils.js";
 import { withTimeout } from "../../plumbing/utils/TimeoutUtils.js";
 import { writeFile, deleteFile } from "../../plumbing/filesystem/FileService.js";
-import { logGratitude, generateTidyChecklist, foldCode, cherishFile, generateJoyDashboard } from "../../domain/joy/JoyTools";
-import { getLettingGoMessage } from "../../prompts";
-import { gitStatus, getStagedDiff, getUnstagedDiff, getFileHistory, logReflection } from "../../plumbing/git/GitService";
-import { SymbolService } from "../../plumbing/lsp/SymbolService";
-import { DependencyService } from "../../plumbing/analysis/DependencyService";
-import { DiscoveryService } from "../../plumbing/analysis/DiscoveryService";
-import { TestService } from "../../plumbing/analysis/TestService";
-import { ComplexityService } from "../../plumbing/analysis/ComplexityService";
-import { JoyMapService } from "../../plumbing/analysis/JoyMapService";
-import { checkCodeHealth } from "../../plumbing/analysis/CodeHealthService";
-import { ProgressObjective, ProgressUpdate } from "../../domain/marie/MarieTypes";
-import { JoyAutomationService } from "../../services/JoyAutomationService";
-import { RitualService, JoyZone } from "../../domain/joy/RitualService";
-import { ContextArchiveService } from "../ai/context/ContextArchiveService";
+import { logGratitude, generateTidyChecklist, foldCode, cherishFile, generateJoyDashboard } from "../../domain/joy/JoyTools.js";
+import { getLettingGoMessage } from "../../prompts.js";
+import { gitStatus, getStagedDiff, getUnstagedDiff, getFileHistory, logReflection } from "../../plumbing/git/GitService.js";
+import { SymbolService } from "../../plumbing/lsp/SymbolService.js";
+import { DependencyService } from "../../plumbing/analysis/DependencyService.js";
+import { DiscoveryService } from "../../plumbing/analysis/DiscoveryService.js";
+import { TestService } from "../../plumbing/analysis/TestService.js";
+import { ComplexityService } from "../../plumbing/analysis/ComplexityService.js";
+import { JoyMapService } from "../../plumbing/analysis/JoyMapService.js";
+import { checkCodeHealth } from "../../plumbing/analysis/CodeHealthService.js";
+import { ProgressObjective, ProgressUpdate } from "../../domain/marie/MarieTypes.js";
+import { JoyAutomationService } from "../../services/JoyAutomationService.js";
+import { RitualService, JoyZone } from "../../domain/joy/RitualService.js";
+import { ContextArchiveService } from "../ai/context/ContextArchiveService.js";
 
 export function registerMarieTools(registry: ToolRegistry, automationService: JoyAutomationService) {
     registry.register({
