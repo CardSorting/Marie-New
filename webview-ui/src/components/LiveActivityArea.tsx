@@ -11,6 +11,7 @@ import type {
     ApprovalRequestPayload
 } from '../types';
 
+
 interface LiveActivityAreaProps {
     streamStage: StreamStage;
     streamStartedAt: number | null;

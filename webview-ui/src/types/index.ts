@@ -16,6 +16,27 @@ export type MarieStatus = 'idle' | 'thinking' | 'responding' | 'error';
 export type StreamStage = 'idle' | 'thinking' | 'planning' | 'responding' | 'calling_tool' | 'editing' | 'finalizing' | 'executing' | 'reviewing' | 'optimizing' | 'done' | 'error';
 export type JoyZone = 'joyful' | 'infrastructure' | 'plumbing' | null;
 
+export interface ProjectHealth {
+    average: number;
+    log: { id: string; description: string; timestamp: number }[];
+    clutterCount: number;
+    joyfulFiles: number;
+    plumbingFiles: number;
+    zoningViolations: number;
+    migrationAlerts?: { file: string; reason: string }[];
+    clusteringAlerts?: { zone: string; fileCount: number; suggestedClusters: string[]; reason: string }[];
+    isJoyful?: boolean;
+}
+
+export interface ToolInput {
+    path?: string;
+    targetFile?: string;
+    target_file?: string;
+    command?: string;
+    query?: string;
+    [key: string]: unknown;
+}
+
 export type ObjectiveStatus = 'pending' | 'in_progress' | 'completed' | 'blocked';
 
 export interface ProgressObjective {
@@ -67,7 +88,7 @@ export interface MessageType {
 export interface ApprovalRequestPayload {
     requestId: string;
     toolName: string;
-    toolInput: unknown;
+    toolInput: ToolInput;
     reasoning?: string;
     activeObjective?: string;
     diff?: { old: string, new: string };
@@ -120,7 +141,7 @@ export interface UIState {
 
 export interface GardenState {
     joyScore: number;
-    projectHealth: unknown;
+    projectHealth: ProjectHealth | null;
     currentZone: JoyZone;
     achievements: string[];
     lifecycleStage: 'sprout' | 'bloom' | 'compost' | undefined;

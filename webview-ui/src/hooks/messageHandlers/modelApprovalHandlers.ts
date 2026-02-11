@@ -1,4 +1,4 @@
-// No specific types needed from '../../types'
+import type { ToolInput } from '../../types';
 import type { HandlerContext } from './types';
 
 interface ModelsMessage {
@@ -9,7 +9,7 @@ interface ApprovalRequestMessage {
     value: {
         requestId: string;
         toolName: string;
-        toolInput: unknown;
+        toolInput: ToolInput;
         reasoning?: string;
         activeObjective?: string;
         diff?: { old: string; new: string };
@@ -44,6 +44,10 @@ export function handleOnApprovalRequest(
     setApprovalRequest({
         requestId: event.requestId,
         toolName: event.toolName,
-        toolInput: event.toolInput
+        toolInput: event.toolInput,
+        reasoning: event.reasoning,
+        activeObjective: event.activeObjective,
+        diff: event.diff
     });
 }
+

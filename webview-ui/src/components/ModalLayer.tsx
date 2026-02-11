@@ -5,7 +5,7 @@ import { ConfirmationModal } from './ConfirmationModal';
 import { SettingsModal } from './SettingsModal';
 import { SproutRitual } from './SproutRitual';
 import { ProjectVitality } from './ProjectVitality';
-import type { Settings } from '../types';
+import type { Settings, ProjectHealth } from '../types';
 
 interface UIState {
     sproutingFile: { fileName: string; suggestedPath?: string } | null;
@@ -22,17 +22,7 @@ interface UIState {
 
 interface AppState {
     sproutingFile: { fileName: string; suggestedPath?: string } | null;
-    projectHealth: {
-        average: number;
-        log: { id: string; description: string; timestamp: number }[];
-        clutterCount: number;
-        joyfulFiles: number;
-        plumbingFiles: number;
-        zoningViolations: number;
-        migrationAlerts?: { file: string; reason: string }[];
-        clusteringAlerts?: { zone: string; fileCount: number; suggestedClusters: string[]; reason: string }[];
-        isJoyful?: boolean;
-    } | null;
+    projectHealth: ProjectHealth | null;
     lettingGoFile: { fullPath: string; fileName?: string; lines?: number } | null;
     settings: Settings;
     availableModels: { id: string; name: string }[];

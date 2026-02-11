@@ -1,4 +1,4 @@
-// No specific types needed from '../../types'
+import type { ProjectHealth } from '../../types';
 import type { HandlerContext } from './types';
 
 interface JoyScoreMessage {
@@ -8,8 +8,9 @@ interface JoyScoreMessage {
 }
 
 interface ProjectHealthMessage {
-    value: unknown;
+    value: ProjectHealth | null;
 }
+
 
 interface RitualUpdateMessage {
     value: {

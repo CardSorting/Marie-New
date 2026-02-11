@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { SetStateAction } from 'react';
-import type { Settings, MessageType, ToastType } from '../types';
+import type { Settings, MessageType, ToastType, ApprovalRequestPayload } from '../types';
 import { vscode } from '../utils/vscode';
 
 /** Dependencies needed for actions */
@@ -19,7 +19,7 @@ interface ActionDeps {
     setIsSessionListOpen: (val: SetStateAction<boolean>) => void;
     setSettings: (val: SetStateAction<Settings>) => void;
     setLettingGoFile: (val: SetStateAction<{ fullPath: string; fileName?: string; lines?: number } | null>) => void;
-    setApprovalRequest: (val: SetStateAction<{ requestId: string; toolName: string; toolInput: unknown; reasoning?: string; activeObjective?: string; diff?: { old: string; new: string } } | null>) => void;
+    setApprovalRequest: (val: SetStateAction<ApprovalRequestPayload | null>) => void;
     setIsLoadingModels: (val: SetStateAction<boolean>) => void;
 
     // Actions

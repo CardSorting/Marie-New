@@ -8,8 +8,10 @@ import type {
     CheckpointPayload,
     ProgressObjective,
     JoyZone,
-    ApprovalRequestPayload
+    ApprovalRequestPayload,
+    ProjectHealth
 } from '../../types';
+
 
 /**
  * Helper type for state setters from React.
@@ -49,8 +51,9 @@ export interface HandlerContext {
     // Garden state setters
     setCurrentZone: StateSetter<JoyZone>;
     setJoyScore: StateSetter<number>;
-    setProjectHealth: StateSetter<unknown>;
+    setProjectHealth: StateSetter<ProjectHealth | null>;
     setLifecycleStage: StateSetter<'sprout' | 'bloom' | 'compost' | undefined>;
+
     setRitualComplete: StateSetter<boolean>;
     setPassHistory: StateSetter<Array<{ pass: number; summary: string; reflection: string }>>;
     setGardenMetrics: StateSetter<{ cherishedFiles: string[]; releasedDebtCount: number }>;
