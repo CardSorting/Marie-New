@@ -477,10 +477,29 @@ export function useMarie() {
 
     const streamOutput = useMemo(() => ({
         ...stream,
+        showProgressDetails: ui.showProgressDetails,
+        approvalRequest: chat.approvalRequest,
+        achievements: garden.achievements,
+        passHistory: garden.passHistory,
+        gardenMetrics: garden.gardenMetrics,
+        lifecycleStage: garden.lifecycleStage,
+        ritualComplete: garden.ritualComplete,
         setShowProgressDetails,
         setApprovalRequest,
         handleApprovalRespond
-    }), [stream, setShowProgressDetails, setApprovalRequest, handleApprovalRespond]);
+    }), [
+        stream,
+        ui.showProgressDetails,
+        chat.approvalRequest,
+        garden.achievements,
+        garden.passHistory,
+        garden.gardenMetrics,
+        garden.lifecycleStage,
+        garden.ritualComplete,
+        setShowProgressDetails,
+        setApprovalRequest,
+        handleApprovalRespond
+    ]);
 
     const actionsOutput = useMemo(() => ({
         sendMessage,
