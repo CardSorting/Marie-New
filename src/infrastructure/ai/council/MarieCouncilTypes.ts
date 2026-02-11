@@ -40,15 +40,14 @@ export interface HiveMemory {
     lastActiveFile?: string;
     errorHotspots: Record<string, number>;
     totalErrorCount: number; // O(1) tracking
-    errorMessages: Record<string, string[]>; // Last N error messages per file
     flowState: number; // 0-100 velocity score
     recentFiles: string[]; // Last N files read/viewed
     toolHistory: string[]; // Ordered tool call names for loop detection
     toolExecutions: ToolExecution[]; // Rich execution records with duration + success
     successStreak: number; // Current consecutive success count (combo from Council's perspective)
     shakyResponseDensity: number; // 0-1 score indicating how often the model fails constraints
-    writtenFiles: Set<string>;
-    actionDiffs: Map<string, string>;
+    writtenFiles: string[];
+    actionDiffs: Record<string, string>;
     wiringAlerts: string[];
     lastYoloDecision?: YoloTelemetry;
 }
@@ -61,7 +60,7 @@ export interface BlackboardRoutine {
 
 export interface Blackboard {
     notes: Record<string, any>;
-    routines: Map<string, BlackboardRoutine>;
+    routines: Record<string, BlackboardRoutine>;
     write(key: string, value: any): void;
     read(key: string): any;
     clear(key: string): void;

@@ -38,7 +38,7 @@ export class AnthropicProvider implements AIProvider {
         };
     }
 
-    async createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void): Promise<AIResponse> {
+    async createMessageStream(params: AIRequestParams, onUpdate: (event: AIStreamEvent) => void, signal?: AbortSignal): Promise<AIResponse> {
         const startTime = Date.now();
         onUpdate({ type: "run_started", timestamp: startTime });
         onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
@@ -50,7 +50,7 @@ export class AnthropicProvider implements AIProvider {
             messages: params.messages,
             tools: params.tools,
             stream: true,
-        });
+        }, { signal });
 
         // Use array buffers to avoid string concatenation overhead
         const contentBuffer: string[] = [];

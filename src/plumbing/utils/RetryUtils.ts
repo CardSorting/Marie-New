@@ -85,16 +85,21 @@ export class RetryConfig {
 }
 
 /**
- * Execute a function with retry logic.
+ * Execute a function with retry logic, respecting an AbortSignal.
  */
 export async function withRetry<T>(
     fn: () => Promise<T>,
     config: RetryConfig,
-    context: string
+    context: string,
+    signal?: AbortSignal
 ): Promise<T> {
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt <= config.maxRetries; attempt++) {
+        if (signal?.aborted) {
+            throw new Error(`${context}: Aborted by user.`);
+        }
+
         try {
             return await fn();
         } catch (error: any) {
@@ -128,7 +133,8 @@ export async function withRetry<T>(
             // Calculate backoff and retry (only for TRANSIENT errors)
             const delay = config.getBackoffDelay(attempt);
             console.warn(`[Marie] ${context}: Attempt ${attempt + 1} failed (${category}), retrying in ${Math.round(delay)}ms... Error: ${errorMessage}`);
-            await sleep(delay);
+
+            await sleep(delay, signal);
         }
     }
 
@@ -137,8 +143,16 @@ export async function withRetry<T>(
 }
 
 /**
- * Sleep for a specified number of milliseconds.
+ * Sleep for a specified number of milliseconds, optionally cancellable.
  */
-function sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((resolve, reject) => {
+        const timeout = setTimeout(resolve, ms);
+        if (signal) {
+            signal.addEventListener('abort', () => {
+                clearTimeout(timeout);
+                reject(new Error("Operation aborted."));
+            }, { once: true });
+        }
+    });
 }

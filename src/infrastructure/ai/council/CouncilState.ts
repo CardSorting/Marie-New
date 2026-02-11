@@ -5,15 +5,14 @@ export class CouncilState {
     public memory: HiveMemory = {
         errorHotspots: {},
         totalErrorCount: 0,
-        errorMessages: {},
         flowState: 50,
         recentFiles: [],
         toolHistory: [],
         toolExecutions: [],
         successStreak: 0,
         shakyResponseDensity: 0,
-        writtenFiles: new Set<string>(),
-        actionDiffs: new Map<string, string>(),
+        writtenFiles: [],
+        actionDiffs: {},
         wiringAlerts: []
     };
 
@@ -22,7 +21,6 @@ export class CouncilState {
     public votesCount: number = 0;
 
     public blackboard: Blackboard;
-    public ghostSnapshots: Map<string, string> = new Map();
     public recoveryPatterns: Map<string, { failedTool: string, recoveryTool: string, count: number }> = new Map();
     public strategyStats: Record<string, { attempts: number, successes: number }> = {};
     public strategyHistory: { strategy: CouncilStrategy, reason: string, timestamp: number }[] = [];
@@ -38,14 +36,14 @@ export class CouncilState {
     constructor() {
         this.blackboard = {
             notes: {},
-            routines: new Map(),
+            routines: {},
             write: (k, v) => { this.blackboard.notes[k] = v; },
             read: (k) => this.blackboard.notes[k],
             clear: (k) => { delete this.blackboard.notes[k]; },
             writeRoutine: (name, data) => {
-                this.blackboard.routines.set(name, { name, data, updatedAt: Date.now() });
+                this.blackboard.routines[name] = { name, data, updatedAt: Date.now() };
             },
-            getRoutine: (name) => this.blackboard.routines.get(name)
+            getRoutine: (name) => this.blackboard.routines[name]
         };
     }
 
@@ -89,7 +87,28 @@ export class CouncilState {
     }
 
     public recordFileWrite(filePath: string, diffSummary: string) {
-        this.memory.writtenFiles.add(filePath);
-        this.memory.actionDiffs.set(filePath, diffSummary);
+        if (!this.memory.writtenFiles.includes(filePath)) {
+            this.memory.writtenFiles.push(filePath);
+        }
+        this.memory.actionDiffs[filePath] = diffSummary;
+    }
+
+    public clearTurnState() {
+        this.memory.writtenFiles = [];
+        this.memory.actionDiffs = {};
+        this.memory.wiringAlerts = [];
+        // Optional: reduce streak if we've been idle? Engine handles decay, so we just clear turn-data.
+    }
+
+    public pruneHotspots() {
+        const keys = Object.keys(this.memory.errorHotspots);
+        if (keys.length > 20) {
+            const sorted = keys.sort((a, b) => this.memory.errorHotspots[b] - this.memory.errorHotspots[a]);
+            const nextHotspots: Record<string, number> = {};
+            for (const k of sorted.slice(0, 20)) {
+                nextHotspots[k] = this.memory.errorHotspots[k];
+            }
+            this.memory.errorHotspots = nextHotspots;
+        }
     }
 }

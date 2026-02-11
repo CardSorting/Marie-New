@@ -64,6 +64,9 @@ export class MarieProgressTracker {
         }
     }
 
+    private updateDebounceTimer: NodeJS.Timeout | null = null;
+    private pendingUpdate: boolean = false;
+
     public emitStream(chunk: string) {
         this.callbacks?.onStream?.(chunk);
     }
@@ -73,8 +76,26 @@ export class MarieProgressTracker {
             this.run.currentContext = context;
         }
 
+        if (this.updateDebounceTimer) {
+            this.pendingUpdate = true;
+            return;
+        }
+
+        this.internalEmitProgress();
+        this.updateDebounceTimer = setTimeout(() => {
+            this.updateDebounceTimer = null;
+            if (this.pendingUpdate) {
+                this.pendingUpdate = false;
+                this.internalEmitProgress();
+            }
+        }, 150); // 150ms debounce for UI stability
+    }
+
+    private internalEmitProgress() {
         const completed = this.run.objectives.filter(o => o.status === 'completed').length;
-        const completionPercent = Math.round((completed / this.run.objectives.length) * 100);
+        const completionPercent = this.run.objectives.length > 0
+            ? Math.round((completed / this.run.objectives.length) * 100)
+            : 0;
 
         this.emitEvent({
             type: 'progress_update',
@@ -98,6 +119,15 @@ export class MarieProgressTracker {
             councilSnapshot: this.run.councilSnapshot,
             elapsedMs: Date.now() - this.run.startedAt,
         });
+    }
+
+    public flush() {
+        if (this.updateDebounceTimer) {
+            clearTimeout(this.updateDebounceTimer);
+            this.updateDebounceTimer = null;
+        }
+        this.pendingUpdate = false;
+        this.internalEmitProgress();
     }
 
     public emitPassTransition(currentPass: number, totalPasses: number, passFocus: string) {

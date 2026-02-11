@@ -49,36 +49,49 @@ export class MarieSession {
         const eventQueue: AIStreamEvent[] = [];
         let resolver: ((value: any) => void) | null = null;
 
-        const streamPromise = this.provider.createMessageStream(params, (event) => {
-            eventQueue.push(event);
+        const onAbort = () => {
             if (resolver) {
-                resolver({ value: eventQueue.shift(), done: false });
+                resolver({ done: true, value: undefined });
                 resolver = null;
             }
-        }, signal);
+        };
+        signal?.addEventListener('abort', onAbort);
 
-        while (true) {
-            if (eventQueue.length > 0) {
-                const event = eventQueue.shift()!;
-                yield event;
-            } else {
-                const result: any = await Promise.race([
-                    streamPromise.then(() => ({ done: true })),
-                    new Promise(r => resolver = r)
-                ]);
-
-                if (result.done) {
-                    // CRITICAL: Drain any remaining events in the queue before breaking
-                    // Run loop one last time for any stragglers
-                    while (eventQueue.length > 0) {
-                        const event = eventQueue.shift()!;
-                        yield event;
-                    }
-                    break;
+        let streamPromise: Promise<any>;
+        try {
+            streamPromise = this.provider.createMessageStream(params, (event) => {
+                eventQueue.push(event);
+                if (resolver) {
+                    resolver({ value: eventQueue.shift(), done: false });
+                    resolver = null;
                 }
+            }, signal);
 
-                yield result.value;
+            while (true) {
+                if (signal?.aborted) break;
+
+                if (eventQueue.length > 0) {
+                    const event = eventQueue.shift()!;
+                    yield event;
+                } else {
+                    const result: any = await Promise.race([
+                        streamPromise.then(() => ({ done: true })),
+                        new Promise(r => resolver = r)
+                    ]);
+
+                    if (result.done) {
+                        while (eventQueue.length > 0) {
+                            const event = eventQueue.shift()!;
+                            yield event;
+                        }
+                        break;
+                    }
+
+                    yield result.value;
+                }
             }
+        } finally {
+            signal?.removeEventListener('abort', onAbort);
         }
 
         const response = await streamPromise;

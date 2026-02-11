@@ -23,6 +23,7 @@ const stripAnsi = (t: string) => t.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}
 
 export class TerminalService {
     private static terminal: vscode.Terminal | undefined;
+    private static activeProcesses = new Set<any>();
 
     private static getTerminal(): vscode.Terminal {
         if (this.terminal && !this.terminal.exitStatus) {
@@ -32,10 +33,14 @@ export class TerminalService {
         return this.terminal;
     }
 
-    public static async runCommand(command: string): Promise<string> {
+    public static async runCommand(command: string, signal?: AbortSignal): Promise<string> {
         // 1. Interactive Check
         if (INTERACTIVE_PATTERNS.some(p => p.test(command))) {
             return `Error: Command '${command}' appears to be interactive or potentially blocking. Please use non-interactive flags (e.g., -y, -m) or run it manually.`;
+        }
+
+        if (signal?.aborted) {
+            return "Command aborted before execution.";
         }
 
         // 2. Show in terminal for user visibility
@@ -46,13 +51,79 @@ export class TerminalService {
         const rootPath = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
         const shell = process.env.SHELL || '/bin/sh';
 
+        let childProcess: any;
+        const spawnPromise = new Promise<{ stdout: string, stderr: string, code: number | null }>((resolve, reject) => {
+            try {
+                // Use shell: true to support command strings with pipes/redirects
+                childProcess = require('child_process').spawn(command, {
+                    cwd: rootPath,
+                    shell: shell,
+                    stdio: ['ignore', 'pipe', 'pipe']
+                });
+
+                let stdout = "";
+                let stderr = "";
+
+                childProcess.stdout?.on('data', (data: Buffer) => {
+                    stdout += data.toString();
+                    if (stdout.length > MAX_OUTPUT_LENGTH * 2) {
+                        stdout = stdout.substring(stdout.length - MAX_OUTPUT_LENGTH * 2);
+                    }
+                });
+
+                childProcess.stderr?.on('data', (data: Buffer) => {
+                    stderr += data.toString();
+                    if (stderr.length > MAX_OUTPUT_LENGTH * 2) {
+                        stderr = stderr.substring(stderr.length - MAX_OUTPUT_LENGTH * 2);
+                    }
+                });
+
+                childProcess.on('close', (code: number | null) => {
+                    resolve({ stdout, stderr, code });
+                });
+
+                childProcess.on('error', (err: Error) => {
+                    reject(err);
+                });
+
+            } catch (err) {
+                reject(err);
+            }
+        });
+
+        const onAbort = () => {
+            if (childProcess) {
+                console.log(`[Terminal] Killing process for command: ${command}`);
+                childProcess.kill('SIGTERM');
+                // Force kill if it doesn't shut down quickly
+                setTimeout(() => {
+                    if (childProcess.exitCode === null) {
+                        childProcess.kill('SIGKILL');
+                    }
+                }, 2000);
+            }
+        };
+
+        if (signal) {
+            signal.addEventListener('abort', onAbort);
+        }
+
         try {
-            // 3. Capture output with login shell to ensure env vars are loaded
-            const { stdout, stderr } = await execAsync(command, {
-                cwd: rootPath,
-                shell: shell,
-                timeout: 120000 // 2 minutes
-            });
+            this.activeProcesses.add(childProcess);
+            const { stdout, stderr, code } = await spawnPromise;
+            this.activeProcesses.delete(childProcess);
+
+            if (signal?.aborted) {
+                return `Command aborted by user. Process cleanup initiated. 🛑`;
+            }
+
+            if (code !== 0 && code !== null) {
+                let cleanedStderr = stripAnsi(stderr);
+                if (cleanedStderr.length > MAX_OUTPUT_LENGTH) {
+                    cleanedStderr = `... [Truncated] ...\n` + cleanedStderr.substring(cleanedStderr.length - MAX_OUTPUT_LENGTH);
+                }
+                return `Command failed (Exit Code: ${code}):\n${cleanedStderr ? `**Error Output:**\n\`\`\`\n${cleanedStderr}\n\`\`\`` : "No error output captured."}`;
+            }
 
             let result = `Command executed successfully (Exit Code: 0). ✨\n\n`;
 
@@ -70,16 +141,25 @@ export class TerminalService {
 
             return result || "Command completed with no output.";
         } catch (error: any) {
-            const errStderr = error.stderr || "";
-            const exitCode = error.code !== undefined ? error.code : "unknown";
-
-            let cleanedStderr = stripAnsi(errStderr);
-
-            if (cleanedStderr.length > MAX_OUTPUT_LENGTH) {
-                cleanedStderr = `... [Truncated] ...\n` + cleanedStderr.substring(cleanedStderr.length - MAX_OUTPUT_LENGTH);
+            if (signal?.aborted) {
+                return `Command aborted by user. Process cleanup initiated. 🛑`;
             }
-
-            return `Command failed (Exit Code: ${exitCode}): ${error.message}\n${cleanedStderr ? `**Error Output:**\n\`\`\`\n${cleanedStderr}\n\`\`\`` : ""}`;
+            return `Command execution failed: ${error.message}`;
+        } finally {
+            this.activeProcesses.delete(childProcess);
+            if (signal) {
+                signal.removeEventListener('abort', onAbort);
+            }
         }
+    }
+
+    public static cleanup() {
+        console.log(`[Terminal] Cleaning up ${this.activeProcesses.size} active processes...`);
+        for (const cp of this.activeProcesses) {
+            try {
+                cp.kill('SIGKILL');
+            } catch (e) { }
+        }
+        this.activeProcesses.clear();
     }
 }

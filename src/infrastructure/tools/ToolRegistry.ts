@@ -6,7 +6,7 @@ export interface ToolDefinition {
     description: string;
     input_schema: JsonObjectSchema;
     isDestructive?: boolean;
-    execute: (args: Record<string, unknown>, onProgress?: (update: ProgressUpdate) => void) => Promise<string>;
+    execute: (args: Record<string, unknown>, onProgress?: (update: ProgressUpdate) => void, signal?: AbortSignal) => Promise<string>;
 }
 
 export interface RegisteredTool {
@@ -39,11 +39,11 @@ export class ToolRegistry {
         return this.cachedRegisteredTools;
     }
 
-    async execute(name: string, args: Record<string, unknown>, onProgress?: (update: ProgressUpdate) => void): Promise<string> {
+    async execute(name: string, args: Record<string, unknown>, onProgress?: (update: ProgressUpdate) => void, signal?: AbortSignal): Promise<string> {
         const tool = this.tools.get(name);
         if (!tool) {
             throw new Error(`Tool ${name} not found`);
         }
-        return await tool.execute(args, onProgress);
+        return await tool.execute(args, onProgress, signal);
     }
 }

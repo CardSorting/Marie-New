@@ -20,7 +20,7 @@ export class MarieToolProcessor {
         private council?: MarieCouncil
     ) { }
 
-    public async process(toolCall: { id: string, name: string, input: any, repaired?: boolean }): Promise<string> {
+    public async process(toolCall: { id: string, name: string, input: any, repaired?: boolean }, signal?: AbortSignal): Promise<string> {
         const { name, start_line, end_line, repaired } = toolCall as any;
         const input = toolCall.input;
 
@@ -76,9 +76,10 @@ export class MarieToolProcessor {
 
 
             const result = await withRetry(
-                () => tool.execute(input),
+                () => tool.execute(input, undefined, signal),
                 MarieToolProcessor.RETRY_CONFIG,
-                `Tool: ${toolCall.name}`
+                `Tool: ${toolCall.name}`,
+                signal
             );
 
             const toolDurationMs = Date.now() - toolStartTime;

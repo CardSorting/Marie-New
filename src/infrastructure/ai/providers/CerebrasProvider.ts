@@ -58,7 +58,7 @@ export class CerebrasProvider implements AIProvider {
                 tools: this.convertTools(params.tools),
                 max_tokens: params.max_tokens || 1024,
                 stream: true,
-            });
+            }, { abortSignal: signal } as any);
 
             // Use array buffers to avoid string concatenation overhead
             const contentBuffer: string[] = [];

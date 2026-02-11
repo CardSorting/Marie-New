@@ -6,6 +6,7 @@ import { JoyService } from "./services/JoyService"
 import { JoyLogService } from './services/JoyLogService'
 import { MarieGhostService } from './services/MarieGhostService'
 import { MarieSCMProvider } from './services/MarieSCMProvider'
+import { TerminalService } from './plumbing/terminal/TerminalService';
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Marie is waking up... ✨');

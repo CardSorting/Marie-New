@@ -126,6 +126,7 @@ export class MarieCouncil {
         this.state.memory.totalErrorCount++;
         const file = filePath || this.state.memory.lastActiveFile || 'unknown';
         this.state.memory.errorHotspots[file] = (this.state.memory.errorHotspots[file] || 0) + 1;
+        this.state.pruneHotspots();
     }
 
     public updateFlowState(delta: number) {
@@ -273,7 +274,7 @@ export class MarieCouncil {
     }
 
     public getErrorMessages(file: string): string[] {
-        return this.state.memory.errorMessages[file] || [];
+        return []; // Disabled for memory stability - use logs if needed
     }
 
     public getToolExecutions(): ToolExecution[] {
@@ -300,6 +301,11 @@ export class MarieCouncil {
             patterns.push(pattern);
             this.state.intuition.set(file, patterns.slice(-5));
         }
+        // Memory Pruning: limit total unique files in intuition map to 50
+        if (this.state.intuition.size > 50) {
+            const firstKey = this.state.intuition.keys().next().value;
+            if (firstKey) this.state.intuition.delete(firstKey);
+        }
     }
 
     public recordWiringAlert(alert: string) {
@@ -312,6 +318,13 @@ export class MarieCouncil {
         this.state.memory.lastYoloDecision = { ...decision, timestamp: Date.now() };
     }
 
+    /**
+     * Resets turn-specific state to ensure each request starts clean.
+     */
+    public clearTurnState() {
+        this.state.clearTurnState();
+    }
+
     public getLastYoloDecision(): YoloTelemetry | undefined {
         return this.state.memory.lastYoloDecision;
     }
@@ -321,10 +334,9 @@ export class MarieCouncil {
      */
     public getRecentChangesSummary(): string {
         const writtenFiles = this.state.memory.writtenFiles;
-        if (!writtenFiles || writtenFiles.size === 0) return "No files were actually modified in this turn.";
+        if (!writtenFiles || writtenFiles.length === 0) return "No files were actually modified in this turn.";
 
-        const diffs = Array.from(writtenFiles).map(f => {
-            const summary = this.state.memory.actionDiffs.get(f) || "Changes applied.";
+        const diffs = Object.entries(this.state.memory.actionDiffs).map(([f, summary]) => {
             return `- ${f}: ${summary}`;
         });
 
@@ -336,7 +348,7 @@ export class MarieCouncil {
      */
     public getReadinessContext(): string {
         const snapshot = this.getSnapshot();
-        const writtenFiles = Array.from(this.state.memory.writtenFiles || []);
+        const writtenFiles = this.state.memory.writtenFiles || [];
         const wiringAlerts = this.state.memory.wiringAlerts;
 
         return `READINESS AUDIT:

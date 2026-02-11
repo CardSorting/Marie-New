@@ -32,10 +32,10 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "content"],
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const c = getStringArg(args, 'content');
-            await writeFile(p, c);
+            await writeFile(p, c, signal);
             return `File written to ${p}`;
         }
     });
@@ -52,12 +52,12 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"],
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const start = args.startLine as number | undefined;
             const end = args.endLine as number | undefined;
             const { readFile } = await import("../../plumbing/filesystem/FileService.js");
-            return await readFile(p, start, end);
+            return await readFile(p, start, end, signal);
         }
     });
 
@@ -71,10 +71,10 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"],
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const { listFiles } = await import("../../plumbing/filesystem/FileService.js");
-            return await listFiles(p);
+            return await listFiles(p, signal);
         }
     });
 
@@ -89,14 +89,14 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["query"],
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const q = getStringArg(args, 'query');
             let p = getStringArg(args, 'path');
             if (!p) {
                 p = vscode.workspace.workspaceFolders?.[0].uri.fsPath || "";
             }
             const { searchFiles } = await import("../../plumbing/filesystem/FileService.js");
-            return await searchFiles(q, p);
+            return await searchFiles(q, p, signal);
         }
     });
 
@@ -111,7 +111,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"],
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const uri = vscode.Uri.file(p);
 
@@ -179,7 +179,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "line", "character"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const line = (args.line as number) - 1;
             const char = (args.character as number) - 1;
@@ -199,7 +199,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             return await DependencyService.getFileNetwork(p);
         }
@@ -218,7 +218,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["id", "label", "content", "type"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const service = ContextArchiveService.getInstance();
             service.anchor({
                 id: getStringArg(args, 'id'),
@@ -240,7 +240,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const uri = vscode.Uri.file(p);
             const diags = vscode.languages.getDiagnostics(uri);
@@ -266,7 +266,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const mod = await import("../../plumbing/git/GitService.js");
             return await mod.getFileHistory(process.cwd(), p);
@@ -283,7 +283,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["command"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const cmd = getStringArg(args, 'command');
             return await TestService.runAndTriage(cmd);
         }
@@ -299,7 +299,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const metrics = await ComplexityService.analyze(p);
             let result = `# Complexity Scan: ${path.basename(p)}\n\n`;
@@ -325,7 +325,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const recursive = args.recursive !== false;
 
@@ -367,7 +367,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>(
                 'vscode.executeDocumentSymbolProvider',
@@ -403,7 +403,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const depth = args.depth as number | undefined;
             return await DiscoveryService.getFolderTree(p, depth);
@@ -422,7 +422,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "line", "character"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const line = (args.line as number) - 1;
             const char = (args.character as number) - 1;
@@ -485,7 +485,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             try {
                 // 1. Get all exported symbols in the file
@@ -538,7 +538,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const mod = await import("../../plumbing/git/GitService.js");
             const history = await mod.getFileHistory(process.cwd(), p);
@@ -564,7 +564,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "symbol", "changeDescription"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const sym = getStringArg(args, 'symbol');
             const uri = vscode.Uri.file(p);
@@ -625,7 +625,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["fromPattern", "toPattern", "files"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const files = args.files as string[];
             let result = `# 📐 Migration Blueprint\n\n`;
             result += `**Trajectory**: From \`${args.fromPattern}\` to \`${args.toPattern}\`\n\n`;
@@ -676,7 +676,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "line", "column", "newName"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const line = args.line as number;
             const col = args.column as number;
@@ -716,7 +716,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "targetContent", "replacementContent"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const target = getStringArg(args, 'targetContent');
             const replacement = getStringArg(args, 'replacementContent');
@@ -783,7 +783,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["sourcePath", "targetPath", "symbolName"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const src = getStringArg(args, 'sourcePath');
             const dest = getStringArg(args, 'targetPath');
             const sym = getStringArg(args, 'symbolName');
@@ -886,7 +886,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["typeName", "filePath"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const type = getStringArg(args, 'typeName');
             const p = getStringArg(args, 'filePath');
             const uri = vscode.Uri.file(p);
@@ -946,7 +946,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["title", "context", "decision", "consequences"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
             if (!root) return "No workspace detected.";
 
@@ -988,7 +988,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["actionAttempted", "errorMessage", "path"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const diags = vscode.languages.getDiagnostics(vscode.Uri.file(p));
             const errors = diags.filter(d => d.severity === vscode.DiagnosticSeverity.Error);
@@ -1023,7 +1023,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "description"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const desc = getStringArg(args, 'description');
             const name = path.basename(p);
@@ -1058,7 +1058,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["directoryPath"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'directoryPath');
             const { proposeClustering } = await import("../../domain/joy/JoyTools.js");
             const clusters = await proposeClustering(p);
@@ -1100,7 +1100,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["pattern"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const pattern = getStringArg(args, 'pattern');
             const exclude = args.exclude as string | undefined;
             const files = await vscode.workspace.findFiles(pattern, exclude);
@@ -1124,7 +1124,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["query"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const query = getStringArg(args, 'query');
             const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>(
                 'vscode.executeWorkspaceSymbolProvider',
@@ -1165,10 +1165,10 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["command"],
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const command = getStringArg(args, 'command');
             const mod = await import("../../plumbing/terminal/TerminalService.js");
-            return await mod.TerminalService.runCommand(command);
+            return await mod.TerminalService.runCommand(command, signal);
         }
     });
 
@@ -1454,7 +1454,7 @@ export function registerMarieTools(registry: ToolRegistry, automationService: Jo
             },
             required: ["path", "search", "replace"]
         },
-        execute: async (args) => {
+        execute: async (args, onProgress, signal) => {
             const p = getStringArg(args, 'path');
             const s = getStringArg(args, 'search');
             const r = getStringArg(args, 'replace');
