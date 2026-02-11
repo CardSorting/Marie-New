@@ -97,19 +97,14 @@ export function StreamStatus({
     const [stepHistory, setStepHistory] = useState<string[]>([]);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-    // Track step history
-    useEffect(() => {
-        if (currentStep && currentStep !== stepHistory[0]) {
-            setStepHistory(prev => [currentStep, ...prev].slice(0, 3));
-        }
-    }, [currentStep]);
-
-    // Reset history when starting fresh
+    // Track step history and reset when starting fresh
     useEffect(() => {
         if (stage === 'thinking' && stepCount === 0) {
             setStepHistory([]);
+        } else if (currentStep && currentStep !== stepHistory[0]) {
+            setStepHistory(prev => [currentStep, ...prev].slice(0, 3));
         }
-    }, [stage, stepCount]);
+    }, [currentStep, stage, stepCount, stepHistory]);
 
     useEffect(() => {
         if (startedAt && stage !== 'idle' && stage !== 'done' && stage !== 'error') {

@@ -94,3 +94,54 @@ export type WebviewToExtensionMessage =
     | { type: 'openFile'; value: string }
     | { type: 'showDiff'; value: { modified: string; fileName: string } }
     | { command: 'executeTool'; tool: string; args: any }; // Legacy format support or standardization?
+
+export interface ChatState {
+    messages: MessageType[];
+    marieStatus: MarieStatus;
+    toasts: ToastType[];
+    sessions: any[];
+    currentSessionId: string | null;
+    activeFile: string;
+    lettingGoFile: any | null;
+    sproutingFile: any | null;
+    availableModels: { id: string; name: string }[];
+    isLoadingModels: boolean;
+    approvalRequest: ApprovalRequestPayload | null;
+}
+
+export interface UIState {
+    isClearModalOpen: boolean;
+    isSettingsOpen: boolean;
+    isSessionListOpen: boolean;
+    isVitalityOpen: boolean;
+    showSparkles: boolean;
+    showProgressDetails: boolean;
+}
+
+export interface GardenState {
+    joyScore: number;
+    projectHealth: any | null;
+    currentZone: JoyZone;
+    achievements: string[];
+    lifecycleStage: 'sprout' | 'bloom' | 'compost' | undefined;
+    ritualComplete: boolean;
+    passHistory: Array<{ pass: number; summary: string; reflection: string }>;
+    gardenMetrics: { cherishedFiles: string[]; releasedDebtCount: number };
+}
+
+export interface StreamState {
+    streamStage: StreamStage;
+    streamStartedAt: number | null;
+    stepCount: number;
+    toolCount: number;
+    reasoning: string;
+    currentStepLabel: string;
+    tokenUsage: any | null;
+    progressObjectives: ProgressObjective[];
+    activeObjectiveId: string | undefined;
+    completionPercent: number;
+    progressContext: string;
+    checkpoint: CheckpointPayload | null;
+    runError: string | null;
+    activeFilePath: string | undefined;
+}

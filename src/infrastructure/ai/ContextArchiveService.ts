@@ -86,16 +86,16 @@ export class ContextArchiveService {
             return "No context is currently anchored.";
         }
 
-        let result = "# ⚓ Anchored Strategic Context\n\n";
+        const parts: string[] = ["# ⚓ Anchored Strategic Context\n\n"];
         const sortedAnchors = Array.from(this.anchors.values()).sort((a, b) => b.timestamp - a.timestamp);
 
         for (const anchor of sortedAnchors) {
-            result += `### ${anchor.label} (${anchor.type})\n`;
-            result += `ID: \`${anchor.id}\` | Time: ${new Date(anchor.timestamp).toLocaleTimeString()}\n`;
-            result += `\`\`\`\n${anchor.content}\n\`\`\`\n\n`;
+            parts.push(`### ${anchor.label} (${anchor.type})\n`);
+            parts.push(`ID: \`${anchor.id}\` | Time: ${new Date(anchor.timestamp).toLocaleTimeString()}\n`);
+            parts.push(`\`\`\`\n${anchor.content}\n\`\`\`\n\n`);
         }
 
-        return result;
+        return parts.join('');
     }
 
     /**

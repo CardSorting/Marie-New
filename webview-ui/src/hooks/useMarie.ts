@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import type {
     MessageType,
     MarieStatus,
@@ -8,7 +8,11 @@ import type {
     CheckpointPayload,
     ProgressObjective,
     JoyZone,
-    ApprovalRequestPayload
+    ApprovalRequestPayload,
+    ChatState,
+    UIState,
+    GardenState,
+    StreamState
 } from '../types';
 import { vscode } from '../utils/vscode';
 import { useMarieEffects } from './useMarieEffects';
@@ -17,99 +21,230 @@ export function useMarie() {
     // Persistence: Load initial state from VS Code
     const initialState = vscode.getState() || {};
 
-    const [messages, setMessages] = useState<MessageType[]>(initialState.messages || []);
-    // Ensure Messages is always an array
-    useEffect(() => {
-        if (!Array.isArray(messages)) {
-            setMessages([]);
-        }
-    }, []);
+    const [chat, setChat] = useState<ChatState>({
+        messages: initialState.messages || [],
+        marieStatus: 'idle',
+        toasts: [],
+        sessions: initialState.sessions || [],
+        currentSessionId: initialState.currentSessionId || null,
+        activeFile: 'No active file',
+        lettingGoFile: null,
+        sproutingFile: null,
+        availableModels: [],
+        isLoadingModels: false,
+        approvalRequest: null,
+    });
 
-    const [marieStatus, setMarieStatus] = useState<MarieStatus>('idle');
-    const [isClearModalOpen, setIsClearModalOpen] = useState(false);
-    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [ui, setUIState] = useState<UIState>({
+        isClearModalOpen: false,
+        isSettingsOpen: false,
+        isSessionListOpen: false,
+        isVitalityOpen: false,
+        showSparkles: false,
+        showProgressDetails: false,
+    });
+
+    const [garden, setGarden] = useState<GardenState>({
+        joyScore: 100,
+        projectHealth: null,
+        currentZone: null,
+        achievements: [],
+        lifecycleStage: undefined,
+        ritualComplete: false,
+        passHistory: [],
+        gardenMetrics: { cherishedFiles: [], releasedDebtCount: 0 },
+    });
+
+    const [stream, setStream] = useState<StreamState>({
+        streamStage: 'idle',
+        streamStartedAt: null,
+        stepCount: 0,
+        toolCount: 0,
+        reasoning: '',
+        currentStepLabel: '',
+        tokenUsage: null,
+        progressObjectives: [],
+        activeObjectiveId: undefined,
+        completionPercent: 0,
+        progressContext: '',
+        checkpoint: null,
+        runError: null,
+        activeFilePath: undefined,
+    });
+
     const [settings, setSettings] = useState<Settings>(initialState.settings || {
         aiProvider: 'anthropic',
         model: 'claude-3-5-sonnet-20241022'
     });
-    const [toasts, setToasts] = useState<ToastType[]>([]);
-    const [sessions, setSessions] = useState<any[]>(initialState.sessions || []);
-    const [currentSessionId, setCurrentSessionId] = useState<string | null>(initialState.currentSessionId || null);
-    const [isSessionListOpen, setIsSessionListOpen] = useState(false);
-    const [activeFile, setActiveFile] = useState('No active file');
-    const [joyScore, setJoyScore] = useState(100);
-    const [showSparkles, setShowSparkles] = useState(false);
-    const [projectHealth, setProjectHealth] = useState<{
-        average: number;
-        log: { id: string, description: string, timestamp: number, points: number }[];
-        clutterCount: number;
-        joyfulFiles: number;
-        plumbingFiles: number;
-        zoningViolations: number;
-        migrationAlerts?: { file: string, reason: string }[];
-        clusteringAlerts?: { zone: string, fileCount: number, suggestedClusters: string[], reason: string }[];
-        isJoyful?: boolean;
-    } | null>(null);
 
-    const [lettingGoFile, setLettingGoFile] = useState<{ fileName: string, lines: number, fullPath: string } | null>(null);
-    const [currentZone, setCurrentZone] = useState<JoyZone>(null);
-    const [sproutingFile, setSproutingFile] = useState<{ fileName: string, suggestedPath?: string } | null>(null);
-    const [isVitalityOpen, setIsVitalityOpen] = useState(false);
+    // Individual standard setters for compatibility with useMarieEffects and existing logic
+    // We use functional updates to ensure we're always working with the latest state
+    const setMessages = useCallback((val: React.SetStateAction<MessageType[]>) => {
+        setChat(prev => ({ ...prev, messages: typeof val === 'function' ? (val as any)(prev.messages) : val }));
+    }, []);
+    const setMarieStatus = useCallback((val: React.SetStateAction<MarieStatus>) => {
+        setChat(prev => ({ ...prev, marieStatus: typeof val === 'function' ? (val as any)(prev.marieStatus) : val }));
+    }, []);
+    const setToasts = useCallback((val: React.SetStateAction<ToastType[]>) => {
+        setChat(prev => ({ ...prev, toasts: typeof val === 'function' ? (val as any)(prev.toasts) : val }));
+    }, []);
+    const setSessions = useCallback((val: React.SetStateAction<any[]>) => {
+        setChat(prev => ({ ...prev, sessions: typeof val === 'function' ? (val as any)(prev.sessions) : val }));
+    }, []);
+    const setCurrentSessionId = useCallback((val: React.SetStateAction<string | null>) => {
+        setChat(prev => ({ ...prev, currentSessionId: typeof val === 'function' ? (val as any)(prev.currentSessionId) : val }));
+    }, []);
+    const setActiveFile = useCallback((val: React.SetStateAction<string>) => {
+        setChat(prev => ({ ...prev, activeFile: typeof val === 'function' ? (val as any)(prev.activeFile) : val }));
+    }, []);
+    const setLettingGoFile = useCallback((val: React.SetStateAction<any | null>) => {
+        setChat(prev => ({ ...prev, lettingGoFile: typeof val === 'function' ? (val as any)(prev.lettingGoFile) : val }));
+    }, []);
+    const setSproutingFile = useCallback((val: React.SetStateAction<any | null>) => {
+        setChat(prev => ({ ...prev, sproutingFile: typeof val === 'function' ? (val as any)(prev.sproutingFile) : val }));
+    }, []);
+    const setAvailableModels = useCallback((val: React.SetStateAction<{ id: string, name: string }[]>) => {
+        setChat(prev => ({ ...prev, availableModels: typeof val === 'function' ? (val as any)(prev.availableModels) : val }));
+    }, []);
+    const setIsLoadingModels = useCallback((val: React.SetStateAction<boolean>) => {
+        setChat(prev => ({ ...prev, isLoadingModels: typeof val === 'function' ? (val as any)(prev.isLoadingModels) : val }));
+    }, []);
+    const setApprovalRequest = useCallback((val: React.SetStateAction<ApprovalRequestPayload | null>) => {
+        setChat(prev => ({ ...prev, approvalRequest: typeof val === 'function' ? (val as any)(prev.approvalRequest) : val }));
+    }, []);
 
-    // Streaming status state
-    const [streamStage, setStreamStage] = useState<StreamStage>('idle');
-    const [streamStartedAt, setStreamStartedAt] = useState<number | null>(null);
-    const [stepCount, setStepCount] = useState(0);
-    const [toolCount, setToolCount] = useState(0);
-    const [reasoning, setReasoning] = useState('');
-    const [currentStepLabel, setCurrentStepLabel] = useState('');
-    const [tokenUsage, setTokenUsage] = useState<{
-        inputTokens?: number;
-        outputTokens?: number;
-        totalTokens?: number;
-        reasoningTokens?: number;
-    } | null>(null);
-    const [progressObjectives, setProgressObjectives] = useState<ProgressObjective[]>([]);
-    const [activeObjectiveId, setActiveObjectiveId] = useState<string | undefined>(undefined);
-    const [completionPercent, setCompletionPercent] = useState(0);
-    const [progressContext, setProgressContext] = useState('');
-    const [achievements, setAchievements] = useState<string[]>([]);
-    const [checkpoint, setCheckpoint] = useState<CheckpointPayload | null>(null);
-    const [runError, setRunError] = useState<string | null>(null);
-    const [lifecycleStage, setLifecycleStage] = useState<'sprout' | 'bloom' | 'compost' | undefined>();
-    const [ritualComplete, setRitualComplete] = useState<boolean>(false);
-    const [activeFilePath, setActiveFilePath] = useState<string | undefined>(undefined);
-    const [passHistory, setPassHistory] = useState<Array<{ pass: number, summary: string, reflection: string }>>([]);
-    const [gardenMetrics, setGardenMetrics] = useState<{ cherishedFiles: string[], releasedDebtCount: number }>({ cherishedFiles: [], releasedDebtCount: 0 });
-    const [showProgressDetails, setShowProgressDetails] = useState(false);
-    const [approvalRequest, setApprovalRequest] = useState<ApprovalRequestPayload | null>(null);
-    const [availableModels, setAvailableModels] = useState<{ id: string, name: string }[]>([]);
-    const [isLoadingModels, setIsLoadingModels] = useState(false);
+    const setIsClearModalOpen = useCallback((val: React.SetStateAction<boolean>) => {
+        setUIState(prev => ({ ...prev, isClearModalOpen: typeof val === 'function' ? (val as any)(prev.isClearModalOpen) : val }));
+    }, []);
+    const setIsSettingsOpen = useCallback((val: React.SetStateAction<boolean>) => {
+        setUIState(prev => ({ ...prev, isSettingsOpen: typeof val === 'function' ? (val as any)(prev.isSettingsOpen) : val }));
+    }, []);
+    const setIsSessionListOpen = useCallback((val: React.SetStateAction<boolean>) => {
+        setUIState(prev => ({ ...prev, isSessionListOpen: typeof val === 'function' ? (val as any)(prev.isSessionListOpen) : val }));
+    }, []);
+    const setIsVitalityOpen = useCallback((val: React.SetStateAction<boolean>) => {
+        setUIState(prev => ({ ...prev, isVitalityOpen: typeof val === 'function' ? (val as any)(prev.isVitalityOpen) : val }));
+    }, []);
+    const setShowSparkles = useCallback((val: React.SetStateAction<boolean>) => {
+        setUIState(prev => ({ ...prev, showSparkles: typeof val === 'function' ? (val as any)(prev.showSparkles) : val }));
+    }, []);
+    const setShowProgressDetails = useCallback((val: React.SetStateAction<boolean>) => {
+        setUIState(prev => ({ ...prev, showProgressDetails: typeof val === 'function' ? (val as any)(prev.showProgressDetails) : val }));
+    }, []);
+
+    const setJoyScore = useCallback((val: React.SetStateAction<number>) => {
+        setGarden(prev => ({ ...prev, joyScore: typeof val === 'function' ? (val as any)(prev.joyScore) : val }));
+    }, []);
+    const setProjectHealth = useCallback((val: React.SetStateAction<any | null>) => {
+        setGarden(prev => ({ ...prev, projectHealth: typeof val === 'function' ? (val as any)(prev.projectHealth) : val }));
+    }, []);
+    const setCurrentZone = useCallback((val: React.SetStateAction<JoyZone>) => {
+        setGarden(prev => ({ ...prev, currentZone: typeof val === 'function' ? (val as any)(prev.currentZone) : val }));
+    }, []);
+    const setAchievements = useCallback((val: React.SetStateAction<string[]>) => {
+        setGarden(prev => ({ ...prev, achievements: typeof val === 'function' ? (val as any)(prev.achievements) : val }));
+    }, []);
+    const setLifecycleStage = useCallback((val: React.SetStateAction<'sprout' | 'bloom' | 'compost' | undefined>) => {
+        setGarden(prev => ({ ...prev, lifecycleStage: typeof val === 'function' ? (val as any)(prev.lifecycleStage) : val }));
+    }, []);
+    const setRitualComplete = useCallback((val: React.SetStateAction<boolean>) => {
+        setGarden(prev => ({ ...prev, ritualComplete: typeof val === 'function' ? (val as any)(prev.ritualComplete) : val }));
+    }, []);
+    const setPassHistory = useCallback((val: React.SetStateAction<Array<{ pass: number, summary: string, reflection: string }>>) => {
+        setGarden(prev => ({ ...prev, passHistory: typeof val === 'function' ? (val as any)(prev.passHistory) : val }));
+    }, []);
+    const setGardenMetrics = useCallback((val: React.SetStateAction<{ cherishedFiles: string[], releasedDebtCount: number }>) => {
+        setGarden(prev => ({ ...prev, gardenMetrics: typeof val === 'function' ? (val as any)(prev.gardenMetrics) : val }));
+    }, []);
+
+    const setStreamStage = useCallback((val: React.SetStateAction<StreamStage>) => {
+        setStream(prev => ({ ...prev, streamStage: typeof val === 'function' ? (val as any)(prev.streamStage) : val }));
+    }, []);
+    const setStreamStartedAt = useCallback((val: React.SetStateAction<number | null>) => {
+        setStream(prev => ({ ...prev, streamStartedAt: typeof val === 'function' ? (val as any)(prev.streamStartedAt) : val }));
+    }, []);
+    const setStepCount = useCallback((val: React.SetStateAction<number>) => {
+        setStream(prev => ({ ...prev, stepCount: typeof val === 'function' ? (val as any)(prev.stepCount) : val }));
+    }, []);
+    const setToolCount = useCallback((val: React.SetStateAction<number>) => {
+        setStream(prev => ({ ...prev, toolCount: typeof val === 'function' ? (val as any)(prev.toolCount) : val }));
+    }, []);
+    const setReasoning = useCallback((val: React.SetStateAction<string>) => {
+        setStream(prev => ({ ...prev, reasoning: typeof val === 'function' ? (val as any)(prev.reasoning) : val }));
+    }, []);
+    const setCurrentStepLabel = useCallback((val: React.SetStateAction<string>) => {
+        setStream(prev => ({ ...prev, currentStepLabel: typeof val === 'function' ? (val as any)(prev.currentStepLabel) : val }));
+    }, []);
+    const setTokenUsage = useCallback((val: React.SetStateAction<any | null>) => {
+        setStream(prev => ({ ...prev, tokenUsage: typeof val === 'function' ? (val as any)(prev.tokenUsage) : val }));
+    }, []);
+    const setProgressObjectives = useCallback((val: React.SetStateAction<ProgressObjective[]>) => {
+        setStream(prev => ({ ...prev, progressObjectives: typeof val === 'function' ? (val as any)(prev.progressObjectives) : val }));
+    }, []);
+    const setActiveObjectiveId = useCallback((val: React.SetStateAction<string | undefined>) => {
+        setStream(prev => ({ ...prev, activeObjectiveId: typeof val === 'function' ? (val as any)(prev.activeObjectiveId) : val }));
+    }, []);
+    const setCompletionPercent = useCallback((val: React.SetStateAction<number>) => {
+        setStream(prev => ({ ...prev, completionPercent: typeof val === 'function' ? (val as any)(prev.completionPercent) : val }));
+    }, []);
+    const setProgressContext = useCallback((val: React.SetStateAction<string>) => {
+        setStream(prev => ({ ...prev, progressContext: typeof val === 'function' ? (val as any)(prev.progressContext) : val }));
+    }, []);
+    const setCheckpoint = useCallback((val: React.SetStateAction<CheckpointPayload | null>) => {
+        setStream(prev => ({ ...prev, checkpoint: typeof val === 'function' ? (val as any)(prev.checkpoint) : val }));
+    }, []);
+    const setRunError = useCallback((val: React.SetStateAction<string | null>) => {
+        setStream(prev => ({ ...prev, runError: typeof val === 'function' ? (val as any)(prev.runError) : val }));
+    }, []);
+    const setActiveFilePath = useCallback((val: React.SetStateAction<string | undefined>) => {
+        setStream(prev => ({ ...prev, activeFilePath: typeof val === 'function' ? (val as any)(prev.activeFilePath) : val }));
+    }, []);
 
     const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const persistenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    // Initial array validation
+    useEffect(() => {
+        if (!Array.isArray(chat.messages)) {
+            setMessages([]);
+        }
+    }, [chat.messages, setMessages]);
 
     // Check project health on wake up
     useEffect(() => {
         vscode.postMessage({ type: 'getProjectHealth' });
     }, []);
 
-    // Save state on changes
+    // Phase 3c: Debounced persistence (500ms) to reduce extension host overhead
     useEffect(() => {
-        vscode.setState({ messages, settings, sessions, currentSessionId });
-    }, [messages, settings, sessions, currentSessionId]);
+        if (persistenceTimerRef.current) clearTimeout(persistenceTimerRef.current);
+        persistenceTimerRef.current = setTimeout(() => {
+            vscode.setState({
+                messages: chat.messages,
+                settings,
+                sessions: chat.sessions,
+                currentSessionId: chat.currentSessionId
+            });
+            persistenceTimerRef.current = null;
+        }, 500);
 
-    const triggerSparkles = () => {
+        return () => {
+            if (persistenceTimerRef.current) clearTimeout(persistenceTimerRef.current);
+        };
+    }, [chat.messages, settings, chat.sessions, chat.currentSessionId]);
+
+    const triggerSparkles = useCallback(() => {
         setShowSparkles(true);
         setTimeout(() => setShowSparkles(false), 2000);
-    };
+    }, [setShowSparkles]);
 
-    const getHealthClass = () => {
-        if (joyScore >= 90) return 'health-high';
-        if (joyScore < 60) return 'health-low';
+    const getHealthClass = useCallback(() => {
+        if (garden.joyScore >= 90) return 'health-high';
+        if (garden.joyScore < 60) return 'health-low';
         return '';
-    };
+    }, [garden.joyScore]);
 
-    const showToast = (message: string) => {
+    const showToast = useCallback((message: string) => {
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
         setToasts(prev => {
             if (prev.length > 0 && prev[0].message === message) {
@@ -124,13 +259,13 @@ export function useMarie() {
             setToasts([]);
             toastTimerRef.current = null;
         }, duration);
-    };
+    }, [setToasts]);
 
-    const getCurrentTime = () => {
+    const getCurrentTime = useCallback(() => {
         return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    };
+    }, []);
 
-    const confirmClearSession = () => {
+    const confirmClearSession = useCallback(() => {
         setMessages([]);
         setIsClearModalOpen(false);
         setToasts(prev => [...prev, {
@@ -139,7 +274,7 @@ export function useMarie() {
             type: 'success'
         }]);
         triggerSparkles();
-    };
+    }, [setMessages, setIsClearModalOpen, setToasts, triggerSparkles]);
 
     // Use effects hook for message handling
     useMarieEffects({
@@ -182,7 +317,7 @@ export function useMarie() {
         confirmClearSession
     });
 
-    const sendMessage = (text: string) => {
+    const sendMessage = useCallback((text: string) => {
         const trimmedText = text.trim();
         if (!trimmedText) return;
 
@@ -192,17 +327,19 @@ export function useMarie() {
             return;
         }
 
+        const currentTime = getCurrentTime();
+
         if (trimmedText === '/tidy') {
             setMessages(prev => [...prev, {
                 role: 'user',
                 text: trimmedText,
-                timestamp: getCurrentTime()
+                timestamp: currentTime
             }]);
             vscode.postMessage({ type: 'requestTidy' });
             setMessages(prev => [...prev, {
                 role: 'marie',
                 text: "Tidying up your file... ✨",
-                timestamp: getCurrentTime()
+                timestamp: currentTime
             }]);
             triggerSparkles();
             return;
@@ -213,7 +350,7 @@ export function useMarie() {
             setMessages(prev => [...prev, {
                 role: 'user',
                 text: "/commit",
-                timestamp: getCurrentTime()
+                timestamp: currentTime
             }]);
             setMarieStatus('thinking');
             vscode.postMessage({ type: 'onMessage', value: commitMsg });
@@ -224,7 +361,7 @@ export function useMarie() {
             setMessages(prev => [...prev, {
                 role: 'user',
                 text: trimmedText,
-                timestamp: getCurrentTime()
+                timestamp: currentTime
             }]);
 
             setTimeout(() => {
@@ -240,147 +377,143 @@ export function useMarie() {
         setMessages(prev => [...prev, {
             role: 'user',
             text: trimmedText,
-            timestamp: getCurrentTime()
+            timestamp: currentTime
         }]);
         setMarieStatus('thinking');
         vscode.postMessage({ type: 'onMessage', value: trimmedText });
-    };
+    }, [confirmClearSession, getCurrentTime, setMessages, setMarieStatus, triggerSparkles]);
 
-    const handleStop = () => {
-        if (marieStatus !== 'idle') {
+    const handleStop = useCallback(() => {
+        if (chat.marieStatus !== 'idle') {
             vscode.postMessage({ type: 'stop' });
             setMarieStatus('idle');
         }
-    };
+    }, [chat.marieStatus, setMarieStatus]);
 
-    const requestClearSession = () => {
-        if (messages.length > 0) {
+    const requestClearSession = useCallback(() => {
+        if (chat.messages.length > 0) {
             setIsClearModalOpen(true);
         }
-    };
+    }, [chat.messages.length, setIsClearModalOpen]);
 
-    const handleSaveSettings = (newSettings: Settings) => {
+    const handleSaveSettings = useCallback((newSettings: Settings) => {
         setSettings(newSettings);
         setIsSettingsOpen(false);
         vscode.postMessage({ type: 'updateSettings', value: newSettings });
-    };
+    }, [setSettings, setIsSettingsOpen]);
 
-    const handleLettingGoConfirm = () => {
-        if (lettingGoFile) {
-            vscode.postMessage({ type: 'confirmDelete', value: lettingGoFile.fullPath });
+    const handleLettingGoConfirm = useCallback(() => {
+        if (chat.lettingGoFile) {
+            vscode.postMessage({ type: 'confirmDelete', value: chat.lettingGoFile.fullPath });
             setLettingGoFile(null);
             triggerSparkles(); // Celebrate the release
         }
-    };
+    }, [chat.lettingGoFile, setLettingGoFile, triggerSparkles]);
 
-    const handleApprovalRespond = (requestId: string, approved: boolean) => {
+    const handleApprovalRespond = useCallback((requestId: string, approved: boolean) => {
         vscode.postMessage({
             type: 'toolApprovalResponse',
             value: { requestId, approved }
         });
         setApprovalRequest(null);
-    };
+    }, [setApprovalRequest]);
 
-    const createNewSession = () => {
+    const createNewSession = useCallback(() => {
         vscode.postMessage({ type: 'newSession' });
         setIsSessionListOpen(false);
-    };
+    }, [setIsSessionListOpen]);
 
-    const switchSession = (id: string) => {
+    const switchSession = useCallback((id: string) => {
         vscode.postMessage({ type: 'loadSession', value: id });
         setIsSessionListOpen(false);
-    };
+    }, [setIsSessionListOpen]);
 
-    const removeSession = (id: string) => {
+    const removeSession = useCallback((id: string) => {
         vscode.postMessage({ type: 'deleteSession', value: id });
-    };
+    }, []);
 
-    const renameSession = (id: string, title: string) => {
+    const renameSession = useCallback((id: string, title: string) => {
         vscode.postMessage({ type: 'renameSession', value: { id, title } });
-    };
+    }, []);
 
-    const togglePinSession = (id: string) => {
+    const togglePinSession = useCallback((id: string) => {
         vscode.postMessage({ type: 'togglePinSession', value: id });
-    };
+    }, []);
 
-    const fetchModels = (provider: 'anthropic' | 'openrouter' | 'cerebras') => {
+    const fetchModels = useCallback((provider: 'anthropic' | 'openrouter' | 'cerebras') => {
         setIsLoadingModels(true);
         vscode.postMessage({ type: 'fetchModels', provider });
-    };
+    }, [setIsLoadingModels]);
+
+    const stateOutput = useMemo(() => ({
+        ...chat,
+        settings,
+        joyScore: garden.joyScore,
+        projectHealth: garden.projectHealth,
+        currentZone: garden.currentZone,
+    }), [chat, settings, garden.joyScore, garden.projectHealth, garden.currentZone]);
+
+    const uiOutput = useMemo(() => ({
+        ...ui,
+        setIsVitalityOpen,
+        setIsSettingsOpen,
+        setIsClearModalOpen,
+        setIsSessionListOpen,
+        setLettingGoFile,
+        setSproutingFile,
+        triggerSparkles,
+        getHealthClass,
+    }), [
+        ui,
+        setIsVitalityOpen,
+        setIsSettingsOpen,
+        setIsClearModalOpen,
+        setIsSessionListOpen,
+        setLettingGoFile,
+        setSproutingFile,
+        triggerSparkles,
+        getHealthClass
+    ]);
+
+    const streamOutput = useMemo(() => ({
+        ...stream,
+        setShowProgressDetails,
+        setApprovalRequest,
+        handleApprovalRespond
+    }), [stream, setShowProgressDetails, setApprovalRequest, handleApprovalRespond]);
+
+    const actionsOutput = useMemo(() => ({
+        sendMessage,
+        handleStop,
+        requestClearSession,
+        handleSaveSettings,
+        handleLettingGoConfirm,
+        confirmClearSession,
+        createNewSession,
+        switchSession,
+        removeSession,
+        renameSession,
+        togglePinSession,
+        fetchModels,
+    }), [
+        sendMessage,
+        handleStop,
+        requestClearSession,
+        handleSaveSettings,
+        handleLettingGoConfirm,
+        confirmClearSession,
+        createNewSession,
+        switchSession,
+        removeSession,
+        renameSession,
+        togglePinSession,
+        fetchModels
+    ]);
 
     return {
-        state: {
-            messages,
-            marieStatus,
-            settings,
-            activeFile,
-            joyScore,
-            projectHealth,
-            lettingGoFile,
-            currentZone,
-            sproutingFile,
-            toasts,
-            sessions,
-            currentSessionId,
-            availableModels,
-            isLoadingModels,
-        },
-        ui: {
-
-            isVitalityOpen,
-            isSettingsOpen,
-            isClearModalOpen,
-            isSessionListOpen,
-            showSparkles,
-
-            setIsVitalityOpen,
-            setIsSettingsOpen,
-            setIsClearModalOpen,
-            setIsSessionListOpen,
-            setLettingGoFile,
-            setSproutingFile,
-            triggerSparkles,
-            getHealthClass,
-        },
-        stream: {
-            streamStage,
-            streamStartedAt,
-            stepCount,
-            toolCount,
-            reasoning,
-            currentStepLabel,
-            tokenUsage,
-            progressObjectives,
-            completionPercent,
-            progressContext,
-            achievements,
-            checkpoint,
-            runError,
-            activeObjectiveId,
-            lifecycleStage,
-            ritualComplete,
-            activeFilePath,
-            passHistory,
-            gardenMetrics,
-            showProgressDetails,
-            approvalRequest,
-            setShowProgressDetails,
-            setApprovalRequest,
-            handleApprovalRespond
-        },
-        actions: {
-            sendMessage,
-            handleStop,
-            requestClearSession,
-            handleSaveSettings,
-            handleLettingGoConfirm,
-            confirmClearSession,
-            createNewSession,
-            switchSession,
-            removeSession,
-            renameSession,
-            togglePinSession,
-            fetchModels,
-        }
+        state: stateOutput,
+        ui: uiOutput,
+        stream: streamOutput,
+        actions: actionsOutput,
     };
 }
