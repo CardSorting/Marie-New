@@ -1,8 +1,8 @@
 import Cerebras from "@cerebras/cerebras_cloud_sdk";
 import { AIProvider, AIRequestParams, AIResponse, AIStreamEvent } from "./AIProvider";
-import { ConfigService } from "../config/ConfigService";
-import { JsonUtils } from "../../plumbing/utils/JsonUtils";
-import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
+import { ConfigService } from "../../config/ConfigService";
+import { JsonUtils } from "../../../plumbing/utils/JsonUtils";
+import { getErrorMessage } from "../../../plumbing/utils/ErrorUtils";
 
 export class CerebrasProvider implements AIProvider {
     private client: Cerebras;

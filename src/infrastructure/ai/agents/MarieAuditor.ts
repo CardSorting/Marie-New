@@ -1,14 +1,14 @@
-import { AIProvider } from "./AIProvider";
-import { ToolRegistry } from "../tools/ToolRegistry";
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { MarieSession } from "./MarieSession";
-import { MarieToolProcessor } from "./MarieToolProcessor";
-import { MarieEventDispatcher } from "./MarieEventDispatcher";
-import { AUDITOR_SYSTEM_PROMPT } from "../../prompts";
-import { ConfigService } from "../config/ConfigService";
-import { MarieCouncil } from "./MarieCouncil";
-import { StringUtils } from "../../plumbing/utils/StringUtils";
-import { MarieResponse } from "./MarieResponse";
+import { AIProvider } from "../providers/AIProvider";
+import { ToolRegistry } from "../../tools/ToolRegistry";
+import { MarieProgressTracker } from "../core/MarieProgressTracker";
+import { MarieSession } from "../core/MarieSession";
+import { MarieToolProcessor } from "../core/MarieToolProcessor";
+import { MarieEventDispatcher } from "../core/MarieEventDispatcher";
+import { AUDITOR_SYSTEM_PROMPT } from "../../../prompts";
+import { ConfigService } from "../../config/ConfigService";
+import { MarieCouncil } from "../council/MarieCouncil";
+import { StringUtils } from "../../../plumbing/utils/StringUtils";
+import { MarieResponse } from "../core/MarieResponse";
 
 export class MarieAuditor {
     constructor(
@@ -25,7 +25,7 @@ export class MarieAuditor {
     ): Promise<string | null> {
 
         // 1. Granular Objective Verification (Phase 8 & 9)
-        const objectivesToVerify = tracker.getRun().objectives.filter(o => o.status === 'completed');
+        const objectivesToVerify = tracker.getRun().objectives.filter((o: any) => o.status === 'completed');
         if (objectivesToVerify.length > 0) {
             tracker.emitEvent({
                 type: 'reasoning',
@@ -34,7 +34,7 @@ export class MarieAuditor {
                 elapsedMs: tracker.elapsedMs()
             });
 
-            const results = await Promise.all(objectivesToVerify.map(obj => this.verifyObjective(obj, messages, tracker, saveHistory)));
+            const results = await Promise.all(objectivesToVerify.map((obj: any) => this.verifyObjective(obj, messages, tracker, saveHistory)));
 
             for (let i = 0; i < objectivesToVerify.length; i++) {
                 const obj = objectivesToVerify[i];

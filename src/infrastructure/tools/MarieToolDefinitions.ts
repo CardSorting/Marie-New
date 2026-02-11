@@ -17,7 +17,7 @@ import { checkCodeHealth } from "../../plumbing/analysis/CodeHealthService";
 import { ProgressObjective, ProgressUpdate } from "../../domain/marie/MarieTypes";
 import { JoyAutomationService } from "../../services/JoyAutomationService";
 import { RitualService, JoyZone } from "../../domain/joy/RitualService";
-import { ContextArchiveService } from "../ai/ContextArchiveService";
+import { ContextArchiveService } from "../ai/context/ContextArchiveService";
 
 export function registerMarieTools(registry: ToolRegistry, automationService: JoyAutomationService) {
     registry.register({

@@ -1,12 +1,12 @@
 import * as vscode from "vscode";
-import { ToolRegistry } from "../tools/ToolRegistry";
+import { ToolRegistry } from "../../tools/ToolRegistry";
 import { MarieProgressTracker } from "./MarieProgressTracker";
-import { RitualService } from "../../domain/joy/RitualService";
-import { getStringArg } from "../tools/ToolUtils";
-import { getErrorMessage } from "../../plumbing/utils/ErrorUtils";
-import { MarieGhostService } from "../../services/MarieGhostService";
-import { MarieCouncil } from "./MarieCouncil";
-import { withRetry, RetryConfig } from "../../plumbing/utils/RetryUtils";
+import { RitualService } from "../../../domain/joy/RitualService";
+import { getStringArg } from "../../tools/ToolUtils";
+import { getErrorMessage } from "../../../plumbing/utils/ErrorUtils";
+import { MarieGhostService } from "../../../services/MarieGhostService";
+import { MarieCouncil } from "../council/MarieCouncil";
+import { withRetry, RetryConfig } from "../../../plumbing/utils/RetryUtils";
 
 /**
  * Handles the validation and execution of AI tool calls.

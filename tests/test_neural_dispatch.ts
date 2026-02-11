@@ -1,7 +1,7 @@
 import * as assert from 'assert';
-import { MarieEngine } from '../src/infrastructure/ai/MarieEngine';
-import { MarieProgressTracker } from '../src/infrastructure/ai/MarieProgressTracker';
-import { AIProvider, AIStreamEvent } from '../src/infrastructure/ai/AIProvider';
+import { MarieEngine } from '../src/infrastructure/ai/core/MarieEngine';
+import { MarieProgressTracker } from '../src/infrastructure/ai/core/MarieProgressTracker';
+import { AIProvider, AIStreamEvent } from '../src/infrastructure/ai/providers/AIProvider';
 import { ToolRegistry } from '../src/infrastructure/tools/ToolRegistry';
 
 class MockStreamingProvider implements Partial<AIProvider> {

@@ -1,6 +1,6 @@
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { MarieCouncil, CouncilStrategy } from "./MarieCouncil";
-import { MarieResponse } from "./MarieResponse";
+import { MarieProgressTracker } from "../core/MarieProgressTracker";
+import { MarieCouncil, CouncilStrategy } from "../council/MarieCouncil";
+import { MarieResponse } from "../core/MarieResponse";
 
 export class MarieStrategist {
     private comboCount: number = 0;

@@ -6,6 +6,7 @@ export interface PersistentSwarmMemory {
     lifetimeToolStats: Record<string, { total: number, successes: number, totalDuration: number }>;
     highScores: Array<{ score: number, grade: string, timestamp: number }>;
     strategyStats: Record<string, { attempts: number, successes: number }>;
+    intuition: Record<string, string[]>; // file -> patterns
 }
 
 export class MarieMemoryStore {
@@ -26,7 +27,8 @@ export class MarieMemoryStore {
             recoveryPatterns: [],
             lifetimeToolStats: {},
             highScores: [],
-            strategyStats: {}
+            strategyStats: {},
+            intuition: {}
         };
     }
 
@@ -54,7 +56,8 @@ export class MarieMemoryStore {
             recoveryPatterns: [],
             lifetimeToolStats: {},
             highScores: [],
-            strategyStats: {}
+            strategyStats: {},
+            intuition: {}
         };
     }
 
@@ -64,7 +67,8 @@ export class MarieMemoryStore {
     static async syncRun(
         recoveryPatterns: Array<{ failedTool: string, recoveryTool: string, count: number }>,
         toolExecutions: Array<{ name: string, durationMs: number, success: boolean }>,
-        sessionScore: { score: number, grade: string }
+        sessionScore: { score: number, grade: string },
+        intuition: Record<string, string[]>
     ) {
         const memory = await this.loadAsync();
 
@@ -91,6 +95,13 @@ export class MarieMemoryStore {
         memory.highScores.push({ ...sessionScore, timestamp: Date.now() });
         memory.highScores.sort((a, b) => b.score - a.score);
         memory.highScores = memory.highScores.slice(0, 10);
+
+        // 4. Sync Intuition
+        for (const [file, patterns] of Object.entries(intuition)) {
+            const existing = memory.intuition[file] || [];
+            const merged = Array.from(new Set([...existing, ...patterns]));
+            memory.intuition[file] = merged.slice(-10); // Keep last 10 patterns per file globally
+        }
 
         await this.saveAsync(memory);
     }

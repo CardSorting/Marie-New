@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { AIProvider, AIRequestParams, AIResponse, AIStreamEvent } from "./AIProvider";
-import { ConfigService } from "../config/ConfigService";
-import { JsonUtils } from "../../plumbing/utils/JsonUtils";
+import { ConfigService } from "../../config/ConfigService";
+import { JsonUtils } from "../../../plumbing/utils/JsonUtils";
 
 export class AnthropicProvider implements AIProvider {
     private client: Anthropic;

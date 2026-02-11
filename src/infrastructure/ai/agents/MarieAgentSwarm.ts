@@ -1,7 +1,7 @@
-import { MarieCouncil } from "./MarieCouncil";
+import { MarieCouncil } from "../council/MarieCouncil";
 import { MarieStrategist } from "./MarieStrategist";
 import { MarieAuditor } from "./MarieAuditor";
-import { MarieProgressTracker } from "./MarieProgressTracker";
+import { MarieProgressTracker } from "../core/MarieProgressTracker";
 
 /**
  * Orchestrates parallel agent interactions.
@@ -134,7 +134,7 @@ export class MarieAgentSwarm {
         }
 
         // 2. Scan Active Objective (Pass 4 Enhancement)
-        const activeObjective = tracker.getRun().objectives.find(o => o.status === 'in_progress');
+        const activeObjective = tracker.getRun().objectives.find((o: any) => o.status === 'in_progress');
         if (activeObjective) {
             const objMentions = activeObjective.label.match(filePathRegex) || [];
             objMentions.forEach((m: string) => candidates.add(m));

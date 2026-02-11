@@ -1,19 +1,19 @@
 import * as vscode from 'vscode';
-import { AIProvider } from "./AIProvider";
-import { ToolRegistry } from "../tools/ToolRegistry";
+import { AIProvider } from "../providers/AIProvider";
+import { ToolRegistry } from "../../tools/ToolRegistry";
 import { MarieProgressTracker } from "./MarieProgressTracker";
 import { MarieSession } from "./MarieSession";
 import { MarieEventDispatcher } from "./MarieEventDispatcher";
 import { MarieToolProcessor } from "./MarieToolProcessor";
-import { MarieGhostService } from "../../services/MarieGhostService";
-import { ConfigService } from "../config/ConfigService";
-import { MarieAuditor } from "./MarieAuditor";
-import { MarieScribe } from "./MarieScribe";
-import { MarieStrategist } from "./MarieStrategist";
-import { MarieCouncil } from "./MarieCouncil";
-import { StringUtils } from "../../plumbing/utils/StringUtils";
+import { MarieGhostService } from "../../../services/MarieGhostService";
+import { ConfigService } from "../../config/ConfigService";
+import { MarieAuditor } from "../agents/MarieAuditor";
+import { MarieScribe } from "../agents/MarieScribe";
+import { MarieStrategist } from "../agents/MarieStrategist";
+import { MarieCouncil } from "../council/MarieCouncil";
+import { StringUtils } from "../../../plumbing/utils/StringUtils";
 import { MarieResponse } from "./MarieResponse";
-import { MarieAgentSwarm } from "./MarieAgentSwarm";
+import { MarieAgentSwarm } from "../agents/MarieAgentSwarm";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.

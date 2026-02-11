@@ -1,18 +1,18 @@
 import * as vscode from "vscode";
 import { ToolRegistry } from "./infrastructure/tools/ToolRegistry";
 import { ConfigService } from "./infrastructure/config/ConfigService";
-import { AnthropicProvider } from "./infrastructure/ai/AnthropicProvider";
-import { OpenRouterProvider } from "./infrastructure/ai/OpenRouterProvider";
-import { CerebrasProvider } from "./infrastructure/ai/CerebrasProvider";
-import { AIProvider } from "./infrastructure/ai/AIProvider";
-import { MarieEngine } from "./infrastructure/ai/MarieEngine";
-import { MarieProgressTracker } from "./infrastructure/ai/MarieProgressTracker";
+import { AnthropicProvider } from "./infrastructure/ai/providers/AnthropicProvider";
+import { OpenRouterProvider } from "./infrastructure/ai/providers/OpenRouterProvider";
+import { CerebrasProvider } from "./infrastructure/ai/providers/CerebrasProvider";
+import { AIProvider } from "./infrastructure/ai/providers/AIProvider";
+import { MarieEngine } from "./infrastructure/ai/core/MarieEngine";
+import { MarieProgressTracker } from "./infrastructure/ai/core/MarieProgressTracker";
 import { MarieCallbacks, RunTelemetry } from "./domain/marie/MarieTypes";
 import { registerMarieTools } from "./infrastructure/tools/MarieToolDefinitions";
 import { JoyAutomationService } from "./services/JoyAutomationService";
 import { JoyService } from "./services/JoyService";
 import { StringUtils } from "./plumbing/utils/StringUtils";
-import { MarieResponse } from "./infrastructure/ai/MarieResponse";
+import { MarieResponse } from "./infrastructure/ai/core/MarieResponse";
 
 export class Marie {
     private provider: AIProvider | undefined;
@@ -221,7 +221,7 @@ export class Marie {
                 // Send approval request to frontend
                 if (callbacks?.onEvent) {
                     const run = tracker.getRun();
-                    const activeObjective = run.objectives.find(o => o.id === run.activeObjectiveId)?.label;
+                    const activeObjective = run.objectives.find((o: any) => o.id === run.activeObjectiveId)?.label;
 
                     callbacks.onEvent({
                         type: 'approval_request',

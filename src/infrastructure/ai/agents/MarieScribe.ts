@@ -1,10 +1,10 @@
-import { AIProvider } from "./AIProvider";
-import { MarieProgressTracker } from "./MarieProgressTracker";
-import { ConfigService } from "../config/ConfigService";
-import { RunTelemetry } from "../../domain/marie/MarieTypes";
-import { MarieCouncil } from "./MarieCouncil";
-import { MarieMemoryStore } from "../services/MarieMemoryStore";
-import { MarieResponse } from "./MarieResponse";
+import { AIProvider } from "../providers/AIProvider";
+import { MarieProgressTracker } from "../core/MarieProgressTracker";
+import { ConfigService } from "../../config/ConfigService";
+import { RunTelemetry } from "../../../domain/marie/MarieTypes";
+import { MarieCouncil } from "../council/MarieCouncil";
+import { MarieMemoryStore } from "../../services/MarieMemoryStore";
+import { MarieResponse } from "../core/MarieResponse";
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -29,7 +29,7 @@ export class MarieScribe {
         // Metrics & Tool Usage
         let toolStats = "No tools recorded.";
         if (run.toolUsage) {
-            const totalCalls = Object.values(run.toolUsage).reduce((a, b) => a + b, 0);
+            const totalCalls = Object.values(run.toolUsage).reduce((a: any, b: any) => a + b, 0);
             toolStats = Object.entries(run.toolUsage)
                 .map(([k, v]) => `- \`${k}\`: ${v} (${Math.round((v / totalCalls) * 100)}%)`)
                 .join('\n');
@@ -40,14 +40,14 @@ export class MarieScribe {
         if (run.codeStats?.modifiedFiles) {
             const files = Object.entries(run.codeStats.modifiedFiles);
             if (files.length > 0) {
-                const totalAdded = files.reduce((sum, [_, stats]) => sum + stats.added, 0);
-                const totalRemoved = files.reduce((sum, [_, stats]) => sum + stats.removed, 0);
-                codeImpact = `**Total Impact:** ${files.length} files modified (+${totalAdded}, -${totalRemoved} lines).\n\n**Detailed Breakdown**:\n${files.map(([file, stats]) => `- \`${path.basename(file)}\`: +${stats.added}, -${stats.removed}`).join('\n')}`;
+                const totalAdded = files.reduce((sum, [_, stats]: [string, any]) => sum + stats.added, 0);
+                const totalRemoved = files.reduce((sum, [_, stats]: [string, any]) => sum + stats.removed, 0);
+                codeImpact = `**Total Impact:** ${files.length} files modified (+${totalAdded}, -${totalRemoved} lines).\n\n**Detailed Breakdown**:\n${files.map(([file, stats]: [string, any]) => `- \`${path.basename(file)}\`: +${stats.added}, -${stats.removed}`).join('\n')}`;
             }
         }
 
         const metricsTable = `| Metric | Value |\n| :--- | :--- |\n| Duration | ${duration}s |\n| Steps | ${run.steps} |\n| Tool Calls | ${run.tools} |`;
-        const objectives = run.objectives.map(o => {
+        const objectives = run.objectives.map((o: any) => {
             const statusIcon = o.status === 'verified' ? '✅' : (o.status === 'completed' ? '☑️' : '⬜');
             return `- ${statusIcon} **${o.label}**${o.verificationEvidence ? `\n  - **Evidence**: ${o.verificationEvidence}` : ''}`;
         }).join('\n');
@@ -57,7 +57,7 @@ export class MarieScribe {
 
         // Phase 6: Lifetime Wisdom Section
         const mem = MarieMemoryStore.load();
-        const lifetimeWisdom = `### Swarm Persistence\n- **Lifetime Recoveries**: ${mem.recoveryPatterns.length} patterns learned.\n- **Top Tool Accuracy**: ${Object.entries(mem.lifetimeToolStats).sort((a, b) => (b[1].successes / b[1].total) - (a[1].successes / a[1].total)).slice(0, 3).map(([n]) => n).join(', ')}`;
+        const lifetimeWisdom = `### Swarm Persistence\n- **Lifetime Recoveries**: ${mem.recoveryPatterns.length} patterns learned.\n- **Top Tool Accuracy**: ${Object.entries(mem.lifetimeToolStats).sort((a: any, b: any) => (b[1].successes / b[1].total) - (a[1].successes / a[1].total)).slice(0, 3).map(([n]: [string, any]) => n).join(', ')}`;
 
         const prompt = `You are Marie's "Scribe". Write a concise Markdown report summarizing:\n1. **Executive Summary**: Achievements: ${achievements}.\n2. **Objectives**: ${objectives}.\n3. **Metrics**: ${metricsTable}.\n4. **Tool Usage**: ${toolStats}.\n5. **Impact**: ${codeImpact}.\n6. **Council**: ${councilSection}.\n7. **Analytics**: ${sessionAnalytics}.\n8. **Lifetime Wisdom**: ${lifetimeWisdom}.\n\nInstructions: Write a report summarizing executive goals, impact, proof, and council behavior. Include "Next Steps".`;
 
@@ -89,7 +89,8 @@ export class MarieScribe {
                 await MarieMemoryStore.syncRun(
                     this.council.getRecoveryPatterns(),
                     this.council.getToolExecutions(),
-                    { score: score.score, grade: score.grade }
+                    { score: score.score, grade: score.grade },
+                    this.council.getAllIntuition()
                 );
                 tracker.emitEvent({
                     type: 'reasoning',

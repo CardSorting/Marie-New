@@ -1,4 +1,4 @@
-import { MarieCallbacks, MarieStreamEvent, RunTelemetry, ObjectiveStatus, ProgressObjective } from "../../domain/marie/MarieTypes";
+import { MarieCallbacks, MarieStreamEvent, RunTelemetry, ObjectiveStatus, ProgressObjective } from "../../../domain/marie/MarieTypes";
 
 export class MarieProgressTracker {
     constructor(

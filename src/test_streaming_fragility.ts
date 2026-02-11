@@ -1,5 +1,5 @@
 import { StreamTagDetector } from "./plumbing/utils/StreamTagDetector";
-import { OpenRouterStreamParser } from "./infrastructure/ai/OpenRouterStreamParser";
+import { OpenRouterStreamParser } from "./infrastructure/ai/providers/OpenRouterStreamParser";
 
 async function runTests() {
     console.log("Starting Streaming Tests...\n");

@@ -1,8 +1,8 @@
-import { AIProvider, AIStreamEvent } from "./AIProvider";
+import { AIProvider, AIStreamEvent } from "../providers/AIProvider";
 import { MarieProgressTracker } from "./MarieProgressTracker";
-import { ConfigService } from "../config/ConfigService";
-import { ContextManager } from "./ContextManager";
-import { SYSTEM_PROMPT } from "../../prompts";
+import { ConfigService } from "../../config/ConfigService";
+import { ContextManager } from "../context/ContextManager";
+import { SYSTEM_PROMPT } from "../../../prompts";
 import { MarieResponse } from "./MarieResponse";
 
 /**
