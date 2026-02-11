@@ -135,7 +135,7 @@ export class CerebrasProvider implements AIProvider {
             const finalToolUses = Object.values(toolCalls).map(tc => ({
                 id: tc.id,
                 name: tc.name,
-                input: JSON.parse(JsonUtils.repairJson(tc.inputParts.join('')))
+                input: JsonUtils.safeParseJson(tc.inputParts.join(''))
             }));
 
             const blocks: any[] = [];

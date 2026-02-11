@@ -12922,6 +12922,48 @@ var JsonUtils = class {
     return this.repairJsonDetailed(json).repaired;
   }
   /**
+   * LRU cache for repairJson + JSON.parse combined operations.
+   * Prevents redundant string repair and parsing for identical inputs.
+   */
+  static parseCache = /* @__PURE__ */ new Map();
+  static PARSE_CACHE_MAX = 100;
+  /**
+   * Combines repairJson + JSON.parse into a single cached operation.
+   * Returns the parsed object directly. Throws on unrecoverable parse errors.
+   */
+  static safeParseJson(json) {
+    const cached = this.parseCache.get(json);
+    if (cached)
+      return cached.result;
+    const { repaired, wasFixed } = this.repairJsonDetailed(json);
+    const result = JSON.parse(repaired);
+    this.parseCache.set(json, { result, wasFixed });
+    if (this.parseCache.size > this.PARSE_CACHE_MAX) {
+      const firstKey = this.parseCache.keys().next().value;
+      if (firstKey)
+        this.parseCache.delete(firstKey);
+    }
+    return result;
+  }
+  /**
+   * Like safeParseJson but also returns whether repair was needed.
+   */
+  static safeParseJsonDetailed(json) {
+    const cached = this.parseCache.get(json);
+    if (cached)
+      return cached;
+    const { repaired, wasFixed } = this.repairJsonDetailed(json);
+    const result = JSON.parse(repaired);
+    const entry = { result, wasFixed };
+    this.parseCache.set(json, entry);
+    if (this.parseCache.size > this.PARSE_CACHE_MAX) {
+      const firstKey = this.parseCache.keys().next().value;
+      if (firstKey)
+        this.parseCache.delete(firstKey);
+    }
+    return entry;
+  }
+  /**
    * Attempts to extract a tool call from a string that might be wrapped in tags,
    * contains noise, or use non-standard formats.
    */
@@ -13038,7 +13080,7 @@ var JsonUtils = class {
     if (parsed.name && parsed.arguments) {
       return {
         name: parsed.name,
-        input: typeof parsed.arguments === "string" ? JSON.parse(this.repairJson(parsed.arguments)) : parsed.arguments,
+        input: typeof parsed.arguments === "string" ? this.safeParseJson(parsed.arguments) : parsed.arguments,
         id: parsed.id
       };
     }
@@ -13152,7 +13194,7 @@ var AnthropicProvider = class {
     const finalToolUses = Object.values(toolCalls).map((tc) => ({
       id: tc.id,
       name: tc.name,
-      input: JSON.parse(JsonUtils.repairJson(tc.inputParts.join("")))
+      input: JsonUtils.safeParseJson(tc.inputParts.join(""))
     }));
     return {
       role: "assistant",
@@ -13664,7 +13706,7 @@ var OpenRouterProvider = class {
         const toolUses = choice.tool_calls.map((tc) => ({
           id: tc.id,
           name: tc.function.name,
-          input: JSON.parse(JsonUtils.repairJson(tc.function.arguments))
+          input: JsonUtils.safeParseJson(tc.function.arguments)
         }));
         return {
           role: "assistant",
@@ -13718,11 +13760,11 @@ var OpenRouterProvider = class {
         throw new Error("OpenRouter API returned no body.");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let fullContent = "";
-      let fullReasoning = "";
+      const contentParts = [];
+      const reasoningParts = [];
+      const bufferParts = [];
       let toolCalls = {};
       const startTime = Date.now();
-      let buffer = "";
       onUpdate({ type: "run_started", timestamp: startTime });
       onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
       const streamParser = new OpenRouterStreamParser();
@@ -13732,9 +13774,13 @@ var OpenRouterProvider = class {
           if (done)
             break;
           const chunk = decoder.decode(value, { stream: true });
-          buffer += chunk;
+          bufferParts.push(chunk);
+          const buffer = bufferParts.join("");
           const lines = buffer.split("\n");
-          buffer = lines.pop() || "";
+          const remainder = lines.pop() || "";
+          bufferParts.length = 0;
+          if (remainder)
+            bufferParts.push(remainder);
           for (const line of lines) {
             const trimmedLine = line.trim();
             if (!trimmedLine || trimmedLine.startsWith(":"))
@@ -13753,9 +13799,9 @@ var OpenRouterProvider = class {
                   const events = streamParser.processContent(delta.content);
                   for (const event of events) {
                     if (event.type === "content_delta")
-                      fullContent += event.text;
+                      contentParts.push(event.text);
                     if (event.type === "reasoning_delta")
-                      fullReasoning += event.text;
+                      reasoningParts.push(event.text);
                     onUpdate(event);
                   }
                 }
@@ -13764,7 +13810,7 @@ var OpenRouterProvider = class {
                   for (const tc of delta.tool_calls) {
                     const idx = tc.index;
                     if (!toolCalls[idx]) {
-                      toolCalls[idx] = { id: tc.id || "", name: tc.function?.name || "", arguments: "" };
+                      toolCalls[idx] = { id: tc.id || "", name: tc.function?.name || "", argumentsParts: [] };
                     } else {
                       if (tc.id)
                         toolCalls[idx].id = tc.id;
@@ -13772,7 +13818,7 @@ var OpenRouterProvider = class {
                         toolCalls[idx].name += tc.function.name;
                     }
                     if (tc.function?.arguments) {
-                      toolCalls[idx].arguments += tc.function.arguments;
+                      toolCalls[idx].argumentsParts.push(tc.function.arguments);
                       onUpdate({ type: "tool_call_delta", index: idx, id: tc.id, name: tc.function?.name, argumentsDelta: tc.function.arguments });
                     }
                   }
@@ -13796,6 +13842,8 @@ var OpenRouterProvider = class {
       } finally {
         reader.releaseLock();
       }
+      const fullContent = contentParts.join("");
+      const fullReasoning = reasoningParts.join("");
       const finalEvents = streamParser.finalize(fullContent);
       for (const event of finalEvents)
         onUpdate(event);
@@ -13803,13 +13851,20 @@ var OpenRouterProvider = class {
       onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
       const llamaCalls = streamParser.getCollectedToolCalls();
       for (const idx in llamaCalls) {
-        toolCalls[parseInt(idx) + 1e3] = llamaCalls[idx];
+        const call = llamaCalls[idx];
+        toolCalls[parseInt(idx) + 1e3] = {
+          id: call.id,
+          name: call.name,
+          argumentsParts: [call.arguments]
+          // Wrap string as array for consistency
+        };
       }
       const finalToolUses = [];
       for (const idx in toolCalls) {
         const tc = toolCalls[idx];
         try {
-          finalToolUses.push({ id: tc.id, name: tc.name, input: JSON.parse(JsonUtils.repairJson(tc.arguments)) });
+          const args = tc.argumentsParts.join("");
+          finalToolUses.push({ id: tc.id, name: tc.name, input: JsonUtils.safeParseJson(args) });
         } catch (e2) {
         }
       }
@@ -15848,7 +15903,7 @@ var CerebrasProvider = class {
       const finalToolUses = Object.values(toolCalls).map((tc) => ({
         id: tc.id,
         name: tc.name,
-        input: JSON.parse(JsonUtils.repairJson(tc.inputParts.join("")))
+        input: JsonUtils.safeParseJson(tc.inputParts.join(""))
       }));
       const blocks = [];
       if (fullContent)
@@ -16817,56 +16872,56 @@ var MarieToolProcessor = class _MarieToolProcessor {
         }
         return `HALT: Critical protocol or parsing failure in ${name}: ${rawMsg}`;
       }
-      let helpfulMsg = `Error executing ${name}: ${rawMsg}`;
+      const msgParts = [`Error executing ${name}: ${rawMsg}`];
       if (this.council) {
         const toolInput = toolCall.input;
         const filePath = toolInput?.path || toolInput?.targetFile || toolInput?.file;
         if (filePath) {
           const hotspotCount = this.council.getErrorCount(filePath);
           if (hotspotCount >= 2) {
-            helpfulMsg += `
+            msgParts.push(`
 
-\u{1F525} ERROR HOTSPOT: This file (${filePath}) has failed ${hotspotCount} times. Strongly consider a DIFFERENT approach or file.`;
+\u{1F525} ERROR HOTSPOT: This file (${filePath}) has failed ${hotspotCount} times. Strongly consider a DIFFERENT approach or file.`);
             const recentErrors = this.council.getErrorMessages(filePath);
             if (recentErrors.length > 0) {
-              helpfulMsg += `
-\u{1F4CB} Previous errors on this file:`;
+              msgParts.push(`
+\u{1F4CB} Previous errors on this file:`);
               for (const err of recentErrors.slice(-2)) {
-                helpfulMsg += `
-  - ${err}`;
+                msgParts.push(`
+  - ${err}`);
               }
             }
           }
         }
         const flow = this.council.getFlowState();
         if (flow < 30) {
-          helpfulMsg += `
-\u26A0\uFE0F Low flow state (${flow}/100). Simplify your next action.`;
+          msgParts.push(`
+\u26A0\uFE0F Low flow state (${flow}/100). Simplify your next action.`);
         }
         const mood = this.council.getMood();
         if (mood === "CAUTIOUS") {
-          helpfulMsg += `
-\u{1F6E1}\uFE0F Council mood: CAUTIOUS. Read before writing. Verify before acting.`;
+          msgParts.push(`
+\u{1F6E1}\uFE0F Council mood: CAUTIOUS. Read before writing. Verify before acting.`);
         }
       }
       if (rawMsg.includes("ENOENT") || rawMsg.includes("no such file")) {
-        helpfulMsg += `
+        msgParts.push(`
 
-\u{1F4A1} Reflection Hint: The file or directory does not exist. Use 'list_dir' to verify the path or 'grep_search' to locate it.`;
+\u{1F4A1} Reflection Hint: The file or directory does not exist. Use 'list_dir' to verify the path or 'grep_search' to locate it.`);
       } else if (rawMsg.includes("target content not found")) {
-        helpfulMsg += `
+        msgParts.push(`
 
-\u{1F4A1} Reflection Hint: The content you tried to replace wasn't found. Use 'read_file' (without line numbers) to verify the current file content before retrying.`;
+\u{1F4A1} Reflection Hint: The content you tried to replace wasn't found. Use 'read_file' (without line numbers) to verify the current file content before retrying.`);
       } else if (rawMsg.includes("Input is required")) {
-        helpfulMsg += `
+        msgParts.push(`
 
-\u{1F4A1} Reflection Hint: You missed a required argument. Check the tool schema.`;
+\u{1F4A1} Reflection Hint: You missed a required argument. Check the tool schema.`);
       } else {
-        helpfulMsg += `
+        msgParts.push(`
 
-\u{1F4A1} Reflection Hint: Please analyze why this failed and propose a diverse alternative strategy.`;
+\u{1F4A1} Reflection Hint: Please analyze why this failed and propose a diverse alternative strategy.`);
       }
-      return helpfulMsg;
+      return msgParts.join("");
     }
   }
   isTerminalError(toolName, message) {

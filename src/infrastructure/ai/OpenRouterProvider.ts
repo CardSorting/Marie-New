@@ -103,7 +103,7 @@ export class OpenRouterProvider implements AIProvider {
                 const toolUses = choice.tool_calls.map(tc => ({
                     id: tc.id,
                     name: tc.function.name,
-                    input: JSON.parse(JsonUtils.repairJson(tc.function.arguments)),
+                    input: JsonUtils.safeParseJson(tc.function.arguments),
                 }));
                 return {
                     role: "assistant",
@@ -270,7 +270,7 @@ export class OpenRouterProvider implements AIProvider {
                 const tc = toolCalls[idx];
                 try {
                     const args = tc.argumentsParts.join('');
-                    finalToolUses.push({ id: tc.id, name: tc.name, input: JSON.parse(JsonUtils.repairJson(args)) });
+                    finalToolUses.push({ id: tc.id, name: tc.name, input: JsonUtils.safeParseJson(args) });
                 } catch (e) { }
             }
 

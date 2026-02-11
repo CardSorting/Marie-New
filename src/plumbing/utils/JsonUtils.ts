@@ -78,6 +78,54 @@ export class JsonUtils {
     }
 
     /**
+     * LRU cache for repairJson + JSON.parse combined operations.
+     * Prevents redundant string repair and parsing for identical inputs.
+     */
+    private static readonly parseCache = new Map<string, { result: any; wasFixed: boolean }>();
+    private static readonly PARSE_CACHE_MAX = 100;
+
+    /**
+     * Combines repairJson + JSON.parse into a single cached operation.
+     * Returns the parsed object directly. Throws on unrecoverable parse errors.
+     */
+    public static safeParseJson(json: string): any {
+        const cached = this.parseCache.get(json);
+        if (cached) return cached.result;
+
+        const { repaired, wasFixed } = this.repairJsonDetailed(json);
+        const result = JSON.parse(repaired);
+
+        // Cache the result with FIFO eviction
+        this.parseCache.set(json, { result, wasFixed });
+        if (this.parseCache.size > this.PARSE_CACHE_MAX) {
+            const firstKey = this.parseCache.keys().next().value;
+            if (firstKey) this.parseCache.delete(firstKey);
+        }
+
+        return result;
+    }
+
+    /**
+     * Like safeParseJson but also returns whether repair was needed.
+     */
+    public static safeParseJsonDetailed(json: string): { result: any; wasFixed: boolean } {
+        const cached = this.parseCache.get(json);
+        if (cached) return cached;
+
+        const { repaired, wasFixed } = this.repairJsonDetailed(json);
+        const result = JSON.parse(repaired);
+
+        const entry = { result, wasFixed };
+        this.parseCache.set(json, entry);
+        if (this.parseCache.size > this.PARSE_CACHE_MAX) {
+            const firstKey = this.parseCache.keys().next().value;
+            if (firstKey) this.parseCache.delete(firstKey);
+        }
+
+        return entry;
+    }
+
+    /**
      * Attempts to extract a tool call from a string that might be wrapped in tags,
      * contains noise, or use non-standard formats.
      */
@@ -239,7 +287,7 @@ export class JsonUtils {
         if (parsed.name && parsed.arguments) {
             return {
                 name: parsed.name,
-                input: typeof parsed.arguments === 'string' ? JSON.parse(this.repairJson(parsed.arguments)) : parsed.arguments,
+                input: typeof parsed.arguments === 'string' ? this.safeParseJson(parsed.arguments) : parsed.arguments,
                 id: parsed.id
             };
         }
