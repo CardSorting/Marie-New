@@ -6,6 +6,12 @@ import { CodeBlock } from './CodeBlock'
 import { ThinkingIndicator } from './ThinkingIndicator'
 import { DiffViewer } from './DiffViewer'
 import { vscode } from '../utils/vscode'
+import { extractCodeFromInput } from '../utils/parsing'
+import { ReasoningTrace } from './ReasoningTrace'
+import { ObjectiveRoadmap } from './ObjectiveRoadmap'
+import { WalkthroughCard } from './WalkthroughCard'
+import { ClockIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
+import type { StreamStage, ProgressObjective } from '../types'
 
 interface MessageProps {
     role: 'user' | 'marie'
@@ -13,27 +19,21 @@ interface MessageProps {
     variant?: 'default' | 'thinking' | 'tool-call'
     timestamp?: string
     toolName?: string
-    toolInput?: any
+    toolInput?: unknown
     diff?: { old: string, new: string }
     hideMetadata?: boolean
     stream?: {
-        stage: any;
+        stage: StreamStage;
         completionPercent?: number;
         activeFilePath?: string;
         currentStepLabel?: string;
         reasoning?: string;
         activeObjective?: string;
-        objectives?: any[];
+        objectives?: ProgressObjective[];
         elapsedMs?: number;
         waitingForApproval?: boolean;
     }
 }
-
-import { extractCodeFromInput } from '../utils/parsing'
-import { ReasoningTrace } from './ReasoningTrace'
-import { ObjectiveRoadmap } from './ObjectiveRoadmap'
-import { WalkthroughCard } from './WalkthroughCard'
-import { ClockIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 
 export function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff, hideMetadata, stream }: MessageProps) {
     const senderName = role === 'marie' ? 'Marie' : 'You';
@@ -189,7 +189,7 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                             <ReactMarkdown
                                 remarkPlugins={[remarkGfm]}
                                 components={{
-                                    code({ node, inline, className, children, ...props }: any) {
+                                    code({ inline, className, children, ...props }: React.HTMLAttributes<HTMLElement> & { inline?: boolean }) {
                                         const match = /language-(\w+)/.exec(className || '')
                                         return !inline && match ? (
                                             <CodeBlock
@@ -202,17 +202,17 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                                             </code>
                                         )
                                     },
-                                    a({ node, children, href, ...props }: any) {
+                                    a({ children, href, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
                                         const isFileLink = href?.startsWith('/') || href?.includes('.');
                                         const handleLinkClick = (e: React.MouseEvent) => {
-                                            if (isFileLink) {
+                                            if (isFileLink && href) {
                                                 e.preventDefault();
                                                 vscode.postMessage({ type: 'openFile', value: href });
                                             }
                                         };
                                         return (
                                             <a
-                                                href={href}
+                                                href={href || '#'}
                                                 onClick={handleLinkClick}
                                                 className={isFileLink ? 'file-link' : ''}
                                                 {...props}

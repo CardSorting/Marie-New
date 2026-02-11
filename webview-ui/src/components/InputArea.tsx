@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type KeyboardEvent } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, type KeyboardEvent } from 'react';
 import { SendIcon, StopIcon } from '../plumbing/ui/Icons';
 
 interface InputAreaProps {
@@ -14,6 +14,7 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
     const [showSuggestions, setShowSuggestions] = useState(false);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
+    const prevInputRef = useRef(input);
 
     const commands = [
         { name: '/clear', description: 'Clear the current chat history' },
@@ -23,7 +24,7 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
     const filteredCommands = commands.filter(c => c.name.startsWith(input.toLowerCase()));
 
     // Auto-resize textarea
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (textareaRef.current) {
             textareaRef.current.style.height = 'auto';
             textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
@@ -31,11 +32,18 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
     }, [input]);
 
     useEffect(() => {
-        if (input === '/') {
-            setShowSuggestions(true);
-            setSelectedIndex(0);
-        } else if (showSuggestions && !input.startsWith('/')) {
-            setShowSuggestions(false);
+        // Check if input changed from previous render
+        if (input !== prevInputRef.current) {
+            prevInputRef.current = input;
+            // Use microtask to avoid direct setState during render
+            if (input === '/') {
+                queueMicrotask(() => {
+                    setShowSuggestions(true);
+                    setSelectedIndex(0);
+                });
+            } else if (showSuggestions && !input.startsWith('/')) {
+                queueMicrotask(() => setShowSuggestions(false));
+            }
         }
     }, [input, showSuggestions]);
 

@@ -7,8 +7,8 @@ import type { WebviewToExtensionMessage } from '../types';
 
 interface VSCodeAPI {
     postMessage(message: WebviewToExtensionMessage): void;
-    getState(): any;
-    setState(state: any): void;
+    getState<T = unknown>(): T | undefined;
+    setState<T = unknown>(state: T): void;
 }
 
 declare global {
@@ -34,9 +34,9 @@ class VSCode implements VSCodeAPI {
         } else {
             // Mock for development in browser
             this.api = {
-                postMessage: (msg: any) => console.log('VSCode Mock postMessage:', msg),
-                getState: () => ({}),
-                setState: (state: any) => console.log('VSCode Mock setState:', state)
+                postMessage: (msg: WebviewToExtensionMessage) => console.log('VSCode Mock postMessage:', msg),
+                getState: <T>() => undefined as T | undefined,
+                setState: (state: unknown) => console.log('VSCode Mock setState:', state)
             };
         }
     }
@@ -52,11 +52,11 @@ class VSCode implements VSCodeAPI {
         this.api.postMessage(message);
     }
 
-    public getState(): any {
+    public getState<T = unknown>(): T | undefined {
         return this.api.getState();
     }
 
-    public setState(state: any): void {
+    public setState<T = unknown>(state: T): void {
         this.api.setState(state);
     }
 }

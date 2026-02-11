@@ -1,0 +1,95 @@
+import type { SetStateAction, Dispatch, MutableRefObject } from 'react';
+import type {
+    MessageType,
+    MarieStatus,
+    Settings,
+    StreamStage,
+    ProgressUpdatePayload,
+    CheckpointPayload,
+    ProgressObjective,
+    JoyZone,
+    ApprovalRequestPayload
+} from '../../types';
+
+/**
+ * Helper type for state setters from React.
+ */
+export type StateSetter<T> = Dispatch<SetStateAction<T>>;
+
+/**
+ * Context passed to all message handlers containing setters and actions.
+ * This provides a consistent interface for all handlers.
+ */
+export interface HandlerContext {
+    // Chat state setters
+    setMessages: StateSetter<MessageType[]>;
+    setMarieStatus: StateSetter<MarieStatus>;
+    setSettings: StateSetter<Settings>;
+    setSessions: StateSetter<{ id: string; title: string; lastModified: number; isPinned?: boolean }[]>;
+    setCurrentSessionId: StateSetter<string | null>;
+    setActiveFile: StateSetter<string>;
+
+    // Stream state setters
+    setStreamStage: StateSetter<StreamStage>;
+    setCurrentStepLabel: StateSetter<string>;
+    setStreamStartedAt: StateSetter<number | null>;
+    setStepCount: StateSetter<number>;
+    setToolCount: StateSetter<number>;
+    setReasoning: StateSetter<string>;
+    setTokenUsage: StateSetter<{ inputTokens?: number; outputTokens?: number; totalTokens?: number; reasoningTokens?: number } | null>;
+    setProgressObjectives: StateSetter<ProgressObjective[]>;
+    setActiveObjectiveId: StateSetter<string | undefined>;
+    setCompletionPercent: StateSetter<number>;
+    setProgressContext: StateSetter<string>;
+    setAchievements: StateSetter<string[]>;
+    setCheckpoint: StateSetter<CheckpointPayload | null>;
+    setRunError: StateSetter<string | null>;
+    setActiveFilePath: StateSetter<string | undefined>;
+
+    // Garden state setters
+    setCurrentZone: StateSetter<JoyZone>;
+    setJoyScore: StateSetter<number>;
+    setProjectHealth: StateSetter<unknown>;
+    setLifecycleStage: StateSetter<'sprout' | 'bloom' | 'compost' | undefined>;
+    setRitualComplete: StateSetter<boolean>;
+    setPassHistory: StateSetter<Array<{ pass: number; summary: string; reflection: string }>>;
+    setGardenMetrics: StateSetter<{ cherishedFiles: string[]; releasedDebtCount: number }>;
+
+    // File/tidying setters
+    setLettingGoFile: StateSetter<{ fullPath: string; fileName?: string; lines?: number } | null>;
+    setSproutingFile: StateSetter<{ fileName: string; suggestedPath?: string } | null>;
+
+    // Model/approval setters
+    setApprovalRequest: StateSetter<ApprovalRequestPayload | null>;
+    setAvailableModels: StateSetter<{ id: string; name: string }[]>;
+    setIsLoadingModels: StateSetter<boolean>;
+
+    // Actions
+    triggerSparkles: () => void;
+    showToast: (message: string) => void;
+    confirmClearSession: () => void;
+
+    // Utilities
+    getCurrentTime: () => string;
+}
+
+/**
+ * Utility type for handler functions.
+ * Each handler receives the message value and the handler context.
+ */
+export type MessageHandler<T = unknown> = (value: T, ctx: HandlerContext) => void;
+
+/**
+ * Type for throttled handlers that need to manage their own buffering/timing.
+ */
+export interface ThrottledHandlerConfig {
+    bufferRef: MutableRefObject<ProgressUpdatePayload | null>;
+    timerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
+}
+
+/**
+ * Extended context for handlers that need throttling.
+ */
+export interface ThrottledHandlerContext extends HandlerContext {
+    throttled: ThrottledHandlerConfig;
+}

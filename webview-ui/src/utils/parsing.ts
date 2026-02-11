@@ -81,36 +81,45 @@ export function parsePartialJson(input: string, keyToExtract: string): string | 
     return null;
 }
 
-export function extractCodeFromInput(toolName: string, input: any): { code: string, language: string, fileName?: string } | null {
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null;
+}
+
+export function extractCodeFromInput(toolName: string, input: unknown): { code: string, language: string, fileName?: string } | null {
     if (!input) return null;
     const isString = typeof input === 'string';
 
     let code = "";
     let fileName = "";
 
-    if (!isString) {
+    if (!isString && isRecord(input)) {
         // Already parsed object
-        fileName = input.path || "";
-        if (toolName === 'write_file' || toolName === 'write_to_file') code = input.content;
-        else if (toolName === 'replace_in_file') code = input.replace;
+        fileName = typeof input.path === 'string' ? input.path : "";
+        if (toolName === 'write_file' || toolName === 'write_to_file') {
+            code = typeof input.content === 'string' ? input.content : '';
+        }
+        else if (toolName === 'replace_in_file') {
+            code = typeof input.replace === 'string' ? input.replace : '';
+        }
     } else {
         // Streaming string - use robust parser
-        const pathVal = parsePartialJson(input, 'path');
+        const rawInput = typeof input === 'string' ? input : '';
+        const pathVal = parsePartialJson(rawInput, 'path');
         if (pathVal) fileName = pathVal;
 
         if (toolName === 'write_file' || toolName === 'write_to_file') {
             // Try robust parser first
-            const contentVal = parsePartialJson(input, 'content');
+            const contentVal = parsePartialJson(rawInput, 'content');
             if (contentVal !== null) {
                 code = contentVal;
             } else {
                 // Fallback to regex if specific parser fails or structure is very weird
                 const regex = /"content"\s*:\s*"((?:[^"\\]|\\.)*)/s;
-                const match = input.match(regex);
+                const match = rawInput.match(regex);
                 if (match) code = match[1].replace(/\\n/g, '\n').replace(/\\"/g, '"');
             }
         } else if (toolName === 'replace_in_file') {
-            const replaceVal = parsePartialJson(input, 'replace');
+            const replaceVal = parsePartialJson(rawInput, 'replace');
             if (replaceVal !== null) {
                 code = replaceVal;
             }

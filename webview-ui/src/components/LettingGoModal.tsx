@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useLayoutEffect, useState, useRef, useCallback } from 'react';
 import './LettingGoModal.css';
 
 interface LettingGoModalProps {
@@ -19,8 +19,8 @@ export const LettingGoModal: React.FC<LettingGoModalProps> = ({ fileName, lines,
     const requestRef = useRef<number | undefined>(undefined);
     const startTimeRef = useRef<number | undefined>(undefined);
 
-    useEffect(() => {
-        setIsVisible(true);
+    useLayoutEffect(() => {
+        queueMicrotask(() => setIsVisible(true));
     }, []);
 
     const getFileTypeMessage = () => {
@@ -37,16 +37,6 @@ export const LettingGoModal: React.FC<LettingGoModalProps> = ({ fileName, lines,
         return "A mighty foundation, now ready to rest.";
     };
 
-    const handleMouseDown = () => {
-        setIsHolding(true);
-        startTimeRef.current = Date.now();
-        requestRef.current = requestAnimationFrame(animateProgress);
-    };
-
-    const handleMouseUp = () => {
-        stopHolding();
-    };
-
     const stopHolding = () => {
         setIsHolding(false);
         setProgress(0);
@@ -55,26 +45,35 @@ export const LettingGoModal: React.FC<LettingGoModalProps> = ({ fileName, lines,
         }
     };
 
-    // Auto-complete if held long enough
-    const animateProgress = () => {
-        if (!startTimeRef.current) return;
-        const elapsed = Date.now() - startTimeRef.current;
-        const newProgress = Math.min((elapsed / HOLD_DURATION) * 100, 100);
+    // Define animation function inside useCallback to avoid render-phase ref updates
+    const handleMouseDown = useCallback(() => {
+        setIsHolding(true);
+        startTimeRef.current = Date.now();
 
-        setProgress(newProgress);
+        // Define the animation loop as a nested function
+        const animate = () => {
+            if (!startTimeRef.current) return;
+            const elapsed = Date.now() - startTimeRef.current;
+            const newProgress = Math.min((elapsed / HOLD_DURATION) * 100, 100);
 
-        if (newProgress < 100) {
-            requestRef.current = requestAnimationFrame(animateProgress);
-        } else {
-            handleComplete();
-        }
-    };
+            setProgress(newProgress);
 
-    const handleComplete = () => {
-        setIsDissolving(true); // Trigger exit animation
-        setTimeout(() => {
-            onConfirm();
-        }, 800); // Wait for dissolve animation
+            if (newProgress < 100) {
+                requestRef.current = requestAnimationFrame(animate);
+            } else {
+                // Complete the action
+                setIsDissolving(true);
+                setTimeout(() => {
+                    onConfirm();
+                }, 800);
+            }
+        };
+
+        requestRef.current = requestAnimationFrame(animate);
+    }, [onConfirm]);
+
+    const handleMouseUp = () => {
+        stopHolding();
     };
 
     const handleCancel = () => {

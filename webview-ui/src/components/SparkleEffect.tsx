@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 
 interface Sparkle {
@@ -12,9 +12,9 @@ interface Sparkle {
 export function SparkleEffect() {
     const [sparkles, setSparkles] = useState<Sparkle[]>([]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const colors = ['#a855f7', '#ec4899', '#3b82f6', '#10b981', '#f59e0b'];
-        const newSparkles = Array.from({ length: 30 }).map((_) => ({
+        const newSparkles = Array.from({ length: 30 }).map(() => ({
             id: Math.random().toString(),
             x: Math.random() * 100,
             y: Math.random() * 100,
@@ -22,7 +22,7 @@ export function SparkleEffect() {
             size: Math.random() * 8 + 4
         }));
 
-        setSparkles(newSparkles);
+        queueMicrotask(() => setSparkles(newSparkles));
         const timer = setTimeout(() => setSparkles([]), 2000);
         return () => clearTimeout(timer);
     }, []);

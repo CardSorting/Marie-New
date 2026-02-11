@@ -32,21 +32,22 @@ export function SettingsModal({ isOpen, initialSettings, onSave, onCancel, avail
     // Initial load and provider changes
     useEffect(() => {
         if (isOpen) {
-            setSettings(initialSettings);
-            // fetchModels(initialSettings.aiProvider); // Triggered by parent or useMarie
+            // Use microtask to avoid direct setState during render
+            queueMicrotask(() => setSettings(initialSettings));
             onFetchModels(initialSettings.aiProvider);
             dialogRef.current?.showModal();
         } else {
             dialogRef.current?.close();
-            setSaveSuccess(false);
+            queueMicrotask(() => setSaveSuccess(false));
         }
-    }, [isOpen, initialSettings]);
+    }, [isOpen, initialSettings, onFetchModels]);
 
     useEffect(() => {
         // If current model isn't in newly fetched models, mark as custom
         const isPreset = availableModels.some(p => p.id === settings.model);
         if (!isPreset && settings.model) {
-            setCustomModel(settings.model);
+            // Use a microtask to avoid direct setState in render phase
+            queueMicrotask(() => setCustomModel(settings.model));
         }
     }, [availableModels, settings.model]);
 

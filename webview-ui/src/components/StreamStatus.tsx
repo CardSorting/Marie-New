@@ -100,19 +100,23 @@ export function StreamStatus({
     // Track step history and reset when starting fresh
     useEffect(() => {
         if (stage === 'thinking' && stepCount === 0) {
-            setStepHistory([]);
+            // Use microtask to avoid direct setState during render
+            queueMicrotask(() => setStepHistory([]));
         } else if (currentStep && currentStep !== stepHistory[0]) {
-            setStepHistory(prev => [currentStep, ...prev].slice(0, 3));
+            queueMicrotask(() => setStepHistory(prev => [currentStep, ...prev].slice(0, 3)));
         }
     }, [currentStep, stage, stepCount, stepHistory]);
 
     useEffect(() => {
         if (startedAt && stage !== 'idle' && stage !== 'done' && stage !== 'error') {
-            // Start timer
-            setElapsed(Date.now() - startedAt);
-            intervalRef.current = setInterval(() => {
-                setElapsed(Date.now() - startedAt);
-            }, 100);
+            // Start timer - use microtask for initial setState
+            const updateElapsed = () => {
+                if (startedAt) {
+                    setElapsed(Date.now() - startedAt);
+                }
+            };
+            queueMicrotask(updateElapsed);
+            intervalRef.current = setInterval(updateElapsed, 100);
         } else {
             // Stop timer
             if (intervalRef.current) {

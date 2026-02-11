@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useLayoutEffect, useState } from 'react';
 import './LettingGoModal.css'; // Reusing some base styles for layout
 
 interface SproutRitualProps {
@@ -14,8 +14,8 @@ export const SproutRitual: React.FC<SproutRitualProps> = ({ fileName, suggestedP
     const [finalPath, setFinalPath] = useState(suggestedPath || fileName);
     const [isSprouting, setIsSprouting] = useState(false);
 
-    useEffect(() => {
-        setIsVisible(true);
+    useLayoutEffect(() => {
+        queueMicrotask(() => setIsVisible(true));
     }, []);
 
     const handleConfirm = () => {

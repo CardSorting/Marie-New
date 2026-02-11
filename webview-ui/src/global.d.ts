@@ -1,9 +1,11 @@
 export { };
 
+interface VSCodeAPI {
+    postMessage: (message: unknown) => void;
+    getState: () => unknown;
+    setState: (state: unknown) => void;
+}
+
 declare global {
-    const vscode: {
-        postMessage: (message: any) => void;
-        getState: () => any;
-        setState: (state: any) => void;
-    };
+    const vscode: VSCodeAPI;
 }

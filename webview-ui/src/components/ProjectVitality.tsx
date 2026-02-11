@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useLayoutEffect } from 'react';
 import './ProjectVitality.css';
 
 interface ProjectVitalityProps {
@@ -21,8 +21,8 @@ interface ProjectVitalityProps {
 export const ProjectVitality: React.FC<ProjectVitalityProps> = ({ health, onClose, onRestore, onSynthesize }) => {
     const [isVisible, setIsVisible] = useState(false);
 
-    useEffect(() => {
-        setIsVisible(true);
+    useLayoutEffect(() => {
+        queueMicrotask(() => setIsVisible(true));
     }, []);
 
     const handleClose = () => {

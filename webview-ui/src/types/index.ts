@@ -93,17 +93,17 @@ export type WebviewToExtensionMessage =
     | { type: 'foldCode' }
     | { type: 'openFile'; value: string }
     | { type: 'showDiff'; value: { modified: string; fileName: string } }
-    | { command: 'executeTool'; tool: string; args: any }; // Legacy format support or standardization?
+    | { command: 'executeTool'; tool: string; args: unknown }; // Legacy format support or standardization?
 
 export interface ChatState {
     messages: MessageType[];
     marieStatus: MarieStatus;
     toasts: ToastType[];
-    sessions: any[];
+    sessions: Array<{ id: string; title: string; lastModified: number; isPinned?: boolean }>;
     currentSessionId: string | null;
     activeFile: string;
-    lettingGoFile: any | null;
-    sproutingFile: any | null;
+    lettingGoFile: { fullPath: string; fileName?: string; lines?: number } | null;
+    sproutingFile: { fileName: string; suggestedPath?: string } | null;
     availableModels: { id: string; name: string }[];
     isLoadingModels: boolean;
     approvalRequest: ApprovalRequestPayload | null;
@@ -120,7 +120,7 @@ export interface UIState {
 
 export interface GardenState {
     joyScore: number;
-    projectHealth: any | null;
+    projectHealth: any;
     currentZone: JoyZone;
     achievements: string[];
     lifecycleStage: 'sprout' | 'bloom' | 'compost' | undefined;
@@ -136,7 +136,7 @@ export interface StreamState {
     toolCount: number;
     reasoning: string;
     currentStepLabel: string;
-    tokenUsage: any | null;
+    tokenUsage: { inputTokens?: number; outputTokens?: number; totalTokens?: number; reasoningTokens?: number } | null;
     progressObjectives: ProgressObjective[];
     activeObjectiveId: string | undefined;
     completionPercent: number;

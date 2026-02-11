@@ -5,11 +5,51 @@ import { ConfirmationModal } from './ConfirmationModal';
 import { SettingsModal } from './SettingsModal';
 import { SproutRitual } from './SproutRitual';
 import { ProjectVitality } from './ProjectVitality';
+import type { Settings } from '../types';
+
+interface UIState {
+    sproutingFile: { fileName: string; suggestedPath?: string } | null;
+    setSproutingFile: (file: { fileName: string; suggestedPath?: string } | null) => void;
+    isVitalityOpen: boolean;
+    setIsVitalityOpen: (open: boolean) => void;
+    setLettingGoFile: (file: null) => void;
+    isClearModalOpen: boolean;
+    setIsClearModalOpen: (open: boolean) => void;
+    isSettingsOpen: boolean;
+    setIsSettingsOpen: (open: boolean) => void;
+    triggerSparkles: () => void;
+}
+
+interface AppState {
+    sproutingFile: { fileName: string; suggestedPath?: string } | null;
+    projectHealth: {
+        average: number;
+        log: { id: string; description: string; timestamp: number }[];
+        clutterCount: number;
+        joyfulFiles: number;
+        plumbingFiles: number;
+        zoningViolations: number;
+        migrationAlerts?: { file: string; reason: string }[];
+        clusteringAlerts?: { zone: string; fileCount: number; suggestedClusters: string[]; reason: string }[];
+        isJoyful?: boolean;
+    } | null;
+    lettingGoFile: { fullPath: string; fileName?: string; lines?: number } | null;
+    settings: Settings;
+    availableModels: { id: string; name: string }[];
+    isLoadingModels: boolean;
+}
+
+interface Actions {
+    handleLettingGoConfirm: () => void;
+    confirmClearSession: () => void;
+    handleSaveSettings: (settings: Settings) => void;
+    fetchModels: (provider: 'anthropic' | 'openrouter' | 'cerebras') => void;
+}
 
 interface ModalLayerProps {
-    ui: any;
-    state: any;
-    actions: any;
+    ui: UIState;
+    state: AppState;
+    actions: Actions;
 }
 
 export const ModalLayer: React.FC<ModalLayerProps> = ({ ui, state, actions }) => {
@@ -59,7 +99,7 @@ export const ModalLayer: React.FC<ModalLayerProps> = ({ ui, state, actions }) =>
             )}
 
             {/* Letting Go Ritual Modal */}
-            {state.lettingGoFile && (
+            {state.lettingGoFile && state.lettingGoFile.fileName && state.lettingGoFile.lines !== undefined && (
                 <LettingGoModal
                     fileName={state.lettingGoFile.fileName}
                     lines={state.lettingGoFile.lines}

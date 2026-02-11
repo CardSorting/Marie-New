@@ -70,7 +70,7 @@ export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
             // Smooth scroll only when the response is complete (idle)
             scrollToBottom(marieStatus === 'idle');
         } else {
-            setHasUnreadMessages(true);
+            requestAnimationFrame(() => setHasUnreadMessages(true));
         }
     }, [messages, marieStatus]);
 

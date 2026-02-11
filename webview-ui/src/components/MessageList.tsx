@@ -1,12 +1,15 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Message } from './Message';
 import { WelcomeScreen } from './WelcomeScreen';
-import type { MessageType, MarieStatus } from '../types';
+import type { MessageType, MarieStatus, StreamState } from '../types';
 
 interface MessageListProps {
     messages: MessageType[];
     marieStatus: MarieStatus;
-    stream: any;
+    stream: StreamState & {
+        elapsedMs?: number;
+        waitingForApproval?: boolean;
+    };
     messagesListRef: React.RefObject<HTMLDivElement | null>;
     messagesEndRef: React.RefObject<HTMLDivElement | null>;
     handleScroll: (e: React.UIEvent<HTMLDivElement>) => void;
@@ -32,6 +35,24 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
     // Optimistic working state: if marieStatus is 'thinking', we are working even if stream hasn't started
     const isMarieWorking = (marieStatus !== 'idle' && stream.streamStage !== 'done') || marieStatus === 'thinking';
 
+    const getActiveStream = (isLast: boolean, role: MessageType['role']) => {
+        if (!(isLast && isMarieWorking && role === 'marie')) {
+            return undefined;
+        }
+
+        return {
+            stage: stream.streamStage,
+            completionPercent: stream.completionPercent,
+            activeFilePath: stream.activeFilePath,
+            currentStepLabel: stream.currentStepLabel,
+            reasoning: stream.reasoning,
+            activeObjective: stream.progressObjectives.find((o: { id: string }) => o.id === stream.activeObjectiveId)?.label,
+            objectives: stream.progressObjectives,
+            elapsedMs: stream.elapsedMs,
+            waitingForApproval: stream.waitingForApproval
+        };
+    };
+
     return (
         <div
             className={`messages-list ${hasUnreadMessages ? 'has-unread-pulse' : ''}`}
@@ -46,24 +67,7 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
                         const isLast = i === messages.length - 1;
                         const prevMsg = i > 0 ? messages[i - 1] : null;
                         const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && prevMsg.variant !== 'tool-call' && msg.variant !== 'tool-call');
-
-                        // Memoize activeStream computation to avoid recalculating on every render
-                        const activeStream = useMemo(() => {
-                            if (!(isLast && isMarieWorking && msg.role === 'marie')) {
-                                return undefined;
-                            }
-                            return {
-                                stage: stream.streamStage,
-                                completionPercent: stream.completionPercent,
-                                activeFilePath: stream.activeFilePath,
-                                currentStepLabel: stream.currentStepLabel,
-                                reasoning: stream.reasoning,
-                                activeObjective: stream.progressObjectives.find((o: any) => o.id === stream.activeObjectiveId)?.name,
-                                objectives: stream.progressObjectives,
-                                elapsedMs: stream.elapsedMs,
-                                waitingForApproval: stream.waitingForApproval
-                            };
-                        }, [isLast, isMarieWorking, msg.role, stream]);
+                        const activeStream = getActiveStream(isLast, msg.role);
 
                         return (
                             <Message
@@ -92,7 +96,7 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
                                 activeFilePath: stream.activeFilePath,
                                 currentStepLabel: stream.currentStepLabel,
                                 reasoning: stream.reasoning,
-                                activeObjective: stream.progressObjectives.find((o: any) => o.id === stream.activeObjectiveId)?.name,
+                                activeObjective: stream.progressObjectives.find((o: { id: string }) => o.id === stream.activeObjectiveId)?.label,
                                 objectives: stream.progressObjectives,
                                 elapsedMs: stream.elapsedMs,
                                 waitingForApproval: stream.waitingForApproval

@@ -1,14 +1,23 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { CodeBlock } from './CodeBlock';
 import { DiffViewer } from './DiffViewer';
 import { CheckIcon, CrossIcon } from '../plumbing/ui/Icons';
 import { Sparkles, Files, Terminal, Search, Zap, AlertTriangle, Command } from 'lucide-react';
 import './ApprovalRequest.css';
 
+interface ToolInput {
+    path?: string;
+    targetFile?: string;
+    target_file?: string;
+    command?: string;
+    query?: string;
+    [key: string]: unknown;
+}
+
 interface ApprovalRequestProps {
     requestId: string;
     toolName: string;
-    toolInput: any;
+    toolInput: ToolInput;
     reasoning?: string;
     activeObjective?: string;
     diff?: { old: string, new: string };
@@ -21,15 +30,15 @@ export function ApprovalRequest({ requestId, toolName, toolInput, reasoning, act
     const [isHoveringAction, setIsHoveringAction] = useState(false);
     const [isHoveringAllow, setIsHoveringAllow] = useState(false);
 
-    const handleApprove = () => {
+    const handleApprove = useCallback(() => {
         setResponded('approved');
         onRespond(requestId, true);
-    };
+    }, [requestId, onRespond]);
 
-    const handleDeny = () => {
+    const handleDeny = useCallback(() => {
         setResponded('denied');
         onRespond(requestId, false);
-    };
+    }, [requestId, onRespond]);
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -39,7 +48,7 @@ export function ApprovalRequest({ requestId, toolName, toolInput, reasoning, act
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [responded, requestId]);
+    }, [responded, handleApprove, handleDeny]);
 
     const toolMeta = useMemo(() => {
         const isFile = ['write_file', 'replace_in_file', 'read_file', 'delete_file', 'multi_replace_file_content'].includes(toolName);

@@ -43,8 +43,6 @@ export function SessionList({
     const [editingId, setEditingId] = useState<string | null>(null);
     const [editValue, setEditValue] = useState('');
 
-    if (!isOpen) return null;
-
     const filteredSessions = useMemo(() => {
         return sessions.filter(s =>
             s.title.toLowerCase().includes(searchQuery.toLowerCase())
@@ -80,6 +78,8 @@ export function SessionList({
 
         return groups;
     }, [filteredSessions]);
+
+    if (!isOpen) return null;
 
     const handleStartRename = (e: React.MouseEvent, session: Session) => {
         e.stopPropagation();

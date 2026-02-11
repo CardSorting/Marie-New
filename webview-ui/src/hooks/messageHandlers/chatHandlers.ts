@@ -1,0 +1,226 @@
+import type { MessageType } from '../../types';
+import type { HandlerContext } from './types';
+
+interface ResponseMessage {
+    value: string;
+}
+
+interface StreamUpdateMessage {
+    value: string;
+}
+
+interface SessionLoadedMessage {
+    role: 'user' | 'marie';
+    content?: unknown;
+    toolName?: string;
+    toolInput?: unknown;
+    diff?: { old: string; new: string };
+}
+
+interface ToolCallMessage {
+    name: string;
+    input: unknown;
+    diff?: { old: string; new: string };
+}
+
+interface ToolDeltaMessage {
+    name?: string;
+    inputDelta: string;
+}
+
+/**
+ * Handles final response messages from the extension.
+ * Finalizes streaming messages or creates new message entries.
+ */
+export function handleOnResponse(
+    message: ResponseMessage,
+    ctx: HandlerContext
+): void {
+    const { setMarieStatus, setStreamStage, setCurrentStepLabel, setMessages, triggerSparkles, getCurrentTime } = ctx;
+    const { value } = message;
+
+    setMarieStatus('idle');
+    setStreamStage('done');
+    setCurrentStepLabel('Completed');
+
+    setMessages((prev: MessageType[]) => {
+        const lastMsg = prev[prev.length - 1];
+        // If we have a streaming message, finalize it
+        if (lastMsg && lastMsg.role === 'marie') {
+            return [
+                ...prev.slice(0, -1),
+                {
+                    ...lastMsg,
+                    text: value,
+                    timestamp: getCurrentTime()
+                }
+            ];
+        }
+        // Fallback if no stream occurred
+        return [...prev, {
+            role: 'marie',
+            text: value,
+            timestamp: getCurrentTime()
+        }];
+    });
+
+    // Trigger sparkles for short or successful responses
+    if (value.includes('✓') || value.includes('✨') || value.length < 50) {
+        triggerSparkles();
+    }
+}
+
+/**
+ * Handles streaming updates from the extension.
+ * Appends chunks to existing streaming messages or creates new ones.
+ */
+export function handleOnStreamUpdate(
+    message: StreamUpdateMessage,
+    ctx: HandlerContext
+): void {
+    const { setMarieStatus, setMessages, getCurrentTime } = ctx;
+    const { value: chunk } = message;
+
+    setMarieStatus('responding');
+
+    setMessages((prev: MessageType[]) => {
+        const lastMsg = prev[prev.length - 1];
+        if (lastMsg && lastMsg.role === 'marie') {
+            return [
+                ...prev.slice(0, -1),
+                { ...lastMsg, text: lastMsg.text + chunk }
+            ];
+        } else {
+            return [...prev, {
+                role: 'marie',
+                text: chunk,
+                timestamp: getCurrentTime()
+            }];
+        }
+    });
+}
+
+/**
+ * Handles loaded session data from the extension.
+ * Transforms backend message format to UI message format.
+ */
+export function handleOnSessionLoaded(
+    message: { value: SessionLoadedMessage[] },
+    ctx: HandlerContext
+): void {
+    const { setMessages, setMarieStatus, triggerSparkles, getCurrentTime } = ctx;
+
+    const loadedMessages: MessageType[] = message.value.map((m) => {
+        let text = '';
+        let variant: 'tool-call' | undefined = undefined;
+        let toolName = m.toolName;
+        let toolInput = m.toolInput;
+        const diff = m.diff;
+
+        if (Array.isArray(m.content)) {
+            // Handle complex content blocks
+            const textBlock = m.content.find((c: { type: string; text?: string }) => c.type === 'text');
+            if (textBlock) {
+                text = textBlock.text ?? '';
+            }
+
+            const toolUseBlock = m.content.find((c: { type: string; name?: string; input?: unknown }) => c.type === 'tool_use');
+            if (toolUseBlock) {
+                variant = 'tool-call';
+                toolName = toolUseBlock.name;
+                toolInput = toolUseBlock.input;
+            }
+        } else {
+            // Handle simple string content
+            text = (m.content as string) || '';
+            if (m.role === 'marie' && !text) {
+                variant = 'tool-call';
+            }
+        }
+
+        return {
+            role: m.role,
+            text,
+            timestamp: getCurrentTime(),
+            variant,
+            toolName,
+            toolInput,
+            diff
+        };
+    });
+
+    setMessages(loadedMessages);
+    setMarieStatus('idle');
+    triggerSparkles();
+}
+
+/**
+ * Handles tool call notifications from the extension.
+ * Creates tool-call message entries.
+ */
+export function handleOnToolCall(
+    message: { value: ToolCallMessage },
+    ctx: HandlerContext
+): void {
+    const { setToolCount, setMessages, getCurrentTime } = ctx;
+    const tool = message.value;
+
+    setToolCount((prev: number) => prev + 1);
+    setMessages((prev: MessageType[]) => [...prev, {
+        role: 'marie',
+        text: '', // Tool calls don't need text
+        timestamp: getCurrentTime(),
+        variant: 'tool-call',
+        toolName: tool.name,
+        toolInput: tool.input,
+        diff: tool.diff
+    }]);
+}
+
+/**
+ * Handles tool delta (streaming tool input) updates.
+ * Updates existing tool-call messages or creates new ones.
+ */
+export function handleOnToolDelta(
+    message: { value: ToolDeltaMessage },
+    ctx: HandlerContext
+): void {
+    const { setMessages, getCurrentTime } = ctx;
+    const delta = message.value;
+
+    setMessages((prev: MessageType[]) => {
+        const lastMsg = prev[prev.length - 1];
+
+        // If the last message is marie's, update it. If not, create a placeholder.
+        if (lastMsg && lastMsg.role === 'marie') {
+            // Update existing tool-call or transition thinking bubble
+            const isTargetMsg = lastMsg.variant === 'tool-call' &&
+                (lastMsg.toolName === delta.name || !lastMsg.toolName);
+
+            if (isTargetMsg) {
+                return [
+                    ...prev.slice(0, -1),
+                    {
+                        ...lastMsg,
+                        variant: 'tool-call',
+                        toolName: delta.name || lastMsg.toolName,
+                        toolInput: (lastMsg.toolInput || '') + delta.inputDelta
+                    }
+                ];
+            }
+        }
+
+        // If we fall through, this is the very first delta of a new tool call sequence
+        return [
+            ...prev,
+            {
+                role: 'marie',
+                variant: 'tool-call',
+                toolName: delta.name,
+                toolInput: delta.inputDelta,
+                text: '',
+                timestamp: getCurrentTime()
+            }
+        ];
+    });
+}

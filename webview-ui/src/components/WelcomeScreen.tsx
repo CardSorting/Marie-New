@@ -8,28 +8,7 @@ interface WelcomeScreenProps {
 
 export function WelcomeScreen({ onAction, onNewSession }: WelcomeScreenProps) {
     const getSoulfulGreeting = () => {
-        const hour = new Date().getHours();
-        const greetings = {
-            morning: [
-                "Good morning! Shall we tidy the code today?",
-                "Morning! The early bird writes clean code. ✨",
-                "A fresh start for a fresh codebase. Hello!"
-            ],
-            afternoon: [
-                "Good afternoon. Taking a moment to organize?",
-                "Steady progress sparks joy. How can I help?",
-                "Hello! Let's bring some clarity to this project."
-            ],
-            evening: [
-                "Good evening. Winding down with some tidying?",
-                "Reflecting on a day's work. Shall we fold some code?",
-                "The quiet hours are perfect for clarity. Hello."
-            ]
-        };
-
-        if (hour < 12) return greetings.morning[Math.floor(Math.random() * greetings.morning.length)];
-        if (hour < 18) return greetings.afternoon[Math.floor(Math.random() * greetings.afternoon.length)];
-        return greetings.evening[Math.floor(Math.random() * greetings.evening.length)];
+        return "Welcome back. Ready to bring clarity to this project?";
     };
 
     const getIconComponent = (iconName: string) => {
