@@ -17,9 +17,11 @@ export interface RegisteredTool {
 
 export class ToolRegistry {
     private tools: Map<string, ToolDefinition> = new Map();
+    private cachedRegisteredTools: RegisteredTool[] | null = null;
 
     register(tool: ToolDefinition) {
         this.tools.set(tool.name, tool);
+        this.cachedRegisteredTools = null; // Invalidate cache
     }
 
     getTool(name: string): ToolDefinition | undefined {
@@ -27,11 +29,14 @@ export class ToolRegistry {
     }
 
     getTools(): RegisteredTool[] {
-        return Array.from(this.tools.values()).map(t => ({
-            name: t.name,
-            description: t.description,
-            input_schema: t.input_schema
-        }));
+        if (!this.cachedRegisteredTools) {
+            this.cachedRegisteredTools = [...this.tools.values()].map(t => ({
+                name: t.name,
+                description: t.description,
+                input_schema: t.input_schema
+            }));
+        }
+        return this.cachedRegisteredTools;
     }
 
     async execute(name: string, args: Record<string, unknown>, onProgress?: (update: ProgressUpdate) => void): Promise<string> {

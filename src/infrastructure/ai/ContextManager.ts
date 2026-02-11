@@ -4,27 +4,53 @@ import { ConfigService } from '../config/ConfigService';
 import { SUMMARIZATION_SYSTEM_PROMPT, SUMMARIZATION_USER_PROMPT } from '../../prompts';
 import { AIProvider } from './AIProvider';
 import { getErrorMessage } from '../../plumbing/utils/ErrorUtils';
+import { StringUtils } from '../../plumbing/utils/StringUtils';
 
 export class ContextManager {
-    private static estimateTokens(text: string): number {
-        const tokensPerChar = ConfigService.getTokensPerChar();
+    private static estimateTokens(text: string, tokensPerChar: number): number {
         return Math.ceil(text.length * tokensPerChar);
     }
 
-    private static getMessageTokens(message: Anthropic.MessageParam): number {
+    /**
+     * Recursively estimates tokens in an object without JSON.stringify serialization.
+     * Prevents massive GC spikes for large objects (e.g. file content).
+     */
+    private static estimateObjectTokens(obj: any, tokensPerChar: number): number {
+        if (!obj) return 0;
+        if (typeof obj === 'string') return this.estimateTokens(obj, tokensPerChar);
+        if (typeof obj === 'number' || typeof obj === 'boolean') return 1;
+
+        let total = 0;
+        if (Array.isArray(obj)) {
+            for (const item of obj) {
+                total += this.estimateObjectTokens(item, tokensPerChar);
+            }
+        } else if (typeof obj === 'object') {
+            for (const key in obj) {
+                total += this.estimateTokens(key, tokensPerChar); // Key tokens
+                total += this.estimateObjectTokens(obj[key], tokensPerChar); // Value tokens
+            }
+        }
+        return total;
+    }
+
+    private static getMessageTokens(message: Anthropic.MessageParam, tokensPerChar: number): number {
         if (typeof message.content === 'string') {
-            return this.estimateTokens(message.content);
+            return this.estimateTokens(message.content, tokensPerChar);
         } else if (Array.isArray(message.content)) {
             return message.content.reduce((acc, block) => {
                 if (block.type === 'text') {
-                    return acc + this.estimateTokens(block.text);
+                    return acc + this.estimateTokens(block.text, tokensPerChar);
                 }
                 if (block.type === 'tool_use') {
-                    return acc + this.estimateTokens(JSON.stringify(block.input));
+                    return acc + this.estimateObjectTokens(block.input, tokensPerChar);
                 }
                 if (block.type === 'tool_result') {
-                    const content = typeof block.content === 'string' ? block.content : JSON.stringify(block.content);
-                    return acc + this.estimateTokens(content || "");
+                    // optimized: avoid JSON.stringify if content is string
+                    if (typeof block.content === 'string') {
+                        return acc + this.estimateTokens(block.content, tokensPerChar);
+                    }
+                    return acc + this.estimateObjectTokens(block.content, tokensPerChar);
                 }
                 return acc;
             }, 0);
@@ -32,8 +58,8 @@ export class ContextManager {
         return 0;
     }
 
-    private static getTotalTokens(messages: Anthropic.MessageParam[]): number {
-        return messages.reduce((acc, msg) => acc + this.getMessageTokens(msg), 0);
+    private static getTotalTokens(messages: Anthropic.MessageParam[], tokensPerChar: number): number {
+        return messages.reduce((acc, msg) => acc + this.getMessageTokens(msg, tokensPerChar), 0);
     }
 
     static async manage(
@@ -51,7 +77,8 @@ export class ContextManager {
         }
     ): Promise<Anthropic.MessageParam[]> {
         const maxTokens = ConfigService.getMaxContextTokens();
-        const currentTokens = this.getTotalTokens(messages);
+        const tokensPerChar = ConfigService.getTokensPerChar(); // Hoisted config access
+        const currentTokens = this.getTotalTokens(messages, tokensPerChar);
 
         if (currentTokens < maxTokens) {
             return messages;
@@ -82,7 +109,6 @@ export class ContextManager {
                 system: SUMMARIZATION_SYSTEM_PROMPT
             });
 
-            const { StringUtils } = await import('../../plumbing/utils/StringUtils');
             const summaryText = StringUtils.extractText(summaryResponse.content) || "Summary unavailable.";
 
             // Council Preservation: Prepend Council state to the summary so it survives compression
@@ -112,7 +138,7 @@ export class ContextManager {
                 ...recentMessages
             ];
 
-            vscode.window.showInformationMessage(`Marie finished tidying. Tokens reduced from ${currentTokens} to ${this.getTotalTokens(newHistory)}.`);
+            vscode.window.showInformationMessage(`Marie finished tidying. Tokens reduced from ${currentTokens} to ${this.getTotalTokens(newHistory, tokensPerChar)}.`);
             return newHistory;
 
         } catch (error: unknown) {

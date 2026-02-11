@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StreamStatus } from './StreamStatus';
 import { ReasoningStream } from './ReasoningStream';
 import { ApprovalRequest } from './ApprovalRequest';
@@ -73,9 +74,27 @@ export function LiveActivityArea({
     onApprovalRespond
 }: LiveActivityAreaProps) {
     const { activityAreaRef } = useActivityResize();
+    const [showCompleted, setShowCompleted] = useState(false);
+    const [showUpcoming, setShowUpcoming] = useState(false);
 
     const isStreaming = streamStage !== 'idle' && streamStage !== 'done';
     const hasActivity = progressObjectives.length > 0 || reasoning || checkpoint || runError;
+
+    // Split objectives into three groups
+    const currentObjectives = progressObjectives.filter(o =>
+        (o.status === 'in_progress') || (o.id === activeObjectiveId && o.status !== 'completed')
+    );
+
+    // Fallback: If no current objective, show the first pending one as current? 
+    // Or just let "Upcoming" hold everything? Let's keep it strict for now.
+    // If nothing is in progress, maybe we assume the first pending is "next up".
+    // Actually, looking at the previous behavior, everything non-completed was "active".
+
+    const upcomingObjectives = progressObjectives.filter(o =>
+        o.status === 'pending' && o.id !== activeObjectiveId
+    );
+
+    const completedObjectives = progressObjectives.filter(o => o.status === 'completed');
 
     if (!isStreaming && !hasActivity) return null;
 
@@ -158,15 +177,62 @@ export function LiveActivityArea({
                             <div className="checkpoint-banner denied">Error: {runError}</div>
                         )}
 
-                        {progressObjectives.length > 0 && (
-                            <ul className="objective-list">
-                                {progressObjectives.map(objective => (
-                                    <li key={objective.id} className={`objective-item ${objective.status} ${activeObjectiveId === objective.id ? 'active' : ''}`}>
-                                        <span className="objective-label">{objective.label}</span>
-                                        <span className="objective-state">{objective.status.replace('_', ' ')}</span>
-                                    </li>
-                                ))}
-                            </ul>
+                        {currentObjectives.length > 0 && (
+                            <div className="current-objectives-section">
+                                <div className="section-label">Current Focus</div>
+                                <ul className="objective-list">
+                                    {currentObjectives.map(objective => (
+                                        <li key={objective.id} className={`objective-item ${objective.status} active`}>
+                                            <span className="objective-label">{objective.label}</span>
+                                            <span className="objective-state">In Progress</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        {upcomingObjectives.length > 0 && (
+                            <div className="upcoming-objectives-section">
+                                <button
+                                    className="toggle-completed-btn"
+                                    onClick={() => setShowUpcoming(!showUpcoming)}
+                                >
+                                    {showUpcoming ? 'Hide' : 'Show'} {upcomingObjectives.length} upcoming
+                                </button>
+
+                                {showUpcoming && (
+                                    <ul className="objective-list upcoming-list">
+                                        {upcomingObjectives.map(objective => (
+                                            <li key={objective.id} className={`objective-item ${objective.status}`}>
+                                                <span className="objective-label">{objective.label}</span>
+                                                <span className="objective-state">Pending</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
+                        )}
+
+                        {completedObjectives.length > 0 && (
+                            <div className="completed-objectives-section">
+                                <button
+                                    className="toggle-completed-btn"
+                                    onClick={() => setShowCompleted(!showCompleted)}
+                                >
+                                    {showCompleted ? 'Hide' : 'Show'} {completedObjectives.length} completed
+                                </button>
+
+                                {showCompleted && (
+                                    <ul className="objective-list completed-list">
+                                        {completedObjectives.map(objective => (
+                                            <li key={objective.id} className={`objective-item ${objective.status}`}>
+                                                <span className="objective-label">{objective.label}</span>
+                                                <span className="objective-state">✓</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         )}
 
                         {achievements.length > 0 && (

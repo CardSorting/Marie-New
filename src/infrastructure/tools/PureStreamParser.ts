@@ -14,6 +14,17 @@ export interface PartialToolInput {
 export class PureStreamParser {
     private buffers = new Map<string, string>();
 
+    // Pre-compiled regex patterns for standard keys to avoid excessive GC
+    private static readonly KEY_PATTERNS = new Map<string, RegExp>([
+        ['"path":', /[{"\s,]"path":/],
+        ['"content":', /[{"\s,]"content":/],
+        ['"old_content":', /[{"\s,]"old_content":/],
+        ['"search":', /[{"\s,]"search":/],
+        ['"replace":', /[{"\s,]"replace":/]
+    ]);
+
+    private static readonly LINE_START_REGEX = /[{"\s,]"line_start"\s*:\s*(\d+)/;
+
     public append(toolCallId: string, delta: string): PartialToolInput {
         const currentBuffer = (this.buffers.get(toolCallId) || "") + delta;
         this.buffers.set(toolCallId, currentBuffer);
@@ -30,7 +41,7 @@ export class PureStreamParser {
         result.replace = this.extractString(buffer, '"replace":');
 
         // Hardened numeric parsing for line_start (ensure it's a key-value pair)
-        const lineStartMatch = buffer.match(/[{"\s,]"line_start"\s*:\s*(\d+)/);
+        const lineStartMatch = buffer.match(PureStreamParser.LINE_START_REGEX);
         if (lineStartMatch) {
             result.line_start = parseInt(lineStartMatch[1]);
         }
@@ -40,7 +51,11 @@ export class PureStreamParser {
 
     private extractString(buffer: string, key: string): string | undefined {
         // Find keys preceded by curly braces or commas to ensure they are property names
-        const keyPattern = new RegExp(`[{"\\s,]${key}`);
+        let keyPattern = PureStreamParser.KEY_PATTERNS.get(key);
+        if (!keyPattern) {
+            keyPattern = new RegExp(`[{"\\s,]${key}`);
+        }
+
         const keyMatch = buffer.match(keyPattern);
         if (!keyMatch || keyMatch.index === undefined) return undefined;
 

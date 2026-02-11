@@ -4,6 +4,7 @@ import { resolvePath } from "./PathResolver";
 import { DecorationService } from "../ui/DecorationService";
 
 const textDecoder = new TextDecoder();
+const textEncoder = new TextEncoder();
 
 export async function readFile(filePath: string, startLine?: number, endLine?: number): Promise<string> {
     const uri = resolvePath(filePath);
@@ -39,9 +40,8 @@ export async function writeFile(filePath: string, content: string): Promise<void
         }
 
         // Write directly to the filesystem using vscode.workspace.fs
-        const encoder = new TextEncoder();
         console.log(`[FileService] Writing ${content.length} bytes to ${uri.fsPath}`);
-        await vscode.workspace.fs.writeFile(uri, encoder.encode(content));
+        await vscode.workspace.fs.writeFile(uri, textEncoder.encode(content));
         console.log(`[FileService] Write completed successfully`);
 
         // Verify the file was written

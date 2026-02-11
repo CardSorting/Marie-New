@@ -16,9 +16,15 @@ export interface AnchoredContext {
 export class ContextArchiveService {
     private static instance: ContextArchiveService;
     private anchors: Map<string, AnchoredContext> = new Map();
+    private ready: Promise<void>;
+    private saveQueue: Promise<void> = Promise.resolve();
 
     private constructor() {
-        this.loadFromDisk();
+        this.ready = this.loadFromDisk();
+    }
+
+    public async awaitReady(): Promise<void> {
+        return this.ready;
     }
 
     public static getInstance(): ContextArchiveService {
@@ -56,12 +62,20 @@ export class ContextArchiveService {
     /**
      * Anchors a new piece of context.
      */
-    public anchor(anchor: Omit<AnchoredContext, 'timestamp'>): void {
+    /**
+     * Anchors a new piece of context. Safe to call anytime; awaits initialization if needed.
+     */
+    public async anchor(anchor: Omit<AnchoredContext, 'timestamp'>): Promise<void> {
+        await this.ready;
         this.anchors.set(anchor.id, {
             ...anchor,
             timestamp: Date.now()
         });
-        this.saveToDisk();
+        this.queueSave();
+    }
+
+    private queueSave() {
+        this.saveQueue = this.saveQueue.then(() => this.saveToDisk()).catch(e => console.error("Save queue error:", e));
     }
 
     /**
@@ -87,9 +101,10 @@ export class ContextArchiveService {
     /**
      * Removes an anchor by ID.
      */
-    public release(id: string): boolean {
+    public async release(id: string): Promise<boolean> {
+        await this.ready;
         const deleted = this.anchors.delete(id);
-        if (deleted) this.saveToDisk();
+        if (deleted) this.queueSave();
         return deleted;
     }
 }

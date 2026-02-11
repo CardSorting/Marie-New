@@ -73,8 +73,8 @@ export class MarieScribe {
             const reportContent = reportResponse.getText() || "Error: No content generated.";
             const reportPath = path.join(process.cwd(), '.marie', 'reports', `task_${run.runId}.md`);
             const reportDir = path.dirname(reportPath);
-            if (!fs.existsSync(reportDir)) fs.mkdirSync(reportDir, { recursive: true });
-            fs.writeFileSync(reportPath, reportContent);
+            await fs.promises.mkdir(reportDir, { recursive: true });
+            await fs.promises.writeFile(reportPath, reportContent);
 
             tracker.emitEvent({
                 type: 'reasoning',
@@ -86,7 +86,7 @@ export class MarieScribe {
             // Phase 6: Sync to long-term memory
             if (this.council) {
                 const score = this.council.getSessionScore();
-                MarieMemoryStore.syncRun(
+                await MarieMemoryStore.syncRun(
                     this.council.getRecoveryPatterns(),
                     this.council.getToolExecutions(),
                     { score: score.score, grade: score.grade }

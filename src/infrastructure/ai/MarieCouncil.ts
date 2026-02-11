@@ -26,6 +26,7 @@ export interface CouncilVote {
 export interface HiveMemory {
     lastActiveFile?: string;
     errorHotspots: Record<string, number>;
+    totalErrorCount: number; // O(1) tracking
     errorMessages: Record<string, string[]>; // Last N error messages per file
     flowState: number; // 0-100 velocity score
     recentFiles: string[]; // Last N files read/viewed
@@ -34,6 +35,8 @@ export interface HiveMemory {
     successStreak: number; // Current consecutive success count (combo from Council's perspective)
     shakyResponseDensity: number; // 0-1 score indicating how often the model fails constraints
 }
+
+
 
 export interface BlackboardRoutine {
     name: string;
@@ -58,6 +61,7 @@ export class MarieCouncil {
     private strategyHistory: { strategy: CouncilStrategy, reason: string, timestamp: number }[] = [];
     private memory: HiveMemory = {
         errorHotspots: {},
+        totalErrorCount: 0,
         errorMessages: {},
         flowState: 50,
         recentFiles: [],
@@ -115,6 +119,11 @@ export class MarieCouncil {
             timestamp: Date.now(),
             confidence // Note: Adding confidence to the vote record
         } as any);
+
+        // Cap votes to prevent unbounded growth (only last 3 are used for consensus)
+        if (this.votes.length > 20) {
+            this.votes = this.votes.slice(-20);
+        }
 
         // Consensus Logic: Check recent votes (last 3) with staleness weighting
         const now = Date.now();
@@ -194,6 +203,11 @@ export class MarieCouncil {
      */
     public takeGhostSnapshot(file: string, content: string) {
         this.ghostSnapshots.set(file, content);
+        // Evict oldest snapshots to prevent holding MB of stale file contents
+        if (this.ghostSnapshots.size > 10) {
+            const oldest = this.ghostSnapshots.keys().next().value;
+            if (oldest) this.ghostSnapshots.delete(oldest);
+        }
     }
 
     public getGhostSnapshot(file: string): string | undefined {
@@ -348,6 +362,7 @@ export class MarieCouncil {
      */
     public recordError(file: string, message: string, toolName?: string) {
         this.memory.errorHotspots[file] = (this.memory.errorHotspots[file] || 0) + 1;
+        this.memory.totalErrorCount++; // O(1) increment
 
         // Store last 3 error messages per file for diagnostic context
         if (!this.memory.errorMessages[file]) {
@@ -530,6 +545,10 @@ export class MarieCouncil {
         if (this.currentStrategy !== strategy) {
             this.currentStrategy = strategy;
             this.strategyHistory.push({ strategy, reason, timestamp: Date.now() });
+            // Cap strategy history (only last 5 used for timeline)
+            if (this.strategyHistory.length > 20) {
+                this.strategyHistory = this.strategyHistory.slice(-20);
+            }
             console.log(`[MarieCouncil] Strategy Shift: ${strategy} because "${reason}"`);
 
             // Mood shift based on strategy
@@ -726,13 +745,12 @@ export class MarieCouncil {
         errors: number;
         toolCount: number;
     } {
-        const totalErrors = Object.values(this.memory.errorHotspots).reduce((a, b) => a + b, 0);
         return {
             strategy: this.currentStrategy,
             mood: this.currentMood,
             flow: this.memory.flowState,
             streak: this.memory.successStreak,
-            errors: totalErrors,
+            errors: this.memory.totalErrorCount, // O(1) access
             toolCount: this.memory.toolHistory.length
         };
     }

@@ -25,7 +25,7 @@ export class MarieEngine {
     private swarm: MarieAgentSwarm;
     private toolCallCounter: number = 0;
     private lastFailedFile: string | undefined;
-    private toolsInFlight: Map<string, Promise<any>> = new Map();
+    private toolsInFlight: Map<string, { write: Promise<any> | null, reads: Set<Promise<any>> }> = new Map();
 
     constructor(
         private provider: AIProvider,
@@ -83,11 +83,15 @@ export class MarieEngine {
             this.council
         );
 
-        // HIVE MIND: Proactive Tool Injection
+        // HIVE MIND: Proactive Tool Injection (with 800ms Reflex Timeout)
         const pendingObjectives = tracker.getPendingObjectives();
         const activeFile = tracker.getRun().activeFilePath;
         const rankedObjectives = this.strategist.rankObjectivesByProximity(pendingObjectives, activeFile);
-        const injectedTools = await this.strategist.injectProactiveTools(tracker, messages, rankedObjectives.length);
+
+        const injectionPromise = this.strategist.injectProactiveTools(tracker, messages, rankedObjectives.length);
+        const timeoutPromise = new Promise<any[]>(resolve => setTimeout(() => resolve([]), 800));
+
+        const injectedTools = await Promise.race([injectionPromise, timeoutPromise]);
 
         if (injectedTools.length > 0) {
             tracker.emitEvent({
@@ -132,7 +136,7 @@ export class MarieEngine {
             }
 
             if (typeof toolResult === 'string' && toolResult.startsWith('Error')) {
-                const repairedResult = await this.performFuzzyRepair(toolCall, toolResult, tracker, processor);
+                const repairedResult = await this.performFuzzyRepair(toolCall, toolResult, tracker, processor, snapshot);
                 if (repairedResult) toolResult = repairedResult;
             }
 
@@ -183,23 +187,63 @@ export class MarieEngine {
                                     elapsedMs: tracker.elapsedMs()
                                 });
 
-                                // Omni-Directional Merge: Fire independent tools in parallel
+                                // Omni-Directional Merge: Fire independent tools in parallel (RWLock)
                                 const target = input.path || input.targetFile || input.file || 'GLOBAL';
+                                const isWrite = ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'run_command', 'delete_file'].includes(tb.name);
+
                                 const executePromise = (async () => {
-                                    // Wait for any previous tool on the same target to finish
-                                    const existing = this.toolsInFlight.get(target);
-                                    if (existing) await existing;
-
-                                    const res = await executeTool({ id: tb.id, name: tb.name, input });
-                                    toolResultBlocks.push(res);
-                                })();
-
-                                this.toolsInFlight.set(target, executePromise);
-                                executePromise.finally(() => {
-                                    if (this.toolsInFlight.get(target) === executePromise) {
-                                        this.toolsInFlight.delete(target);
+                                    // RWLock Logic:
+                                    // 1. Get current locks on target
+                                    let lock = this.toolsInFlight.get(target);
+                                    if (!lock) {
+                                        lock = { write: null, reads: new Set() };
+                                        this.toolsInFlight.set(target, lock);
                                     }
-                                });
+
+                                    // 2. Wait for dependencies
+                                    if (isWrite) {
+                                        // Writer must wait for ALL reads AND any existing write
+                                        if (lock.write) await lock.write;
+                                        await Promise.allSettled(Array.from(lock.reads));
+
+                                        // Take Write Lock
+                                        // (Double-check after await)
+                                        lock = this.toolsInFlight.get(target)!;
+                                        while (lock.write || lock.reads.size > 0) {
+                                            if (lock.write) await lock.write;
+                                            if (lock.reads.size > 0) await Promise.allSettled(Array.from(lock.reads));
+                                            lock = this.toolsInFlight.get(target)!;
+                                        }
+                                    } else {
+                                        // Reader only waits for WRITE
+                                        if (lock.write) await lock.write;
+                                    }
+
+                                    // 3. register self
+                                    const selfPromise = executeTool({ id: tb.id, name: tb.name, input })
+                                        .then(res => { toolResultBlocks.push(res); return res; });
+
+                                    if (isWrite) {
+                                        lock.write = selfPromise;
+                                    } else {
+                                        lock.reads.add(selfPromise);
+                                    }
+
+                                    try {
+                                        await selfPromise;
+                                    } finally {
+                                        // 4. Release Lock
+                                        if (isWrite) {
+                                            lock.write = null;
+                                        } else {
+                                            lock.reads.delete(selfPromise);
+                                        }
+                                        // Cleanup if empty
+                                        if (!lock.write && lock.reads.size === 0) {
+                                            this.toolsInFlight.delete(target);
+                                        }
+                                    }
+                                })();
                             }
                         } catch (e) { /* continue buffering */ }
                     }
@@ -209,7 +253,12 @@ export class MarieEngine {
             }
 
             // Wait for all mid-stream tools to finish before final flush
-            await Promise.all(this.toolsInFlight.values());
+            const allPromises: Promise<any>[] = [];
+            for (const lock of this.toolsInFlight.values()) {
+                if (lock.write) allPromises.push(lock.write);
+                lock.reads.forEach(p => allPromises.push(p));
+            }
+            await Promise.all(allPromises);
 
             // Final Flush for any tools that didn't fire mid-stream (e.g. malformed final brace or just end of stream)
             for (const [index, tb] of Array.from(toolBuffer.entries())) {
@@ -228,7 +277,13 @@ export class MarieEngine {
                 const nextErrorCount = (turnFailureCount === totalToolCount) ? consecutiveErrorCount + 1 : 0;
                 messages.push({ role: "user", content: toolResultBlocks });
 
-                await this.swarm.evaluateSwarm(tracker, nextErrorCount, messages);
+                // Optimistic Swarm Evaluation: Fire-and-forget ALWAYS
+                // "Async Neuro-Link": The Swarm muses in the background while the Model thinking starts.
+                // Any critical course-corrections will be picked up in the *next* Council Directive.
+                tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: "⚡ OMNI-SPEED: Swarm Evaluation dispatched to background thread.", elapsedMs: tracker.elapsedMs() });
+
+                this.swarm.evaluateSwarm(tracker, nextErrorCount, messages)
+                    .catch(e => console.error("Swarm Eval Async Error", e));
 
                 // Phase 9: Shotgun Recovery on Failure (Adapted for Neural Dispatch)
                 if (turnFailureCount > 0 && this.strategist.isYolo) {
@@ -245,12 +300,13 @@ export class MarieEngine {
                 if (councilStrategy === 'PANIC') {
                     this.council.activatePanicCoolDown(3);
                     const sessionScore = this.council.getSessionScore();
-                    const errorMemory = this.getErrorMemorySummary();
+                    const errorMemory = this.getErrorMemorySummary(snapshot);
                     messages.push({ role: "user", content: `🚨 COUNCIL PANIC PROTOCOL: Session Score: ${sessionScore.grade}(${sessionScore.score}/100).\nError hotspots: ${errorMemory}\n\nYou MUST call \`perform_strategic_planning\` to create an entirely new plan.` });
                     return await this.chatLoop(messages, tracker, saveHistory, signal, 0);
                 }
 
-                await saveHistory(tracker.getRun());
+                // Fire-and-forget saveHistory to unblock next turn loops
+                saveHistory(tracker.getRun()).catch(e => console.error("History Save Async Error", e));
                 return await this.chatLoop(messages, tracker, saveHistory, signal, nextErrorCount);
             }
 
@@ -260,16 +316,43 @@ export class MarieEngine {
                 return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1);
             }
 
-            // Auditor & Scribe
+            // Auditor & Scribe (Optimized for High Throughput)
             if (consecutiveErrorCount < 3 && finalContent.length > 20) {
-                const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
-                const rejection = await auditor.audit(messages, tracker, saveHistory);
-                if (rejection) {
-                    messages.push({ role: "user", content: `⚠️ AUDITOR FEEDBACK: ${rejection}` });
-                    return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1);
+                // 1. Conditional Auditor: Only block if Council is worried or flow is low
+                // Reuse the snapshot from the top of chatLoop to avoid redundant deep copies
+                const needsAudit = (
+                    snapshot.mood === 'CAUTIOUS' ||
+                    snapshot.mood === 'DOUBT' ||
+                    snapshot.mood === 'FRICTION' ||
+                    snapshot.flowState < 40 ||
+                    Object.keys(snapshot.errorHotspots).length > 0
+                );
+
+                if (needsAudit) {
+                    tracker.emitEvent({
+                        type: 'reasoning',
+                        runId: tracker.getRun().runId,
+                        text: `🕵️ AUDITOR INTERVENTION: Mood is ${snapshot.mood}, Flow is ${snapshot.flowState}. Verifying...`,
+                        elapsedMs: tracker.elapsedMs()
+                    });
+                    const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
+                    const rejection = await auditor.audit(messages, tracker, saveHistory);
+                    if (rejection) {
+                        messages.push({ role: "user", content: `⚠️ AUDITOR FEEDBACK: ${rejection}` });
+                        return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1);
+                    }
+                } else {
+                    tracker.emitEvent({
+                        type: 'reasoning',
+                        runId: tracker.getRun().runId,
+                        text: `⚡ SWARM TRUST: High flow (${snapshot.flowState}) & good mood (${snapshot.mood}). Skipping blocking audit.`,
+                        elapsedMs: tracker.elapsedMs()
+                    });
                 }
-                tracker.getRun().councilSnapshot = this.council.getSnapshot();
-                await this.scribe.generateReport(tracker);
+
+                // 2. Non-Blocking Scribe: Fire and forget (reuse cached snapshot)
+                tracker.getRun().councilSnapshot = snapshot;
+                this.scribe.generateReport(tracker).catch(e => console.error("Scribe async error:", e));
             }
         } finally {
             MarieGhostService.clearAll();
@@ -301,6 +384,13 @@ export class MarieEngine {
         const staleFiles = snapshot.recentFiles.filter((f: string) => !snapshot.toolExecutions.slice(-15).some((e: any) => e.filePath === f));
         if (staleFiles.length > 4) parts.push(`💡 CONTEXT ADVISORY: ${staleFiles.length} files are stale. Consider cleanup.`);
 
+        // Phase 12: Active Self-Healing (Ghost Critic Injection)
+        const activeCritique = this.council.blackboard.read('activeCritique');
+        if (activeCritique) {
+            parts.push(`\n🚨 CRITICAL GHOST CRITIC FEEDBACK: "${activeCritique}"\nImmediate correction required.`);
+            this.council.blackboard.clear('activeCritique'); // Consume the critique
+        }
+
         return '[COUNCIL DIRECTIVE]\n' + parts.join('\n');
     }
 
@@ -320,8 +410,8 @@ export class MarieEngine {
         }
     }
 
-    private getErrorMemorySummary(): string {
-        const hotspots = this.council.getSnapshot().errorHotspots;
+    private getErrorMemorySummary(snapshot?: any): string {
+        const hotspots = (snapshot || this.council.getSnapshot()).errorHotspots;
         return Object.entries(hotspots).sort(([, a], [, b]) => (b as number) - (a as number)).slice(0, 2).map(([f, c]) => `${f}(${c}x)`).join('; ');
     }
 
@@ -329,12 +419,16 @@ export class MarieEngine {
      * Phase 6: Fuzzy Hallucination Repair
      * Attempts to automatically correct minor typos in tool calls using Levenshtein similarity.
      */
-    private async performFuzzyRepair(toolCall: any, error: string, tracker: MarieProgressTracker, processor: MarieToolProcessor): Promise<string | null> {
-        // 1. Tool Name Repair
-        const registeredTools = this.toolRegistry.getTools().map(t => t.name);
-        const bestToolMatch = registeredTools
-            .map(name => ({ name, similarity: StringUtils.similarity(toolCall.name, name) }))
-            .sort((a, b) => b.similarity - a.similarity)[0];
+    private async performFuzzyRepair(toolCall: any, error: string, tracker: MarieProgressTracker, processor: MarieToolProcessor, cachedSnapshot?: any): Promise<string | null> {
+        // 1. Tool Name Repair — single-pass find-max (no intermediate arrays)
+        const registeredTools = this.toolRegistry.getTools();
+        let bestToolName = '';
+        let bestToolSim = 0;
+        for (const t of registeredTools) {
+            const sim = StringUtils.similarity(toolCall.name, t.name);
+            if (sim > bestToolSim) { bestToolSim = sim; bestToolName = t.name; }
+        }
+        const bestToolMatch = bestToolName ? { name: bestToolName, similarity: bestToolSim } : null;
 
         if (bestToolMatch && bestToolMatch.similarity > 0.8 && bestToolMatch.name !== toolCall.name) {
             tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `🩹 FUZZY REPAIR: Fixing tool name hallucination: ${toolCall.name} -> ${bestToolMatch.name}`, elapsedMs: tracker.elapsedMs() });
@@ -346,11 +440,14 @@ export class MarieEngine {
         if (error.includes('ENOENT') || error.includes('not found')) {
             const problematicPath = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
             if (problematicPath && typeof problematicPath === 'string') {
-                const snapshot = this.council.getSnapshot();
-                const recentFiles = snapshot.recentFiles || [];
-                const bestPathMatch = recentFiles
-                    .map(f => ({ path: f, similarity: StringUtils.similarity(problematicPath, f) }))
-                    .sort((a, b) => b.similarity - a.similarity)[0];
+                const recentFiles = (cachedSnapshot || this.council.getSnapshot()).recentFiles || [];
+                let bestPathName = '';
+                let bestPathSim = 0;
+                for (const f of recentFiles) {
+                    const sim = StringUtils.similarity(problematicPath, f);
+                    if (sim > bestPathSim) { bestPathSim = sim; bestPathName = f; }
+                }
+                const bestPathMatch = bestPathName ? { path: bestPathName, similarity: bestPathSim } : null;
 
                 if (bestPathMatch && bestPathMatch.similarity > 0.85 && bestPathMatch.path !== problematicPath) {
                     tracker.emitEvent({ type: 'reasoning', runId: tracker.getRun().runId, text: `🩹 FUZZY REPAIR: Fixing path hallucination: ${problematicPath} -> ${bestPathMatch.path}`, elapsedMs: tracker.elapsedMs() });

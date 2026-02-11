@@ -6903,121 +6903,6 @@ Output format:
   }
 });
 
-// src/plumbing/utils/RetryUtils.ts
-var RetryUtils_exports = {};
-__export(RetryUtils_exports, {
-  ErrorCategory: () => ErrorCategory,
-  RetryConfig: () => RetryConfig,
-  withRetry: () => withRetry
-});
-async function withRetry(fn, config, context) {
-  let lastError = null;
-  for (let attempt = 0; attempt <= config.maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      lastError = error;
-      const errorMessage = error?.message || String(error);
-      const category = config.categorizeError(errorMessage);
-      if (attempt === 0) {
-        console.log(`[Marie] ${context}: Error category: ${category}`);
-      }
-      if (category === "PERMANENT" /* PERMANENT */) {
-        console.log(`[Marie] ${context}: Permanent error, failing immediately.`);
-        throw error;
-      }
-      if (category === "UNKNOWN" /* UNKNOWN */) {
-        console.log(`[Marie] ${context}: Unknown error type, failing without retry.`);
-        throw error;
-      }
-      if (attempt >= config.maxRetries) {
-        console.error(`[Marie] ${context}: Max retries (${config.maxRetries}) exceeded.`);
-        throw error;
-      }
-      const delay = config.getBackoffDelay(attempt);
-      console.warn(`[Marie] ${context}: Attempt ${attempt + 1} failed (${category}), retrying in ${Math.round(delay)}ms... Error: ${errorMessage}`);
-      await sleep3(delay);
-    }
-  }
-  throw lastError || new Error(`${context}: Retry loop failed unexpectedly`);
-}
-function sleep3(ms) {
-  return new Promise((resolve2) => setTimeout(resolve2, ms));
-}
-var ErrorCategory, RetryConfig;
-var init_RetryUtils = __esm({
-  "src/plumbing/utils/RetryUtils.ts"() {
-    "use strict";
-    ErrorCategory = /* @__PURE__ */ ((ErrorCategory2) => {
-      ErrorCategory2["TRANSIENT"] = "TRANSIENT";
-      ErrorCategory2["PERMANENT"] = "PERMANENT";
-      ErrorCategory2["UNKNOWN"] = "UNKNOWN";
-      return ErrorCategory2;
-    })(ErrorCategory || {});
-    RetryConfig = class {
-      maxRetries = 3;
-      baseDelayMs = 100;
-      maxDelayMs = 5e3;
-      // Errors that are definitely retryable (transient)
-      transientErrors = [
-        "ECONNRESET",
-        "ETIMEDOUT",
-        "ENOTFOUND",
-        "ECONNREFUSED",
-        "timeout",
-        "throttle",
-        "rate limit",
-        "too many requests",
-        "429",
-        "503",
-        "504"
-      ];
-      // Errors that are definitely NOT retryable (permanent)
-      permanentErrors = [
-        "EACCES",
-        "EPERM",
-        "permission denied",
-        "unauthorized",
-        "forbidden",
-        "401",
-        "403",
-        "invalid",
-        "validation",
-        "not found",
-        "404"
-      ];
-      /**
-       * Categorize an error based on its message.
-       */
-      categorizeError(errorMessage) {
-        const lowerMessage = errorMessage.toLowerCase();
-        if (this.transientErrors.some((err) => lowerMessage.includes(err.toLowerCase()))) {
-          return "TRANSIENT" /* TRANSIENT */;
-        }
-        if (this.permanentErrors.some((err) => lowerMessage.includes(err.toLowerCase()))) {
-          return "PERMANENT" /* PERMANENT */;
-        }
-        return "UNKNOWN" /* UNKNOWN */;
-      }
-      /**
-       * Check if an error message indicates a retryable error.
-       */
-      isRetryable(errorMessage) {
-        const category = this.categorizeError(errorMessage);
-        return category === "TRANSIENT" /* TRANSIENT */;
-      }
-      /**
-       * Calculate exponential backoff delay.
-       */
-      getBackoffDelay(attemptNumber) {
-        const delay = this.baseDelayMs * Math.pow(2, attemptNumber);
-        const jitter = Math.random() * 0.3 * delay;
-        return Math.min(delay + jitter, this.maxDelayMs);
-      }
-    };
-  }
-});
-
 // src/plumbing/filesystem/PathResolver.ts
 function resolvePath(p2) {
   if (path4.isAbsolute(p2)) {
@@ -7136,9 +7021,8 @@ async function writeFile(filePath, content) {
       console.log(`[FileService] Parent directory doesn't exist, creating: ${parentDir.fsPath}`);
       await vscode7.workspace.fs.createDirectory(parentDir);
     }
-    const encoder = new TextEncoder();
     console.log(`[FileService] Writing ${content.length} bytes to ${uri.fsPath}`);
-    await vscode7.workspace.fs.writeFile(uri, encoder.encode(content));
+    await vscode7.workspace.fs.writeFile(uri, textEncoder.encode(content));
     console.log(`[FileService] Write completed successfully`);
     const stat3 = await vscode7.workspace.fs.stat(uri);
     console.log(`[FileService] File stat after write: size=${stat3.size}, type=${stat3.type}`);
@@ -7284,7 +7168,7 @@ async function listFiles(dirPath) {
     throw new Error(`Failed to list files in ${dirPath}: ${error}`);
   }
 }
-var vscode7, textDecoder, MAX_SEARCH_MATCHES;
+var vscode7, textDecoder, textEncoder, MAX_SEARCH_MATCHES;
 var init_FileService = __esm({
   "src/plumbing/filesystem/FileService.ts"() {
     "use strict";
@@ -7293,6 +7177,7 @@ var init_FileService = __esm({
     init_PathResolver();
     init_DecorationService();
     textDecoder = new TextDecoder();
+    textEncoder = new TextEncoder();
     MAX_SEARCH_MATCHES = 50;
   }
 });
@@ -7461,7 +7346,7 @@ async function generateJoyDashboard(rootPath) {
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
       continue;
-    if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
+    if (file.endsWith(".ts") || file.endsWith("") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
       try {
         const healthJson = await checkCodeHealth(file);
         const health = JSON.parse(healthJson);
@@ -7564,7 +7449,7 @@ async function generateTidyChecklist(rootPath) {
       }
     } catch {
     }
-    if (file.endsWith(".ts") || file.endsWith(".js") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
+    if (file.endsWith(".ts") || file.endsWith("") || file.endsWith(".tsx") || file.endsWith(".jsx")) {
       try {
         const healthJson = await checkCodeHealth(file);
         const health = JSON.parse(healthJson);
@@ -7575,7 +7460,7 @@ async function generateTidyChecklist(rootPath) {
       }
     } else if (file.endsWith(".md") || file.endsWith(".txt")) {
       papers.push(`- [ ] ${path5.basename(file)}`);
-    } else if (file.endsWith(".json") || file.endsWith(".config.js")) {
+    } else if (file.endsWith(".json") || file.endsWith(".config")) {
       komono.push(`- [ ] ${path5.basename(file)}`);
     }
   }
@@ -7661,7 +7546,7 @@ async function proposeReorganization(rootPath) {
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
       continue;
-    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(".js"))
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(""))
       continue;
     const relativePath = path5.relative(rootPath, file);
     const content = await fs5.readFile(file, "utf-8");
@@ -7855,7 +7740,7 @@ async function executeGenesisRitual(rootPath) {
   for (const file of files) {
     if (file.includes("node_modules") || file.includes(".git") || file.includes("dist"))
       continue;
-    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(".js"))
+    if (!file.endsWith(".ts") && !file.endsWith(".tsx") && !file.endsWith(""))
       continue;
     const relativePath = path5.relative(rootPath, file);
     if (relativePath.startsWith("src/domain") || relativePath.startsWith("src/infrastructure") || relativePath.startsWith("src/plumbing"))
@@ -8096,18 +7981,23 @@ var vscode18 = __toESM(require("vscode"));
 // src/infrastructure/tools/ToolRegistry.ts
 var ToolRegistry = class {
   tools = /* @__PURE__ */ new Map();
+  cachedRegisteredTools = null;
   register(tool) {
     this.tools.set(tool.name, tool);
+    this.cachedRegisteredTools = null;
   }
   getTool(name) {
     return this.tools.get(name);
   }
   getTools() {
-    return Array.from(this.tools.values()).map((t2) => ({
-      name: t2.name,
-      description: t2.description,
-      input_schema: t2.input_schema
-    }));
+    if (!this.cachedRegisteredTools) {
+      this.cachedRegisteredTools = [...this.tools.values()].map((t2) => ({
+        name: t2.name,
+        description: t2.description,
+        input_schema: t2.input_schema
+      }));
+    }
+    return this.cachedRegisteredTools;
   }
   async execute(name, args, onProgress) {
     const tool = this.tools.get(name);
@@ -13179,10 +13069,9 @@ var AnthropicProvider = class {
       name: c2.name,
       input: c2.input
     }));
-    const textContent = response.content.filter((c2) => c2.type === "text").map((c2) => c2.text).join("\n");
     return {
       role: "assistant",
-      content: textContent,
+      content: response.content,
       tool_uses: toolUses.length > 0 ? toolUses : void 0
     };
   }
@@ -13279,6 +13168,64 @@ var AnthropicProvider = class {
 // src/infrastructure/ai/OpenRouterProvider.ts
 init_ConfigService();
 init_ErrorUtils();
+
+// src/plumbing/utils/StringUtils.ts
+var StringUtils = class {
+  /**
+   * Calculates Levenshtein distance between two strings.
+   */
+  static levenshtein(a2, b2) {
+    if (a2.length > b2.length) {
+      const t2 = a2;
+      a2 = b2;
+      b2 = t2;
+    }
+    const aLen = a2.length;
+    const bLen = b2.length;
+    if (aLen === 0)
+      return bLen;
+    let prev = new Array(aLen + 1);
+    let curr = new Array(aLen + 1);
+    for (let j2 = 0; j2 <= aLen; j2++)
+      prev[j2] = j2;
+    for (let i2 = 1; i2 <= bLen; i2++) {
+      curr[0] = i2;
+      for (let j2 = 1; j2 <= aLen; j2++) {
+        if (b2[i2 - 1] === a2[j2 - 1]) {
+          curr[j2] = prev[j2 - 1];
+        } else {
+          curr[j2] = Math.min(prev[j2 - 1], curr[j2 - 1], prev[j2]) + 1;
+        }
+      }
+      const tmp = prev;
+      prev = curr;
+      curr = tmp;
+    }
+    return prev[aLen];
+  }
+  /**
+   * Calculates similarity (0-1) between two strings using Levenshtein distance.
+   */
+  static similarity(a2, b2) {
+    const maxLength = Math.max(a2.length, b2.length);
+    if (maxLength === 0)
+      return 1;
+    return (maxLength - this.levenshtein(a2, b2)) / maxLength;
+  }
+  /**
+   * Safely extracts text from AI message content which can be a string or array of blocks.
+   */
+  static extractText(content) {
+    if (content === null || content === void 0)
+      return "";
+    if (typeof content === "string")
+      return content;
+    if (Array.isArray(content)) {
+      return content.filter((block) => block && block.type === "text").map((block) => block.text || "").join(" ");
+    }
+    return "";
+  }
+};
 
 // src/plumbing/utils/PrefixTree.ts
 var PrefixTree = class {
@@ -13400,32 +13347,10 @@ var PrefixTree = class {
   }
   /**
    * Calculate Levenshtein edit distance between two strings.
+   * Delegates to StringUtils for the optimized 2-row implementation.
    */
   editDistance(a2, b2) {
-    const matrix = [];
-    for (let i2 = 0; i2 <= b2.length; i2++) {
-      matrix[i2] = [i2];
-    }
-    for (let j2 = 0; j2 <= a2.length; j2++) {
-      matrix[0][j2] = j2;
-    }
-    for (let i2 = 1; i2 <= b2.length; i2++) {
-      for (let j2 = 1; j2 <= a2.length; j2++) {
-        if (b2[i2 - 1] === a2[j2 - 1]) {
-          matrix[i2][j2] = matrix[i2 - 1][j2 - 1];
-        } else {
-          matrix[i2][j2] = Math.min(
-            matrix[i2 - 1][j2 - 1] + 1,
-            // substitution
-            matrix[i2][j2 - 1] + 1,
-            // insertion
-            matrix[i2 - 1][j2] + 1
-            // deletion
-          );
-        }
-      }
-    }
-    return matrix[b2.length][a2.length];
+    return StringUtils.levenshtein(a2, b2);
   }
   /**
    * Clear the edit distance cache to free memory.
@@ -13545,6 +13470,7 @@ var StreamTagDetector = class _StreamTagDetector {
 var OpenRouterStreamParser = class {
   tagDetector;
   llamaToolMode = false;
+  thinkingMode = false;
   llamaBuffer = "";
   toolCalls = {};
   indexCount = 0;
@@ -13560,6 +13486,8 @@ var OpenRouterStreamParser = class {
       if (detection.text) {
         if (this.llamaToolMode) {
           this.llamaBuffer += detection.text;
+        } else if (this.thinkingMode) {
+          events.push({ type: "reasoning_delta", text: detection.text });
         } else {
           events.push({ type: "content_delta", text: detection.text });
         }
@@ -13567,9 +13495,11 @@ var OpenRouterStreamParser = class {
       if (detection.type === "tag") {
         const tag = detection.tag;
         if (tag === "<thought>") {
+          this.thinkingMode = true;
           events.push({ type: "stage_change", stage: "thinking", label: "Thinking..." });
           continue;
         } else if (tag === "</thought>") {
+          this.thinkingMode = false;
           events.push({ type: "stage_change", stage: "responding", label: "Generating response..." });
           continue;
         }
@@ -13674,7 +13604,6 @@ var OpenRouterProvider = class {
         "HTTP-Referer": "https://github.com/bozoegg/MarieCoder",
         "X-Title": "MarieCoder VS Code Extension",
         "Content-Type": "application/json",
-        // Explicitly request JSON response for non-streaming
         "Accept": "application/json"
       },
       body: JSON.stringify({
@@ -13688,9 +13617,8 @@ var OpenRouterProvider = class {
       let errorMsg = `OpenRouter API error: ${response.status} ${response.statusText}`;
       try {
         const errorJson = await response.json();
-        if (errorJson.error?.message) {
+        if (errorJson.error?.message)
           errorMsg = `OpenRouter API error: ${errorJson.error.message}`;
-        }
       } catch (e2) {
         const text = await response.text().catch(() => "");
         if (text)
@@ -13699,9 +13627,8 @@ var OpenRouterProvider = class {
       throw new Error(errorMsg);
     }
     const data = await response.json();
-    if (!data.choices || data.choices.length === 0) {
+    if (!data.choices || data.choices.length === 0)
       throw new Error("OpenRouter API returned no choices.");
-    }
     const choice = data.choices[0].message;
     if (choice.tool_calls && choice.tool_calls.length > 0) {
       try {
@@ -13719,7 +13646,7 @@ var OpenRouterProvider = class {
         console.error("Failed to parse tool arguments from OpenRouter:", getErrorMessage(error));
         return {
           role: "assistant",
-          content: choice.content || `(Message error: Malformed tool arguments - ${getErrorMessage(error)})`
+          content: choice.content || `(Message error: Malformed tool arguments)`
         };
       }
     }
@@ -13731,9 +13658,8 @@ var OpenRouterProvider = class {
   async createMessageStream(params, onUpdate, signal) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 12e4);
-    if (signal) {
+    if (signal)
       signal.addEventListener("abort", () => controller.abort());
-    }
     try {
       const response = await fetch(`${this.baseUrl}/chat/completions`, {
         method: "POST",
@@ -13742,7 +13668,6 @@ var OpenRouterProvider = class {
           "HTTP-Referer": "https://github.com/bozoegg/MarieCoder",
           "X-Title": "MarieCoder VS Code Extension",
           "Content-Type": "application/json",
-          // Explicitly request event stream
           "Accept": "text/event-stream",
           "Cache-Control": "no-cache",
           "Connection": "keep-alive"
@@ -13754,39 +13679,25 @@ var OpenRouterProvider = class {
           max_tokens: params.max_tokens || 1024,
           stream: true,
           include_reasoning: true
-          // Important for having thinking tokens
         }),
         signal: controller.signal
       });
       if (!response.ok) {
-        let errorMsg = `OpenRouter API error: ${response.status} ${response.statusText}`;
-        try {
-          const errorJson = await response.json();
-          if (errorJson.error?.message) {
-            errorMsg = `OpenRouter API error: ${errorJson.error.message}`;
-          }
-        } catch (e2) {
-          const text = await response.text().catch(() => "");
-          if (text)
-            errorMsg += ` - ${text}`;
-        }
-        throw new Error(errorMsg);
+        throw new Error(`OpenRouter API error: ${response.status}`);
       }
-      if (!response.body) {
-        throw new Error("OpenRouter API returned no body for streaming.");
-      }
+      if (!response.body)
+        throw new Error("OpenRouter API returned no body.");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let fullContent = "";
+      let fullReasoning = "";
       let toolCalls = {};
       const startTime = Date.now();
-      let hasStartedContent = false;
       let buffer = "";
       onUpdate({ type: "run_started", timestamp: startTime });
       onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
-      let streamParser;
+      const streamParser = new OpenRouterStreamParser();
       try {
-        streamParser = new OpenRouterStreamParser();
         while (true) {
           const { done, value } = await reader.read();
           if (done)
@@ -13797,9 +13708,7 @@ var OpenRouterProvider = class {
           buffer = lines.pop() || "";
           for (const line of lines) {
             const trimmedLine = line.trim();
-            if (!trimmedLine)
-              continue;
-            if (trimmedLine.startsWith(":"))
+            if (!trimmedLine || trimmedLine.startsWith(":"))
               continue;
             if (trimmedLine.startsWith("data: ")) {
               const dataStr = trimmedLine.slice(6);
@@ -13807,52 +13716,35 @@ var OpenRouterProvider = class {
                 continue;
               try {
                 const data = JSON.parse(dataStr);
-                if (!data.choices || data.choices.length === 0)
+                const choice = data.choices?.[0];
+                if (!choice)
                   continue;
-                const choice = data.choices[0];
                 const delta = choice.delta;
-                if (!delta)
-                  continue;
-                const content = delta.content || "";
-                fullContent += content;
-                const events = streamParser.processContent(content);
-                for (const event of events) {
-                  onUpdate(event);
+                if (delta?.content) {
+                  const events = streamParser.processContent(delta.content);
+                  for (const event of events) {
+                    if (event.type === "content_delta")
+                      fullContent += event.text;
+                    if (event.type === "reasoning_delta")
+                      fullReasoning += event.text;
+                    onUpdate(event);
+                  }
                 }
-                if (delta.tool_calls) {
+                if (delta?.tool_calls) {
                   onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
-                  for (const toolCall of delta.tool_calls) {
-                    const index = toolCall.index;
-                    if (!toolCalls[index]) {
-                      toolCalls[index] = {
-                        id: toolCall.id || "",
-                        name: toolCall.function?.name || "",
-                        arguments: ""
-                      };
+                  for (const tc of delta.tool_calls) {
+                    const idx = tc.index;
+                    if (!toolCalls[idx]) {
+                      toolCalls[idx] = { id: tc.id || "", name: tc.function?.name || "", arguments: "" };
                     } else {
-                      if (toolCall.id)
-                        toolCalls[index].id = toolCall.id;
-                      if (toolCall.function?.name)
-                        toolCalls[index].name += toolCall.function.name;
+                      if (tc.id)
+                        toolCalls[idx].id = tc.id;
+                      if (tc.function?.name)
+                        toolCalls[idx].name += tc.function.name;
                     }
-                    if (toolCall.function?.arguments) {
-                      toolCalls[index].arguments += toolCall.function.arguments;
-                      onUpdate({
-                        type: "tool_call_delta",
-                        index,
-                        id: toolCall.id,
-                        name: toolCall.function?.name,
-                        argumentsDelta: toolCall.function.arguments
-                      });
-                    } else {
-                      if (toolCall.id || toolCall.function?.name) {
-                        onUpdate({
-                          type: "tool_call_delta",
-                          index,
-                          id: toolCall.id,
-                          name: toolCall.function?.name
-                        });
-                      }
+                    if (tc.function?.arguments) {
+                      toolCalls[idx].arguments += tc.function.arguments;
+                      onUpdate({ type: "tool_call_delta", index: idx, id: tc.id, name: tc.function?.name, argumentsDelta: tc.function.arguments });
                     }
                   }
                 }
@@ -13868,7 +13760,6 @@ var OpenRouterProvider = class {
                   });
                 }
               } catch (e2) {
-                console.error("Error parsing OpenRouter stream chunk:", e2, "Chunk:", trimmedLine);
               }
             }
           }
@@ -13877,83 +13768,35 @@ var OpenRouterProvider = class {
         reader.releaseLock();
       }
       const finalEvents = streamParser.finalize(fullContent);
-      if (finalEvents.length > 0) {
-        console.log(`[Marie] Parser finalized with ${finalEvents.length} additional events.`);
-        for (const event of finalEvents) {
-          onUpdate(event);
-        }
-      }
+      for (const event of finalEvents)
+        onUpdate(event);
       const endTime = Date.now();
       onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
-      if (streamParser) {
-        const llamaCalls = streamParser.getCollectedToolCalls();
-        for (const idx in llamaCalls) {
-          const newIdx = parseInt(idx) + 1e3;
-          toolCalls[newIdx] = llamaCalls[idx];
+      const llamaCalls = streamParser.getCollectedToolCalls();
+      for (const idx in llamaCalls) {
+        toolCalls[parseInt(idx) + 1e3] = llamaCalls[idx];
+      }
+      const finalToolUses = [];
+      for (const idx in toolCalls) {
+        const tc = toolCalls[idx];
+        try {
+          finalToolUses.push({ id: tc.id, name: tc.name, input: JSON.parse(JsonUtils.repairJson(tc.arguments)) });
+        } catch (e2) {
         }
       }
-      const toolCallIndexes = Object.keys(toolCalls);
-      if (toolCallIndexes.length > 0) {
-        const finalToolUses = [];
-        for (const idx of toolCallIndexes) {
-          const tool = toolCalls[parseInt(idx)];
-          try {
-            finalToolUses.push({
-              id: tool.id,
-              name: tool.name,
-              input: JSON.parse(JsonUtils.repairJson(tool.arguments))
-            });
-          } catch (e2) {
-            console.error(`[Marie] Failed to parse tool arguments for ${tool.name}`, e2);
-          }
-        }
-        if (finalToolUses.length > 0) {
-          return {
-            role: "assistant",
-            content: fullContent,
-            tool_uses: finalToolUses
-          };
-        }
-        const fallback2 = JsonUtils.extractToolCall(fullContent);
-        if (fallback2) {
-          return {
-            role: "assistant",
-            content: fullContent,
-            tool_uses: [{
-              id: fallback2.id || `call_${Date.now()}`,
-              name: fallback2.name,
-              input: fallback2.input
-            }]
-          };
-        }
-        throw new Error("AI attempted tool call(s) but they were all malformed or failed to parse. \u{1F9D8}\u200D\u2642\uFE0F");
-      }
-      const fallback = JsonUtils.extractToolCall(fullContent);
-      if (fallback) {
-        const alreadyExists = Object.values(toolCalls).some(
-          (tc) => tc.name === fallback.name && (tc.arguments === JSON.stringify(fallback.input) || tc.arguments.includes(JSON.stringify(fallback.input)))
-        );
-        if (!alreadyExists) {
-          console.log(`[Marie] Fallback tool extraction successful: ${fallback.name}`);
-          return {
-            role: "assistant",
-            content: fullContent,
-            tool_uses: [{
-              id: fallback.id || `call_${Date.now()}_fallback`,
-              name: fallback.name,
-              input: fallback.input
-            }]
-          };
-        }
-      }
+      const blocks = [];
+      if (fullReasoning)
+        blocks.push({ type: "thought", text: fullReasoning });
+      if (fullContent)
+        blocks.push({ type: "text", text: fullContent });
       return {
         role: "assistant",
-        content: fullContent
+        content: blocks.length > 0 ? blocks : fullContent,
+        tool_uses: finalToolUses.length > 0 ? finalToolUses : void 0
       };
     } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        throw new Error("OpenRouter request timed out after 120 seconds.");
-      }
+      if (error instanceof Error && error.name === "AbortError")
+        throw new Error("OpenRouter timeout");
       throw error;
     } finally {
       clearTimeout(timeoutId);
@@ -13961,46 +13804,30 @@ var OpenRouterProvider = class {
   }
   getOpenAiMessages(params) {
     const messages = [];
-    if (params.system) {
+    if (params.system)
       messages.push({ role: "system", content: params.system });
-    }
     for (const msg of params.messages) {
       if (typeof msg.content === "string") {
         messages.push({ role: msg.role, content: msg.content });
       } else if (Array.isArray(msg.content)) {
-        let textContent = "";
+        let text = "";
         const tools = [];
         for (const block of msg.content) {
-          if (block.type === "text") {
-            textContent += block.text;
-          } else if (block.type === "tool_use") {
-            tools.push({
-              id: block.id,
-              type: "function",
-              function: {
-                name: block.name,
-                arguments: JSON.stringify(block.input)
-              }
-            });
-          } else if (block.type === "tool_result") {
-            messages.push({
-              role: "tool",
-              tool_call_id: block.tool_use_id,
-              content: typeof block.content === "string" ? block.content : JSON.stringify(block.content)
-            });
+          if (block.type === "text")
+            text += block.text;
+          else if (block.type === "tool_use")
+            tools.push({ id: block.id, type: "function", function: { name: block.name, arguments: JSON.stringify(block.input) } });
+          else if (block.type === "tool_result") {
+            messages.push({ role: "tool", tool_call_id: block.tool_use_id, content: typeof block.content === "string" ? block.content : JSON.stringify(block.content) });
           }
         }
-        if (msg.role === "assistant" && (textContent || tools.length > 0)) {
-          const message = {
-            role: "assistant",
-            content: textContent || null
-          };
-          if (tools.length > 0) {
-            message.tool_calls = tools;
-          }
-          messages.push(message);
-        } else if (msg.role === "user" && textContent) {
-          messages.push({ role: "user", content: textContent });
+        if (msg.role === "assistant" && (text || tools.length > 0)) {
+          const m2 = { role: "assistant", content: text || null };
+          if (tools.length > 0)
+            m2.tool_calls = tools;
+          messages.push(m2);
+        } else if (msg.role === "user" && text) {
+          messages.push({ role: "user", content: text });
         }
       }
     }
@@ -14011,37 +13838,17 @@ var OpenRouterProvider = class {
       return void 0;
     return params.tools.map((tool) => ({
       type: "function",
-      function: {
-        name: tool.name,
-        description: tool.description,
-        parameters: tool.input_schema
-      }
+      function: { name: tool.name, description: tool.description, parameters: tool.input_schema }
     }));
   }
   estimateTokens(text) {
-    const tokensPerChar = ConfigService.getTokensPerChar();
-    return Math.ceil(text.length * tokensPerChar);
+    return Math.ceil(text.length * ConfigService.getTokensPerChar());
   }
   async listModels() {
-    try {
-      const response = await fetch(`${this.baseUrl}/models`);
-      if (!response.ok) {
-        const text = await response.text();
-        throw new Error(`${response.status} ${response.statusText} - ${text}`);
-      }
-      const data = await response.json();
-      return data.data.map((m2) => ({
-        id: m2.id,
-        name: m2.name || m2.id
-      }));
-    } catch (error) {
-      console.error("Error fetching OpenRouter models:", getErrorMessage(error));
-      return [
-        { id: "anthropic/claude-3.5-sonnet", name: "Claude 3.5 Sonnet" },
-        { id: "google/gemini-2.0-flash-001", name: "Gemini 2.0 Flash" },
-        { id: "meta-llama/llama-3.3-70b-instruct", name: "Llama 3.3 70B" }
-      ];
-    }
+    return [
+      { id: "anthropic/claude-3.5-sonnet", name: "Claude 3.5 Sonnet" },
+      { id: "google/gemini-2.0-flash-001", name: "Gemini 2.0 Flash" }
+    ];
   }
 };
 
@@ -16013,9 +15820,12 @@ var CerebrasProvider = class {
         name: tc.name,
         input: JSON.parse(JsonUtils.repairJson(tc.input))
       }));
+      const blocks = [];
+      if (fullContent)
+        blocks.push({ type: "text", text: fullContent });
       return {
         role: "assistant",
-        content: fullContent,
+        content: blocks.length > 0 ? blocks : fullContent,
         tool_uses: finalToolUses.length > 0 ? finalToolUses : void 0
       };
     } catch (error) {
@@ -16076,36 +15886,62 @@ init_ConfigService();
 init_prompts();
 init_ErrorUtils();
 var ContextManager = class {
-  static estimateTokens(text) {
-    const tokensPerChar = ConfigService.getTokensPerChar();
+  static estimateTokens(text, tokensPerChar) {
     return Math.ceil(text.length * tokensPerChar);
   }
-  static getMessageTokens(message) {
+  /**
+   * Recursively estimates tokens in an object without JSON.stringify serialization.
+   * Prevents massive GC spikes for large objects (e.g. file content).
+   */
+  static estimateObjectTokens(obj, tokensPerChar) {
+    if (!obj)
+      return 0;
+    if (typeof obj === "string")
+      return this.estimateTokens(obj, tokensPerChar);
+    if (typeof obj === "number" || typeof obj === "boolean")
+      return 1;
+    let total = 0;
+    if (Array.isArray(obj)) {
+      for (const item of obj) {
+        total += this.estimateObjectTokens(item, tokensPerChar);
+      }
+    } else if (typeof obj === "object") {
+      for (const key in obj) {
+        total += this.estimateTokens(key, tokensPerChar);
+        total += this.estimateObjectTokens(obj[key], tokensPerChar);
+      }
+    }
+    return total;
+  }
+  static getMessageTokens(message, tokensPerChar) {
     if (typeof message.content === "string") {
-      return this.estimateTokens(message.content);
+      return this.estimateTokens(message.content, tokensPerChar);
     } else if (Array.isArray(message.content)) {
       return message.content.reduce((acc, block) => {
         if (block.type === "text") {
-          return acc + this.estimateTokens(block.text);
+          return acc + this.estimateTokens(block.text, tokensPerChar);
         }
         if (block.type === "tool_use") {
-          return acc + this.estimateTokens(JSON.stringify(block.input));
+          return acc + this.estimateObjectTokens(block.input, tokensPerChar);
         }
         if (block.type === "tool_result") {
-          const content = typeof block.content === "string" ? block.content : JSON.stringify(block.content);
-          return acc + this.estimateTokens(content || "");
+          if (typeof block.content === "string") {
+            return acc + this.estimateTokens(block.content, tokensPerChar);
+          }
+          return acc + this.estimateObjectTokens(block.content, tokensPerChar);
         }
         return acc;
       }, 0);
     }
     return 0;
   }
-  static getTotalTokens(messages) {
-    return messages.reduce((acc, msg) => acc + this.getMessageTokens(msg), 0);
+  static getTotalTokens(messages, tokensPerChar) {
+    return messages.reduce((acc, msg) => acc + this.getMessageTokens(msg, tokensPerChar), 0);
   }
   static async manage(messages, provider, councilSnapshot) {
     const maxTokens = ConfigService.getMaxContextTokens();
-    const currentTokens = this.getTotalTokens(messages);
+    const tokensPerChar = ConfigService.getTokensPerChar();
+    const currentTokens = this.getTotalTokens(messages, tokensPerChar);
     if (currentTokens < maxTokens) {
       return messages;
     }
@@ -16129,7 +15965,7 @@ var ContextManager = class {
         ],
         system: SUMMARIZATION_SYSTEM_PROMPT
       });
-      const summaryText = summaryResponse.content || "Summary unavailable.";
+      const summaryText = StringUtils.extractText(summaryResponse.content) || "Summary unavailable.";
       let councilNote = "";
       if (councilSnapshot) {
         const hotspots = Object.entries(councilSnapshot.errorHotspots).filter(([_2, c2]) => c2 >= 2).map(([f2, c2]) => `${f2}(${c2}x)`).join(", ");
@@ -16148,7 +15984,7 @@ ${councilNote}${summaryText}`
         },
         ...recentMessages
       ];
-      vscode2.window.showInformationMessage(`Marie finished tidying. Tokens reduced from ${currentTokens} to ${this.getTotalTokens(newHistory)}.`);
+      vscode2.window.showInformationMessage(`Marie finished tidying. Tokens reduced from ${currentTokens} to ${this.getTotalTokens(newHistory, tokensPerChar)}.`);
       return newHistory;
     } catch (error) {
       const message = getErrorMessage(error);
@@ -16161,20 +15997,124 @@ ${councilNote}${summaryText}`
 
 // src/infrastructure/ai/MarieSession.ts
 init_prompts();
+
+// src/infrastructure/ai/MarieResponse.ts
+var MarieResponse = class _MarieResponse {
+  content;
+  cachedText;
+  constructor(content) {
+    this.content = content;
+    this.cachedText = StringUtils.extractText(content);
+  }
+  /**
+   * Returns the full text content as a single string.
+   */
+  getText() {
+    return this.cachedText;
+  }
+  /**
+   * Returns the text trimmed for one-liners or headers.
+   */
+  getTrimmed() {
+    return this.cachedText.trim();
+  }
+  /**
+   * Returns the raw content (string or block array).
+   */
+  getRaw() {
+    return this.content;
+  }
+  /**
+   * Extracts tool calls from the response if they exist.
+   */
+  hasText() {
+    return this.getText().length > 0;
+  }
+  isShaky() {
+    const text = this.getTrimmed();
+    const reasoning = this.getReasoning();
+    if (text.length === 0 && reasoning.length === 0 && !this.hasToolCalls())
+      return true;
+    return text.length < 10 && reasoning.length < 10 && !this.hasToolCalls();
+  }
+  getReasoning() {
+    if (!Array.isArray(this.content))
+      return "";
+    let reasoning = "";
+    const blocks = this.content;
+    for (let i2 = 0; i2 < blocks.length; i2++) {
+      const block = blocks[i2];
+      if (block && (block.type === "thought" || block.type === "reasoning")) {
+        const text = block.text || block.reasoning || "";
+        if (reasoning)
+          reasoning += "\n" + text;
+        else
+          reasoning = text;
+      }
+    }
+    return reasoning;
+  }
+  getTools(name) {
+    const tools = this.getToolCalls();
+    if (name) {
+      return tools.filter((t2) => t2.name === name);
+    }
+    return tools;
+  }
+  getToolCalls() {
+    if (!Array.isArray(this.content))
+      return [];
+    const tools = [];
+    const blocks = this.content;
+    for (let i2 = 0; i2 < blocks.length; i2++) {
+      if (blocks[i2].type === "tool_use") {
+        tools.push(blocks[i2]);
+      }
+    }
+    return tools;
+  }
+  /**
+   * Checks if the response contains any tool calls.
+   */
+  hasToolCalls() {
+    if (!Array.isArray(this.content))
+      return false;
+    for (let i2 = 0; i2 < this.content.length; i2++) {
+      if (this.content[i2].type === "tool_use")
+        return true;
+    }
+    return false;
+  }
+  /**
+   * Helper to wrap any possible AI message content safely.
+   */
+  static wrap(content) {
+    return new _MarieResponse(content);
+  }
+};
+
+// src/infrastructure/ai/MarieSession.ts
 var MarieSession = class {
-  constructor(provider, saveHistory, tracker) {
+  constructor(provider, saveHistory, messages, tracker) {
     this.provider = provider;
     this.saveHistory = saveHistory;
+    this.messages = messages;
     this.tracker = tracker;
   }
   async *executeLoop(messages, signal, councilSnapshot) {
+    const managedMessages = await ContextManager.manage(messages, this.provider, councilSnapshot);
+    if (managedMessages !== messages) {
+      messages.length = 0;
+      for (const msg of managedMessages) {
+        messages.push(msg);
+      }
+    }
     const params = {
       model: ConfigService.getModel(),
       max_tokens: 2048,
-      messages: await ContextManager.manage(messages, this.provider, councilSnapshot),
+      messages: managedMessages,
       system: SYSTEM_PROMPT
     };
-    let content = "";
     const eventQueue = [];
     let resolver = null;
     const streamPromise = this.provider.createMessageStream(params, (event) => {
@@ -16187,8 +16127,6 @@ var MarieSession = class {
     while (true) {
       if (eventQueue.length > 0) {
         const event = eventQueue.shift();
-        if (event.type === "content_delta")
-          content += event.text;
         yield event;
       } else {
         const result = await Promise.race([
@@ -16198,14 +16136,10 @@ var MarieSession = class {
         if (result.done) {
           while (eventQueue.length > 0) {
             const event = eventQueue.shift();
-            if (event.type === "content_delta")
-              content += event.text;
             yield event;
           }
           break;
         }
-        if (result.value.type === "content_delta")
-          content += result.value.text;
         yield result.value;
       }
     }
@@ -16213,7 +16147,9 @@ var MarieSession = class {
     let finalContent = response.content;
     if (response.tool_uses && response.tool_uses.length > 0) {
       const blocks = [];
-      if (response.content) {
+      if (Array.isArray(response.content)) {
+        blocks.push(...response.content);
+      } else if (response.content) {
         blocks.push({ type: "text", text: response.content });
       }
       for (const tool of response.tool_uses) {
@@ -16227,14 +16163,50 @@ var MarieSession = class {
     });
     await this.saveHistory(this.tracker?.getRun());
   }
+  /**
+   * Non-streaming version for simpler engine integration.
+   */
+  async generate() {
+    const snapshot = this.tracker?.getRun().councilSnapshot;
+    const params = {
+      model: ConfigService.getModel(),
+      max_tokens: 2048,
+      messages: await ContextManager.manage(this.messages, this.provider, snapshot),
+      system: SYSTEM_PROMPT
+    };
+    const response = await this.provider.createMessageStream(params, () => {
+    });
+    let finalContent = response.content;
+    if (response.tool_uses && response.tool_uses.length > 0) {
+      const blocks = [];
+      if (Array.isArray(response.content))
+        blocks.push(...response.content);
+      else if (response.content)
+        blocks.push({ type: "text", text: response.content });
+      for (const tool of response.tool_uses)
+        blocks.push({ type: "tool_use", ...tool });
+      finalContent = blocks;
+    }
+    this.messages.push({ role: "assistant", content: finalContent });
+    return new MarieResponse(finalContent);
+  }
 };
 
 // src/services/MarieGhostService.ts
 var vscode4 = __toESM(require("vscode"));
 
 // src/infrastructure/tools/PureStreamParser.ts
-var PureStreamParser = class {
+var PureStreamParser = class _PureStreamParser {
   buffers = /* @__PURE__ */ new Map();
+  // Pre-compiled regex patterns for standard keys to avoid excessive GC
+  static KEY_PATTERNS = /* @__PURE__ */ new Map([
+    ['"path":', /[{"\s,]"path":/],
+    ['"content":', /[{"\s,]"content":/],
+    ['"old_content":', /[{"\s,]"old_content":/],
+    ['"search":', /[{"\s,]"search":/],
+    ['"replace":', /[{"\s,]"replace":/]
+  ]);
+  static LINE_START_REGEX = /[{"\s,]"line_start"\s*:\s*(\d+)/;
   append(toolCallId, delta) {
     const currentBuffer = (this.buffers.get(toolCallId) || "") + delta;
     this.buffers.set(toolCallId, currentBuffer);
@@ -16247,14 +16219,17 @@ var PureStreamParser = class {
     result.old_content = this.extractString(buffer, '"old_content":');
     result.search = this.extractString(buffer, '"search":');
     result.replace = this.extractString(buffer, '"replace":');
-    const lineStartMatch = buffer.match(/[{"\s,]"line_start"\s*:\s*(\d+)/);
+    const lineStartMatch = buffer.match(_PureStreamParser.LINE_START_REGEX);
     if (lineStartMatch) {
       result.line_start = parseInt(lineStartMatch[1]);
     }
     return result;
   }
   extractString(buffer, key) {
-    const keyPattern = new RegExp(`[{"\\s,]${key}`);
+    let keyPattern = _PureStreamParser.KEY_PATTERNS.get(key);
+    if (!keyPattern) {
+      keyPattern = new RegExp(`[{"\\s,]${key}`);
+    }
     const keyMatch = buffer.match(keyPattern);
     if (!keyMatch || keyMatch.index === void 0)
       return void 0;
@@ -16399,19 +16374,28 @@ var MarieGhostService = class {
       activeEditor.setDecorations(this.thoughtDecoration, []);
     }, 4e3);
   }
+  static pendingDeltas = /* @__PURE__ */ new Map();
+  static updateTimer = null;
   static handleDelta(toolCallId, name, delta) {
     if (!["write_file", "replace_in_file", "write_to_file", "replace_file_content", "multi_replace_file_content"].includes(name))
       return;
-    const input = this.parser.append(toolCallId, delta);
-    const hasContent = input.content !== void 0 || input.replace !== void 0;
-    if (input.path && hasContent) {
-      const uri = vscode4.Uri.file(input.path);
-      const now = Date.now();
-      if (now - this.lastUpdate > 40) {
+    const current = this.pendingDeltas.get(toolCallId) || "";
+    this.pendingDeltas.set(toolCallId, current + delta);
+    if (!this.updateTimer) {
+      this.updateTimer = setTimeout(() => this.flushUpdates(), 50);
+    }
+  }
+  static flushUpdates() {
+    this.updateTimer = null;
+    for (const [toolCallId, delta] of this.pendingDeltas.entries()) {
+      const input = this.parser.append(toolCallId, delta);
+      const hasContent = input.content !== void 0 || input.replace !== void 0;
+      if (input.path && hasContent) {
+        const uri = vscode4.Uri.file(input.path);
         this.updateGhost(toolCallId, uri, input);
-        this.lastUpdate = now;
       }
     }
+    this.pendingDeltas.clear();
   }
   static updateGhost(toolCallId, uri, input) {
     const editors = vscode4.window.visibleTextEditors.filter((e2) => e2.document.uri.toString() === uri.toString());
@@ -16434,7 +16418,7 @@ var MarieGhostService = class {
       }
     }
     const range = new vscode4.Range(targetLine, 0, targetLine, 0);
-    const previewText = input.replace || input.content || "";
+    const previewText = input.replace || StringUtils.extractText(input.content) || "";
     const textPreview = ` $(sync~spin) Proposed: ${previewText.substring(0, 80).replace(/\n/g, " ")}...`;
     this.activeGhosts.set(toolCallId, { uri: uri.toString(), range, text: textPreview });
     this.refreshDecorations(uri);
@@ -16478,46 +16462,24 @@ var MarieEventDispatcher = class {
     this.tracker = tracker;
   }
   toolNames = /* @__PURE__ */ new Map();
+  pendingContent = "";
+  throttleTimer = null;
+  THROTTLE_MS = 50;
   dispatch(event) {
     const run = this.tracker.getRun();
     switch (event.type) {
       case "stage_change":
+        this.flushContent();
         this.updateStage(event);
         break;
       case "content_delta":
-        this.tracker.emitStream(event.text);
-        this.tracker.emitEvent({
-          type: "content_delta",
-          runId: run.runId,
-          text: event.text,
-          elapsedMs: this.tracker.elapsedMs()
-        });
+        this.handleContentDelta(event, run);
         break;
       case "tool_call_delta":
-        if (event.argumentsDelta) {
-          const id = event.id || "default";
-          if (event.name) {
-            if (!this.toolNames.has(id)) {
-              this.toolNames.set(id, event.name);
-            }
-          }
-          const name = this.toolNames.get(id) || "";
-          this.tracker.emitEvent({
-            type: "tool_delta",
-            runId: run.runId,
-            name,
-            inputDelta: event.argumentsDelta,
-            elapsedMs: this.tracker.elapsedMs()
-          });
-          MarieGhostService.handleDelta(id, name, event.argumentsDelta);
-          const pathMatch = event.argumentsDelta.match(/"path"\s*:\s*"([^"]*)"/);
-          if (pathMatch) {
-            run.activeFilePath = pathMatch[1];
-            this.tracker.emitProgressUpdate();
-          }
-        }
+        this.activeToolDelta(event, run);
         break;
       case "usage":
+        this.flushContent();
         run.usage = event.usage;
         this.tracker.emitEvent({
           type: "usage",
@@ -16528,8 +16490,59 @@ var MarieEventDispatcher = class {
         break;
     }
   }
+  handleContentDelta(event, run) {
+    this.pendingContent += event.text;
+    if (!this.throttleTimer) {
+      this.throttleTimer = setTimeout(() => {
+        this.flushContent();
+      }, this.THROTTLE_MS);
+    }
+  }
+  flushContent() {
+    if (!this.pendingContent)
+      return;
+    const text = this.pendingContent;
+    this.pendingContent = "";
+    this.throttleTimer = null;
+    const run = this.tracker.getRun();
+    this.tracker.emitStream(text);
+    this.tracker.emitEvent({
+      type: "content_delta",
+      runId: run.runId,
+      text,
+      elapsedMs: this.tracker.elapsedMs()
+    });
+  }
+  activeToolDelta(event, run) {
+    this.flushContent();
+    if (event.argumentsDelta) {
+      const id = event.id || "default";
+      if (event.name) {
+        if (!this.toolNames.has(id)) {
+          this.toolNames.set(id, event.name);
+        }
+      }
+      const name = this.toolNames.get(id) || "";
+      this.tracker.emitEvent({
+        type: "tool_delta",
+        runId: run.runId,
+        name,
+        inputDelta: event.argumentsDelta,
+        elapsedMs: this.tracker.elapsedMs()
+      });
+      MarieGhostService.handleDelta(id, name, event.argumentsDelta);
+      if (event.argumentsDelta.includes("path") || event.argumentsDelta.includes("file")) {
+        const pathMatch = event.argumentsDelta.match(/"path"\s*:\s*"([^"]*)"/);
+        if (pathMatch) {
+          run.activeFilePath = pathMatch[1];
+          this.tracker.emitProgressUpdate();
+        }
+      }
+    }
+  }
   clear() {
     this.toolNames.clear();
+    this.flushContent();
   }
   updateStage(event) {
     const run = this.tracker.getRun();
@@ -16575,6 +16588,105 @@ function getArrayArg(args, key) {
 
 // src/infrastructure/ai/MarieToolProcessor.ts
 init_ErrorUtils();
+
+// src/plumbing/utils/RetryUtils.ts
+var RetryConfig = class {
+  maxRetries = 3;
+  baseDelayMs = 100;
+  maxDelayMs = 5e3;
+  // Errors that are definitely retryable (transient)
+  transientErrors = [
+    "ECONNRESET",
+    "ETIMEDOUT",
+    "ENOTFOUND",
+    "ECONNREFUSED",
+    "timeout",
+    "throttle",
+    "rate limit",
+    "too many requests",
+    "429",
+    "503",
+    "504"
+  ];
+  // Errors that are definitely NOT retryable (permanent)
+  permanentErrors = [
+    "EACCES",
+    "EPERM",
+    "permission denied",
+    "unauthorized",
+    "forbidden",
+    "401",
+    "403",
+    "invalid",
+    "validation",
+    "not found",
+    "404"
+  ];
+  /**
+   * Categorize an error based on its message.
+   */
+  categorizeError(errorMessage) {
+    const lowerMessage = errorMessage.toLowerCase();
+    if (this.transientErrors.some((err) => lowerMessage.includes(err.toLowerCase()))) {
+      return "TRANSIENT" /* TRANSIENT */;
+    }
+    if (this.permanentErrors.some((err) => lowerMessage.includes(err.toLowerCase()))) {
+      return "PERMANENT" /* PERMANENT */;
+    }
+    return "UNKNOWN" /* UNKNOWN */;
+  }
+  /**
+   * Check if an error message indicates a retryable error.
+   */
+  isRetryable(errorMessage) {
+    const category = this.categorizeError(errorMessage);
+    return category === "TRANSIENT" /* TRANSIENT */;
+  }
+  /**
+   * Calculate exponential backoff delay.
+   */
+  getBackoffDelay(attemptNumber) {
+    const delay = this.baseDelayMs * Math.pow(2, attemptNumber);
+    const jitter = Math.random() * 0.3 * delay;
+    return Math.min(delay + jitter, this.maxDelayMs);
+  }
+};
+async function withRetry(fn, config, context) {
+  let lastError = null;
+  for (let attempt = 0; attempt <= config.maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      const errorMessage = error?.message || String(error);
+      const category = config.categorizeError(errorMessage);
+      if (attempt === 0) {
+        console.log(`[Marie] ${context}: Error category: ${category}`);
+      }
+      if (category === "PERMANENT" /* PERMANENT */) {
+        console.log(`[Marie] ${context}: Permanent error, failing immediately.`);
+        throw error;
+      }
+      if (category === "UNKNOWN" /* UNKNOWN */) {
+        console.log(`[Marie] ${context}: Unknown error type, failing without retry.`);
+        throw error;
+      }
+      if (attempt >= config.maxRetries) {
+        console.error(`[Marie] ${context}: Max retries (${config.maxRetries}) exceeded.`);
+        throw error;
+      }
+      const delay = config.getBackoffDelay(attempt);
+      console.warn(`[Marie] ${context}: Attempt ${attempt + 1} failed (${category}), retrying in ${Math.round(delay)}ms... Error: ${errorMessage}`);
+      await sleep3(delay);
+    }
+  }
+  throw lastError || new Error(`${context}: Retry loop failed unexpectedly`);
+}
+function sleep3(ms) {
+  return new Promise((resolve2) => setTimeout(resolve2, ms));
+}
+
+// src/infrastructure/ai/MarieToolProcessor.ts
 var MarieToolProcessor = class {
   constructor(toolRegistry, tracker, approvalRequester, council) {
     this.toolRegistry = toolRegistry;
@@ -16608,18 +16720,24 @@ var MarieToolProcessor = class {
       }
       const toolStartTime = Date.now();
       console.log(`[Marie] Tool ${toolCall.name} starting. ID: ${toolCall.id}`);
+      const sanitizedInput = { ...input };
+      if (typeof sanitizedInput.content === "string" && sanitizedInput.content.length > 500) {
+        sanitizedInput.content = sanitizedInput.content.substring(0, 500) + "...[TRUNCATED]";
+      }
+      if (typeof sanitizedInput.replacementContent === "string" && sanitizedInput.replacementContent.length > 500) {
+        sanitizedInput.replacementContent = sanitizedInput.replacementContent.substring(0, 500) + "...[TRUNCATED]";
+      }
       this.tracker.emitEvent({
         type: "tool",
         runId: this.tracker.getRun().runId,
         phase: "start",
         name: toolCall.name,
-        input,
+        input: sanitizedInput,
         elapsedMs: this.tracker.elapsedMs()
       });
       this.tracker.recordToolUsage(toolCall.name);
-      const { withRetry: withRetry2, RetryConfig: RetryConfig2 } = await Promise.resolve().then(() => (init_RetryUtils(), RetryUtils_exports));
-      const retryConfig = new RetryConfig2();
-      const result = await withRetry2(
+      const retryConfig = new RetryConfig();
+      const result = await withRetry(
         () => tool.execute(input),
         retryConfig,
         `Tool: ${toolCall.name}`
@@ -16732,8 +16850,18 @@ var MarieToolProcessor = class {
     return false;
   }
   validate(name, input) {
-    if (!input)
-      return "Input is required";
+    if (!input || typeof input !== "object")
+      return "Input must be a valid object";
+    const tool = this.toolRegistry.getTool(name);
+    if (!tool)
+      return `Tool "${name}" not found in registry`;
+    const schema = tool.input_schema;
+    if (schema.required && Array.isArray(schema.required)) {
+      const missing = schema.required.filter((field) => !(field in input));
+      if (missing.length > 0) {
+        return `Missing required fields: ${missing.join(", ")}`;
+      }
+    }
     return null;
   }
   async requestApproval(name, input) {
@@ -16786,16 +16914,26 @@ var MarieToolProcessor = class {
       this.tracker.emitProgressUpdate(`Roadmap calibrated: ${run.totalPasses} total passes.`);
     }
   }
+  countLines(str) {
+    if (!str)
+      return 0;
+    let count = 1;
+    let pos = -1;
+    while ((pos = str.indexOf("\n", pos + 1)) !== -1) {
+      count++;
+    }
+    return count;
+  }
   recordCodeStats(toolName, input) {
     try {
       if (toolName === "write_to_file") {
-        const lines = (input.content || "").split("\n").length;
+        const lines = this.countLines(input.content);
         const path12 = input.targetFile || input.file;
         if (path12)
           this.tracker.recordFileChange(path12, lines, 0);
       } else if (toolName === "replace_file_content") {
-        const added = (input.replacementContent || "").split("\n").length;
-        const removed = (input.targetContent || "").split("\n").length;
+        const added = this.countLines(input.replacementContent);
+        const removed = this.countLines(input.targetContent);
         const path12 = input.targetFile || input.file;
         if (path12)
           this.tracker.recordFileChange(path12, added, removed);
@@ -16803,8 +16941,8 @@ var MarieToolProcessor = class {
         let added = 0;
         let removed = 0;
         for (const chunk of input.replacementChunks) {
-          added += (chunk.replacementContent || "").split("\n").length;
-          removed += (chunk.targetContent || "").split("\n").length;
+          added += this.countLines(chunk.replacementContent);
+          removed += this.countLines(chunk.targetContent);
         }
         const path12 = input.targetFile || input.file;
         if (path12)
@@ -16829,123 +16967,6 @@ var MarieToolProcessor = class {
 // src/infrastructure/ai/MarieAuditor.ts
 init_prompts();
 init_ConfigService();
-
-// src/plumbing/utils/StringUtils.ts
-var StringUtils = class {
-  /**
-   * Calculates Levenshtein distance between two strings.
-   */
-  static levenshtein(a2, b2) {
-    const matrix = [];
-    for (let i2 = 0; i2 <= b2.length; i2++)
-      matrix[i2] = [i2];
-    for (let j2 = 0; j2 <= a2.length; j2++)
-      matrix[0][j2] = j2;
-    for (let i2 = 1; i2 <= b2.length; i2++) {
-      for (let j2 = 1; j2 <= a2.length; j2++) {
-        if (b2.charAt(i2 - 1) === a2.charAt(j2 - 1)) {
-          matrix[i2][j2] = matrix[i2 - 1][j2 - 1];
-        } else {
-          matrix[i2][j2] = Math.min(
-            matrix[i2 - 1][j2 - 1] + 1,
-            // substitution
-            matrix[i2][j2 - 1] + 1,
-            // insertion
-            matrix[i2 - 1][j2] + 1
-            // deletion
-          );
-        }
-      }
-    }
-    return matrix[b2.length][a2.length];
-  }
-  /**
-   * Calculates similarity (0-1) between two strings using Levenshtein distance.
-   */
-  static similarity(a2, b2) {
-    const maxLength = Math.max(a2.length, b2.length);
-    if (maxLength === 0)
-      return 1;
-    return (maxLength - this.levenshtein(a2, b2)) / maxLength;
-  }
-  /**
-   * Safely extracts text from AI message content which can be a string or array of blocks.
-   */
-  static extractText(content) {
-    if (content === null || content === void 0)
-      return "";
-    if (typeof content === "string")
-      return content;
-    if (Array.isArray(content)) {
-      return content.filter((block) => block && block.type === "text").map((block) => block.text || "").join(" ");
-    }
-    return "";
-  }
-};
-
-// src/infrastructure/ai/MarieResponse.ts
-var MarieResponse = class _MarieResponse {
-  content;
-  cachedText;
-  constructor(content) {
-    this.content = content;
-    this.cachedText = StringUtils.extractText(content);
-  }
-  /**
-   * Returns the full text content as a single string.
-   */
-  getText() {
-    return this.cachedText;
-  }
-  /**
-   * Returns the text trimmed for one-liners or headers.
-   */
-  getTrimmed() {
-    return this.cachedText.trim();
-  }
-  /**
-   * Returns the raw content (string or block array).
-   */
-  getRaw() {
-    return this.content;
-  }
-  /**
-   * Extracts tool calls from the response if they exist.
-   */
-  hasText() {
-    return this.getText().length > 0;
-  }
-  isShaky() {
-    const text = this.getTrimmed();
-    return text.length < 10 && !this.hasToolCalls();
-  }
-  getTools(name) {
-    const tools = this.getToolCalls();
-    if (name) {
-      return tools.filter((t2) => t2.name === name);
-    }
-    return tools;
-  }
-  getToolCalls() {
-    if (!Array.isArray(this.content))
-      return [];
-    return this.content.filter((block) => block.type === "tool_use");
-  }
-  /**
-   * Checks if the response contains any tool calls.
-   */
-  hasToolCalls() {
-    return this.getToolCalls().length > 0;
-  }
-  /**
-   * Helper to wrap any possible AI message content safely.
-   */
-  static wrap(content) {
-    return new _MarieResponse(content);
-  }
-};
-
-// src/infrastructure/ai/MarieAuditor.ts
 var MarieAuditor = class {
   constructor(provider, toolRegistry, approvalRequester, council) {
     this.provider = provider;
@@ -16954,16 +16975,18 @@ var MarieAuditor = class {
     this.council = council;
   }
   async audit(messages, tracker, saveHistory) {
-    const objectives = tracker.getRun().objectives.filter((o2) => o2.status === "completed");
-    if (objectives.length > 0) {
+    const objectivesToVerify = tracker.getRun().objectives.filter((o2) => o2.status === "completed");
+    if (objectivesToVerify.length > 0) {
       tracker.emitEvent({
         type: "reasoning",
         runId: tracker.getRun().runId,
-        text: `Auditor: Verifying ${objectives.length} completed objectives individually...`,
+        text: `Auditor: Verifying ${objectivesToVerify.length} completed objectives in parallel...`,
         elapsedMs: tracker.elapsedMs()
       });
-      for (const obj of objectives) {
-        const verificationResult = await this.verifyObjective(obj, messages, tracker, saveHistory);
+      const results = await Promise.all(objectivesToVerify.map((obj) => this.verifyObjective(obj, messages, tracker, saveHistory)));
+      for (let i2 = 0; i2 < objectivesToVerify.length; i2++) {
+        const obj = objectivesToVerify[i2];
+        const verificationResult = results[i2];
         if (verificationResult === "verified") {
           tracker.setObjectiveStatus(obj.id, "verified");
           tracker.emitEvent({
@@ -17126,6 +17149,53 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
     }
   }
   /**
+   * Performs a lightweight, background "sanity check" on the recent conversation.
+   * Designed to be run in parallel (fire-and-forget) by the Swarm.
+   */
+  async quickCritique(messages) {
+    try {
+      const recentContext = messages.slice(-3).map((m2) => this.sanitizeForCritique(m2));
+      const system = `You are a Ghost Critic. 
+ Analyze the last assistant response for logical drift, missed instructions, or procrastination.
+ If it looks good, output "OK".
+ If there is a problem, output a 1-sentence critique.
+ Be harsh but concise.`;
+      const response = await this.provider.createMessage({
+        model: ConfigService.getModel(),
+        // Or a faster/cheaper model if available
+        system,
+        messages: recentContext,
+        max_tokens: 150
+      });
+      const text = MarieResponse.wrap(response.content).getText().trim();
+      if (text === "OK" || text.length < 5)
+        return null;
+      return text;
+    } catch (e2) {
+      return null;
+    }
+  }
+  /**
+   * Truncates massive tool outputs to prevent context window bloat during critique.
+   * The critic only needs to know *that* a tool ran, not see 5000 lines of code.
+   */
+  sanitizeForCritique(message) {
+    if (!Array.isArray(message.content))
+      return message;
+    const sanitizedContent = message.content.map((block) => {
+      if (block.type === "tool_result" && typeof block.content === "string" && block.content.length > 500) {
+        if (block.content.startsWith("Error"))
+          return block;
+        return {
+          ...block,
+          content: `[Output Truncated: ${block.content.length} chars. Assume success.]`
+        };
+      }
+      return block;
+    });
+    return { ...message, content: sanitizedContent };
+  }
+  /**
    * Builds a Council-aware audit system prompt.
    * Injects error hotspots and flow state so the Auditor knows which areas to scrutinize.
    */
@@ -17183,14 +17253,15 @@ var fs2 = __toESM(require("fs"));
 var path2 = __toESM(require("path"));
 var MarieMemoryStore = class {
   static memoryPath = path2.join(process.cwd(), ".marie", "swarm_memory.json");
-  static load() {
+  static async loadAsync() {
     try {
-      if (fs2.existsSync(this.memoryPath)) {
-        const data = fs2.readFileSync(this.memoryPath, "utf8");
-        return JSON.parse(data);
-      }
+      await fs2.promises.access(this.memoryPath);
+      const data = await fs2.promises.readFile(this.memoryPath, "utf8");
+      return JSON.parse(data);
     } catch (e2) {
-      console.warn("[MarieMemoryStore] Failed to load memory:", e2);
+      if (e2.code !== "ENOENT") {
+        console.warn("[MarieMemoryStore] Failed to load memory async:", e2);
+      }
     }
     return {
       recoveryPatterns: [],
@@ -17199,22 +17270,37 @@ var MarieMemoryStore = class {
       strategyStats: {}
     };
   }
-  static save(memory) {
+  static async saveAsync(memory) {
     try {
       const dir = path2.dirname(this.memoryPath);
-      if (!fs2.existsSync(dir)) {
-        fs2.mkdirSync(dir, { recursive: true });
-      }
-      fs2.writeFileSync(this.memoryPath, JSON.stringify(memory, null, 2));
+      await fs2.promises.mkdir(dir, { recursive: true });
+      await fs2.promises.writeFile(this.memoryPath, JSON.stringify(memory, null, 2));
     } catch (e2) {
-      console.error("[MarieMemoryStore] Failed to save memory:", e2);
+      console.error("[MarieMemoryStore] Failed to save memory async:", e2);
     }
   }
+  // Keep synchronous load for constructor initialization (fallback)
+  static load() {
+    try {
+      if (fs2.existsSync(this.memoryPath)) {
+        const data = fs2.readFileSync(this.memoryPath, "utf8");
+        return JSON.parse(data);
+      }
+    } catch (e2) {
+      console.warn("[MarieMemoryStore] Failed to load memory sync:", e2);
+    }
+    return {
+      recoveryPatterns: [],
+      lifetimeToolStats: {},
+      highScores: [],
+      strategyStats: {}
+    };
+  }
   /**
-   * Updates cumulative stats with data from a single run.
+   * Updates cumulative stats with data from a single run (Async).
    */
-  static syncRun(recoveryPatterns, toolExecutions, sessionScore) {
-    const memory = this.load();
+  static async syncRun(recoveryPatterns, toolExecutions, sessionScore) {
+    const memory = await this.loadAsync();
     for (const p2 of recoveryPatterns) {
       const existing = memory.recoveryPatterns.find((ep) => ep.failedTool === p2.failedTool && ep.recoveryTool === p2.recoveryTool);
       if (existing) {
@@ -17234,7 +17320,7 @@ var MarieMemoryStore = class {
     memory.highScores.push({ ...sessionScore, timestamp: Date.now() });
     memory.highScores.sort((a2, b2) => b2.score - a2.score);
     memory.highScores = memory.highScores.slice(0, 10);
-    this.save(memory);
+    await this.saveAsync(memory);
   }
 };
 
@@ -17311,9 +17397,8 @@ Instructions: Write a report summarizing executive goals, impact, proof, and cou
       const reportContent = reportResponse.getText() || "Error: No content generated.";
       const reportPath = path3.join(process.cwd(), ".marie", "reports", `task_${run.runId}.md`);
       const reportDir = path3.dirname(reportPath);
-      if (!fs3.existsSync(reportDir))
-        fs3.mkdirSync(reportDir, { recursive: true });
-      fs3.writeFileSync(reportPath, reportContent);
+      await fs3.promises.mkdir(reportDir, { recursive: true });
+      await fs3.promises.writeFile(reportPath, reportContent);
       tracker.emitEvent({
         type: "reasoning",
         runId: tracker.getRun().runId,
@@ -17322,7 +17407,7 @@ Instructions: Write a report summarizing executive goals, impact, proof, and cou
       });
       if (this.council) {
         const score = this.council.getSessionScore();
-        MarieMemoryStore.syncRun(
+        await MarieMemoryStore.syncRun(
           this.council.getRecoveryPatterns(),
           this.council.getToolExecutions(),
           { score: score.score, grade: score.grade }
@@ -17384,7 +17469,7 @@ ${heatmap}`);
 };
 
 // src/infrastructure/ai/MarieStrategist.ts
-var MarieStrategist = class {
+var MarieStrategist = class _MarieStrategist {
   // For error-aware hype suppression
   constructor(council) {
     this.council = council;
@@ -17703,6 +17788,7 @@ var MarieStrategist = class {
       elapsedMs: tracker.elapsedMs()
     });
   }
+  static FILE_PATH_REGEX = /(?:src\/[\w\/\-\.]+\.\w+)/g;
   /**
    * HIVE MIND LOGIC:
    * Analyzes history and memory to inject tools BEFORE the model thinks.
@@ -17715,12 +17801,17 @@ var MarieStrategist = class {
       return [];
     const memory = this.council.getMemory();
     const toolsToInject = [];
-    const lastAssistantMsg = [...history].reverse().find((m2) => m2.role === "assistant");
+    let lastAssistantMsg = void 0;
+    for (let i2 = history.length - 1; i2 >= 0; i2--) {
+      if (history[i2].role === "assistant") {
+        lastAssistantMsg = history[i2];
+        break;
+      }
+    }
     if (lastAssistantMsg) {
       const response = MarieResponse.wrap(lastAssistantMsg.content);
       const content = response.getText();
-      const filePathRegex = /(?:src\/[\w\/\-\.]+\.\w+)/g;
-      const mentions = content.match(filePathRegex) || [];
+      const mentions = content.match(_MarieStrategist.FILE_PATH_REGEX) || [];
       for (const filePath of mentions.slice(0, 2)) {
         if (!this.council.hasRecentlyRead(filePath)) {
           toolsToInject.push({
@@ -17785,8 +17876,7 @@ var MarieStrategist = class {
       });
     }
     const writeTools = ["replace_file_content", "write_to_file", "multi_replace_file_content", "run_command"];
-    const lastAssistant = [...history].reverse().find((m2) => m2.role === "assistant");
-    if (lastAssistant && memory.lastActiveFile) {
+    if (lastAssistantMsg && memory.lastActiveFile) {
       for (const wt2 of writeTools) {
         const prediction = this.council.predictFailure(wt2, memory.lastActiveFile);
         if (prediction) {
@@ -17896,6 +17986,7 @@ var MarieCouncil = class {
   strategyHistory = [];
   memory = {
     errorHotspots: {},
+    totalErrorCount: 0,
     errorMessages: {},
     flowState: 50,
     recentFiles: [],
@@ -17904,6 +17995,10 @@ var MarieCouncil = class {
     successStreak: 0,
     shakyResponseDensity: 0
   };
+  entropyScore = 0;
+  // 0-100 score of agent disagreement
+  ghostSnapshots = /* @__PURE__ */ new Map();
+  // file -> content snapshots
   recoveryPatterns = /* @__PURE__ */ new Map();
   strategyStats = {};
   lastFailureKey = null;
@@ -17915,6 +18010,9 @@ var MarieCouncil = class {
   // Track mood transitions
   comboPeak = 0;
   // Highest combo ever reached in this run
+  agentWeights = { "Strategist": 2, "Auditor": 1.5, "Engine": 1 };
+  intuition = /* @__PURE__ */ new Map();
+  // file -> logic patterns
   blackboard;
   constructor() {
     const persistent = MarieMemoryStore.load();
@@ -17941,23 +18039,28 @@ var MarieCouncil = class {
   }
   // ── Consensus Voting ──
   /**
-   * Registers a vote from an agent.
-   * Uses weighted consensus: Strategist > Auditor > Engine.
-   * Multiple agents voting the same strategy creates a supermajority override.
+   * Registers a vote from an agent with optional confidence weighting.
+   * Uses composite weighted consensus: Strategist > Auditor > Engine.
    */
-  registerVote(agent, strategy, reason) {
+  registerVote(agent, strategy, reason, confidence = 1) {
     this.votes.push({
       agent,
       strategy,
       reason,
-      timestamp: Date.now()
+      timestamp: Date.now(),
+      confidence
+      // Note: Adding confidence to the vote record
     });
+    if (this.votes.length > 20) {
+      this.votes = this.votes.slice(-20);
+    }
     const now = Date.now();
     const STALENESS_WINDOW = 3e4;
     const recentVotes = this.votes.slice(-3);
     const strategyCounts = {};
     for (const v2 of recentVotes) {
-      let baseWeight = v2.agent === "Strategist" ? 2 : v2.agent === "Auditor" ? 1.5 : 1;
+      let baseWeight = this.agentWeights[v2.agent] || 1;
+      baseWeight *= v2.confidence || 1;
       const stats = this.strategyStats[v2.strategy];
       if (stats && stats.attempts > 3) {
         const successRate = stats.successes / stats.attempts;
@@ -17970,6 +18073,11 @@ var MarieCouncil = class {
       const freshnessMultiplier = age > STALENESS_WINDOW ? 0.5 : 1;
       strategyCounts[v2.strategy] = (strategyCounts[v2.strategy] || 0) + baseWeight * freshnessMultiplier;
     }
+    const topVote = recentVotes[recentVotes.length - 1];
+    if (topVote && topVote.confidence >= 1.8) {
+      this.setStrategy(topVote.strategy, `Race Consensus: ${topVote.agent} high-confidence override.`);
+      return;
+    }
     let winningStrategy = strategy;
     let maxWeight = 0;
     for (const [s2, w2] of Object.entries(strategyCounts)) {
@@ -17979,6 +18087,57 @@ var MarieCouncil = class {
       }
     }
     this.setStrategy(winningStrategy, `Consensus: ${agent} voted ${strategy} \u2014 "${reason}"`);
+    this.calculateEntropy();
+  }
+  /**
+   * Calculates swarm entropy (disagreement) among recent votes.
+   * High entropy = agents are suggesting different modes (e.g. EXECUTE vs DEBUG vs RESEARCH).
+   */
+  calculateEntropy() {
+    const recentVotes = this.votes.slice(-3);
+    if (recentVotes.length < 3) {
+      this.entropyScore = 0;
+      return;
+    }
+    const uniqueStrategies = new Set(recentVotes.map((v2) => v2.strategy)).size;
+    this.entropyScore = (uniqueStrategies - 1) * 50;
+    if (this.entropyScore >= 100) {
+      this.blackboard.write("highEntropyDetected", true);
+      this.setMood("CAUTIOUS");
+    } else {
+      this.blackboard.clear("highEntropyDetected");
+    }
+  }
+  getEntropy() {
+    return this.entropyScore;
+  }
+  /**
+   * Proactive State Snapshotting: Saves content for fast reverts.
+   */
+  takeGhostSnapshot(file, content) {
+    this.ghostSnapshots.set(file, content);
+    if (this.ghostSnapshots.size > 10) {
+      const oldest = this.ghostSnapshots.keys().next().value;
+      if (oldest)
+        this.ghostSnapshots.delete(oldest);
+    }
+  }
+  getGhostSnapshot(file) {
+    return this.ghostSnapshots.get(file);
+  }
+  /**
+   * Collective Intuition: Stores logic patterns for files to guide future swarm turns.
+   */
+  recordIntuition(file, pattern) {
+    const patterns = this.intuition.get(file) || [];
+    if (!patterns.includes(pattern)) {
+      patterns.push(pattern);
+      this.intuition.set(file, patterns.slice(-5));
+    }
+    this.blackboard.write("hiveIntuition", Array.from(this.intuition.entries()));
+  }
+  getIntuition(file) {
+    return this.intuition.get(file) || [];
   }
   setMood(mood) {
     if (this.currentMood !== mood) {
@@ -18010,8 +18169,34 @@ var MarieCouncil = class {
         return "#1E90FF";
       case "ZEN":
         return "#00FFFF";
+      case "EUPHORIA":
+        return "#FFD700";
+      case "DOUBT":
+        return "#808080";
+      case "FRICTION":
+        return "#8B0000";
+      case "STABLE":
+        return "#98FB98";
+      case "FLUIDITY":
+        return "#00FF7F";
+      case "HESITATION":
+        return "#DAA520";
       default:
         return "#FFFFFF";
+    }
+  }
+  /**
+   * Phase 11: Real-time Cadence Tracking.
+   * Detects if the AI is "flowing" or "hesitating" during stream generation.
+   */
+  trackStreamCadence(tokenDuration, isTool) {
+    if (tokenDuration > 500) {
+      this.updateFlowState(-1);
+      if (this.currentMood !== "DOUBT")
+        this.setMood("HESITATION");
+    } else if (tokenDuration < 50 && isTool) {
+      this.updateFlowState(2);
+      this.setMood("FLUIDITY");
     }
   }
   getMemory() {
@@ -18078,6 +18263,7 @@ var MarieCouncil = class {
    */
   recordError(file, message, toolName) {
     this.memory.errorHotspots[file] = (this.memory.errorHotspots[file] || 0) + 1;
+    this.memory.totalErrorCount++;
     if (!this.memory.errorMessages[file]) {
       this.memory.errorMessages[file] = [];
     }
@@ -18233,6 +18419,9 @@ var MarieCouncil = class {
     if (this.currentStrategy !== strategy) {
       this.currentStrategy = strategy;
       this.strategyHistory.push({ strategy, reason, timestamp: Date.now() });
+      if (this.strategyHistory.length > 20) {
+        this.strategyHistory = this.strategyHistory.slice(-20);
+      }
       console.log(`[MarieCouncil] Strategy Shift: ${strategy} because "${reason}"`);
       if (strategy === "DEBUG")
         this.setMood("CAUTIOUS");
@@ -18374,6 +18563,18 @@ var MarieCouncil = class {
       stats.successes++;
     this.strategyStats[current] = stats;
     this.blackboard.writeRoutine("strategyEfficiency", this.strategyStats);
+    if (!success) {
+      const lastVotes = this.votes.slice(-3).filter((v2) => v2.strategy === current);
+      for (const v2 of lastVotes) {
+        this.agentWeights[v2.agent] = Math.max(0.5, this.agentWeights[v2.agent] - 0.1);
+      }
+    } else {
+      const lastVotes = this.votes.slice(-3).filter((v2) => v2.strategy === current);
+      for (const v2 of lastVotes) {
+        this.agentWeights[v2.agent] = Math.min(3, this.agentWeights[v2.agent] + 0.05);
+      }
+    }
+    this.blackboard.write("agentWeights", this.agentWeights);
   }
   getStrategyStats() {
     return this.strategyStats;
@@ -18384,13 +18585,13 @@ var MarieCouncil = class {
    * Cheaper than a full snapshot — designed for high-frequency polling.
    */
   getHeartbeat() {
-    const totalErrors = Object.values(this.memory.errorHotspots).reduce((a2, b2) => a2 + b2, 0);
     return {
       strategy: this.currentStrategy,
       mood: this.currentMood,
       flow: this.memory.flowState,
       streak: this.memory.successStreak,
-      errors: totalErrors,
+      errors: this.memory.totalErrorCount,
+      // O(1) access
       toolCount: this.memory.toolHistory.length
     };
   }
@@ -18418,7 +18619,9 @@ var MarieCouncil = class {
       strategyTimeline: timeline,
       comboPeak: this.comboPeak,
       successStreak: this.memory.successStreak,
-      moodHistory: [...this.moodHistory]
+      moodHistory: [...this.moodHistory],
+      agentWeights: { ...this.agentWeights },
+      toolExecutions: [...this.memory.toolExecutions]
     };
   }
   // ── Predictive Failure Detection ──
@@ -18540,6 +18743,158 @@ var MarieCouncil = class {
   }
 };
 
+// src/infrastructure/ai/MarieAgentSwarm.ts
+var MarieAgentSwarm = class {
+  constructor(council, strategist, auditor) {
+    this.council = council;
+    this.strategist = strategist;
+    this.auditor = auditor;
+  }
+  /**
+   * Executes high-velocity parallel reasoning turn with Race-to-Consensus and Entropy pivots.
+   */
+  async evaluateSwarm(tracker, turnErrorCount, messages) {
+    tracker.emitEvent({
+      type: "reasoning",
+      runId: tracker.getRun().runId,
+      text: "\u{1F9E0} SWARM SYNTHESIS: Engaging high-frequency parallel reasoning...",
+      elapsedMs: tracker.elapsedMs()
+    });
+    const startTime = Date.now();
+    const snapshot = this.council.getSnapshot();
+    const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
+    if (activeFile && (snapshot.errorHotspots[activeFile] || 0) > 2) {
+      this.council.registerVote("Auditor", "DEBUG", `Predictive Shield: Hotspot detected in ${activeFile}`, 2);
+    }
+    await Promise.all([
+      // Strategist: Race-to-Consensus
+      this.runStrategistEvaluation(turnErrorCount, true),
+      // Auditor: Deep Verification
+      this.runAuditorEvaluation(tracker),
+      // Pre-Fetch: Speculative Context Loading
+      this.runSpeculativePreFetch(tracker, messages),
+      // Neuro-Critique: Logic Consistency Check
+      this.runNeuroCritique(tracker),
+      // Intuition Pulse (Async)
+      (async () => {
+        const intuition = activeFile ? this.council.getIntuition(activeFile) : [];
+        if (intuition.length > 0) {
+          tracker.emitEvent({
+            type: "reasoning",
+            runId: tracker.getRun().runId,
+            text: `\u{1F9E0} INTUITION PULSE: Recalling patterns for ${activeFile}: ${intuition.join(", ")}`,
+            elapsedMs: tracker.elapsedMs()
+          });
+        }
+      })()
+    ]).then(() => {
+      const entropy = this.council.getEntropy();
+      if (entropy >= 100) {
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: "\u{1F32A}\uFE0F HIGH SWARM ENTROPY: Disagreement detected. Forcing RESEARCH reset...",
+          elapsedMs: tracker.elapsedMs()
+        });
+        this.council.registerVote("Strategist", "RESEARCH", "Entropy Guard: Consensus is fractured.", 2);
+      } else if (entropy > 50) {
+        this.council.setMood("FRICTION");
+      } else if (this.council.getSuccessStreak() > 10) {
+        this.council.setMood("EUPHORIA");
+      }
+    });
+    const duration = Date.now() - startTime;
+    tracker.emitEvent({
+      type: "reasoning",
+      runId: tracker.getRun().runId,
+      text: `\u26A1 SWARM SYNC: Reasoning synchronized in ${duration}ms.`,
+      elapsedMs: tracker.elapsedMs()
+    });
+  }
+  /**
+   * Shotgun Debugging (Phase 9): Injects a burst of context-harvesting tools.
+   */
+  async runShotgunRecovery(tracker, file) {
+    tracker.emitEvent({
+      type: "reasoning",
+      runId: tracker.getRun().runId,
+      text: `\u{1F52B} SHOTGUN RECOVERY: Firing parallel diagnostic burst for ${file}...`,
+      elapsedMs: tracker.elapsedMs()
+    });
+    return [
+      { name: "read_file", input: { path: file } },
+      { name: "get_file_diagnostics", input: { path: file } },
+      { name: "grep_search", input: { query: "TODO|FIXME|ERROR|LINT", searchPath: file } }
+    ];
+  }
+  async runStrategistEvaluation(errorCount, highConfidence = false) {
+    const confidence = highConfidence ? 2 : 1;
+    this.strategist.assessTurn(errorCount);
+    const strategy = this.council.getStrategy();
+    this.council.registerVote("Strategist", strategy, "Race Consensus Boost", confidence);
+  }
+  async runAuditorEvaluation(tracker) {
+    const snapshot = this.council.getSnapshot();
+    if (snapshot.flowState < 40) {
+      this.council.registerVote("Auditor", "DEBUG", "Flow state low. Auditor recommends careful verification.");
+    } else if (snapshot.successStreak > 5) {
+      this.council.registerVote("Auditor", "EXECUTE", "Momentum is stable. Auditor approves continued execution.");
+    }
+  }
+  async runSpeculativePreFetch(tracker, messages) {
+    const candidates = /* @__PURE__ */ new Set();
+    const filePathRegex = /(?:src\/[\w\/\-\.]+\.\w+)/g;
+    const lastMsg = messages[messages.length - 1];
+    if (lastMsg && typeof lastMsg.content === "string") {
+      const mentions = lastMsg.content.match(filePathRegex) || [];
+      mentions.forEach((m2) => candidates.add(m2));
+    }
+    const activeObjective = tracker.getRun().objectives.find((o2) => o2.status === "in_progress");
+    if (activeObjective) {
+      const objMentions = activeObjective.label.match(filePathRegex) || [];
+      objMentions.forEach((m2) => candidates.add(m2));
+    }
+    const uniqueCandidates = Array.from(candidates).filter((f2) => !this.council.hasRecentlyRead(f2)).slice(0, 3);
+    if (uniqueCandidates.length > 0) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: `\u{1F52E} SPECULATIVE PRE-FETCH: Warming context for: ${uniqueCandidates.join(", ")}`,
+        elapsedMs: tracker.elapsedMs()
+      });
+      await Promise.all(uniqueCandidates.map((f2) => this.council.recordFileContext(f2)));
+    }
+  }
+  /**
+   * Phase 10: Neuro-Critique (Async & Intelligent)
+   * Agents analyze the 'reason' fields of other agents to find logical inconsistencies.
+   * NOW POWERED BY: Background LLM "Ghost Critic"
+   */
+  async runNeuroCritique(tracker, messages) {
+    const snapshot = this.council.getSnapshot();
+    const lastVote = snapshot.lastVote;
+    if (lastVote && lastVote.includes("Strategist") && lastVote.includes("Race Consensus")) {
+      if (snapshot.flowState < 50 || snapshot.errorHotspots[snapshot.recentFiles[snapshot.recentFiles.length - 1]] > 0) {
+        this.council.registerVote("Auditor", "DEBUG", "Critique: Velocity too high for current hotspot density.", 1.5);
+      }
+    }
+    if (messages && messages.length > 2 && snapshot.flowState < 90) {
+      const critique = await this.auditor.quickCritique(messages);
+      if (critique) {
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: `\u{1F9D0} GHOST CRITIC: "${critique}"`,
+          elapsedMs: tracker.elapsedMs()
+        });
+        this.council.registerVote("Auditor", "DEBUG", `Ghost Critic: ${critique}`, 2);
+        this.council.setMood("DOUBT");
+        this.council.blackboard.write("activeCritique", critique);
+      }
+    }
+  }
+};
+
 // src/infrastructure/ai/MarieEngine.ts
 var MarieEngine = class {
   constructor(provider, toolRegistry, approvalRequester) {
@@ -18549,15 +18904,18 @@ var MarieEngine = class {
     this.council = new MarieCouncil();
     this.scribe = new MarieScribe(provider, this.council);
     this.strategist = new MarieStrategist(this.council);
+    this.swarm = new MarieAgentSwarm(this.council, this.strategist, new MarieAuditor(provider, toolRegistry, approvalRequester, this.council));
   }
   scribe;
   strategist;
   council;
+  swarm;
   toolCallCounter = 0;
   lastFailedFile;
+  toolsInFlight = /* @__PURE__ */ new Map();
   async chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount = 0) {
     const dispatcher = new MarieEventDispatcher(tracker);
-    const session = new MarieSession(this.provider, saveHistory, tracker);
+    const session = new MarieSession(this.provider, saveHistory, messages, tracker);
     if (tracker.getRun().steps === 0 && !tracker.getRun().isResuming) {
       this.strategist.hypeStart(tracker);
     }
@@ -18589,160 +18947,223 @@ var MarieEngine = class {
     const pendingObjectives = tracker.getPendingObjectives();
     const activeFile = tracker.getRun().activeFilePath;
     const rankedObjectives = this.strategist.rankObjectivesByProximity(pendingObjectives, activeFile);
-    const injectedTools = await this.strategist.injectProactiveTools(tracker, messages, rankedObjectives.length);
+    const injectionPromise = this.strategist.injectProactiveTools(tracker, messages, rankedObjectives.length);
+    const timeoutPromise = new Promise((resolve2) => setTimeout(() => resolve2([]), 800));
+    const injectedTools = await Promise.race([injectionPromise, timeoutPromise]);
     if (injectedTools.length > 0) {
       tracker.emitEvent({
         type: "reasoning",
         runId: tracker.getRun().runId,
-        text: `\u{1F9E0} HIVE MIND: Injecting ${injectedTools.length} proactive actions...`,
+        text: `\u{1F9E0} HIVE MIND: Injecting ${injectedTools.length} proactive actions in parallel...`,
         elapsedMs: tracker.elapsedMs()
       });
-      for (const tool of injectedTools) {
+      await Promise.all(injectedTools.map(async (tool) => {
         const fakeId = `call_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-        const toolCall = { type: "tool_use", id: fakeId, name: tool.name, input: tool.input };
-        this.strategist.announceToolStart(tracker, tool.name, tool.input);
-        try {
-          const result = await processor.process(toolCall);
-          this.council.recordToolCall(tool.name);
-          messages.push({ role: "assistant", content: [toolCall] });
-          messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: fakeId, content: result }] });
-          this.strategist.trackSuccess(tracker, tool.name, 100);
-        } catch (e2) {
-          console.error("Failed to execute proactive tool", e2);
-        }
-      }
+        await processor.process({ ...tool, id: fakeId });
+      }));
     }
     let finalContent = "";
-    try {
-      for await (const event of session.executeLoop(messages, signal, {
-        ...this.council.getSnapshot(),
-        sessionScore: this.council.getSessionScore(),
-        recoveryPatterns: this.council.getRecoveryPatterns().map((p2) => ({ failedTool: p2.failedTool, recoveryTool: p2.recoveryTool, count: p2.count }))
-      })) {
-        dispatcher.dispatch(event);
-      }
-      const lastMessage = messages[messages.length - 1];
-      const response = MarieResponse.wrap(lastMessage.content);
-      const content = response.getRaw();
-      if (response.hasToolCalls()) {
-        this.council.recordQualityResponse();
-      } else if (response.getTrimmed().length < 5 && tracker.getPendingObjectives().length > 0) {
+    const toolBuffer = /* @__PURE__ */ new Map();
+    const toolResultBlocks = [];
+    let turnFailureCount = 0;
+    let totalToolCount = 0;
+    let lastTokenTime = Date.now();
+    const executeTool = async (toolCall) => {
+      const tool = this.toolRegistry.getTool(toolCall.name);
+      if (!tool) {
         this.council.recordShakyResponse();
+        return { type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` };
       }
-      if (response.hasToolCalls()) {
-        const toolCalls = response.getToolCalls();
-        if (toolCalls.length > 0) {
-          const toolResultBlocks = [];
-          let turnFailureCount = 0;
-          for (const toolCall of toolCalls) {
-            const tool = this.toolRegistry.getTool(toolCall.name);
-            if (!tool) {
-              console.warn(`AI Hallucinated tool: ${toolCall.name}`);
-              this.council.recordShakyResponse();
-              toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: `Error: Tool "${toolCall.name}" not found in registry.` });
-              continue;
-            }
-            this.strategist.announceToolStart(tracker, toolCall.name, toolCall.input);
-            const startTime = Date.now();
-            this.council.recordToolCall(toolCall.name);
-            let toolResult = await processor.process(toolCall);
-            const durationMs = Date.now() - startTime;
-            const errorFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
-            if (typeof toolResult === "string" && toolResult.startsWith("HALT:")) {
-              this.strategist.trackFailure(tracker, toolCall.name, errorFile);
-              this.council.updateFlowState(-30);
-              return toolResult;
-            }
-            if (typeof toolResult === "string" && toolResult.startsWith("Error")) {
-              if (toolResult.includes("no such file") || toolResult.includes("NOT_FOUND") || toolResult.includes("does not exist")) {
-                const failedPath = errorFile;
-                if (failedPath && typeof failedPath === "string") {
-                  const snapshot2 = this.council.getSnapshot();
-                  const recentFiles = snapshot2.recentFiles;
-                  let bestMatch;
-                  let bestSim = 0;
-                  for (const f2 of recentFiles) {
-                    const sim = StringUtils.similarity(failedPath, f2);
-                    if (sim > 0.8 && sim > bestSim) {
-                      bestSim = sim;
-                      bestMatch = f2;
-                    }
-                  }
-                  if (bestMatch) {
-                    tracker.emitEvent({
-                      type: "reasoning",
-                      runId: tracker.getRun().runId,
-                      text: `\u{1F527} FUZZY REPAIR: Hallucination detected for "${failedPath}". Closest match: "${bestMatch}" (${Math.round(bestSim * 100)}%). Retrying...`,
-                      elapsedMs: tracker.elapsedMs()
-                    });
-                    const patchedInput = { ...toolCall.input };
-                    if (patchedInput.path)
-                      patchedInput.path = bestMatch;
-                    if (patchedInput.targetFile)
-                      patchedInput.targetFile = bestMatch;
-                    if (patchedInput.file)
-                      patchedInput.file = bestMatch;
-                    const retryResult = await processor.process({ ...toolCall, input: patchedInput });
-                    if (typeof retryResult === "string" && !retryResult.startsWith("Error")) {
-                      tracker.recordHeuristicFix(toolCall.name);
-                      this.handleSuccess(tracker, toolCall, Date.now() - startTime, bestMatch);
-                      toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: retryResult });
-                      continue;
-                    }
-                  }
-                }
-              }
-              this.strategist.trackFailure(tracker, toolCall.name, errorFile);
-              this.council.updateFlowState(-20);
-              turnFailureCount++;
-              if (errorFile) {
-                this.council.recordError(errorFile, toolResult, toolCall.name);
-                this.lastFailedFile = errorFile;
-              }
-            } else {
-              this.handleSuccess(tracker, toolCall, durationMs, errorFile);
-            }
-            this.toolCallCounter++;
-            const hbInterval = this.council.getStrategy() === "PANIC" ? 2 : this.council.getStrategy() === "HYPE" ? 10 : 5;
-            if (this.toolCallCounter % hbInterval === 0) {
-              const hb = this.council.getHeartbeat();
-              tracker.emitEvent({ type: "council_heartbeat", runId: tracker.getRun().runId, strategy: hb.strategy, mood: hb.mood, flow: hb.flow, streak: hb.streak, errors: hb.errors, toolCount: hb.toolCount, elapsedMs: tracker.elapsedMs() });
-              tracker.getRun().councilSnapshot = this.council.getSnapshot();
-              this.council.syncMoodToScore();
-            }
-            toolResultBlocks.push({ type: "tool_result", tool_use_id: toolCall.id, content: toolResult });
+      this.strategist.announceToolStart(tracker, toolCall.name, toolCall.input);
+      const startTime = Date.now();
+      this.council.recordToolCall(toolCall.name);
+      let toolResult = await processor.process(toolCall);
+      const durationMs = Date.now() - startTime;
+      const errorFile = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
+      if (typeof toolResult === "string" && toolResult.startsWith("HALT:")) {
+        this.strategist.trackFailure(tracker, toolCall.name, errorFile);
+        this.council.updateFlowState(-30);
+        return { halt: true, result: toolResult };
+      }
+      if (typeof toolResult === "string" && toolResult.startsWith("Error")) {
+        const repairedResult = await this.performFuzzyRepair(toolCall, toolResult, tracker, processor, snapshot);
+        if (repairedResult)
+          toolResult = repairedResult;
+      }
+      if (typeof toolResult === "string" && toolResult.startsWith("Error")) {
+        this.strategist.trackFailure(tracker, toolCall.name, errorFile);
+        this.council.updateFlowState(-20);
+        turnFailureCount++;
+        if (errorFile) {
+          this.council.recordError(errorFile, toolResult, toolCall.name);
+          this.lastFailedFile = errorFile;
+        }
+      } else {
+        this.handleSuccess(tracker, toolCall, durationMs, errorFile);
+      }
+      this.toolCallCounter++;
+      return { type: "tool_result", tool_use_id: toolCall.id, content: toolResult };
+    };
+    try {
+      const stream = session.executeLoop(messages, signal, snapshot);
+      for await (const event of stream) {
+        const now = Date.now();
+        const tokenDuration = now - lastTokenTime;
+        lastTokenTime = now;
+        if (event.type === "content_delta") {
+          finalContent += event.text;
+          this.council.trackStreamCadence(tokenDuration, false);
+        } else if (event.type === "tool_call_delta") {
+          this.council.trackStreamCadence(tokenDuration, true);
+          let tb = toolBuffer.get(event.index);
+          if (!tb) {
+            tb = { id: event.id, name: event.name, inputString: "" };
+            toolBuffer.set(event.index, tb);
           }
-          const nextErrorCount = turnFailureCount === toolCalls.length ? consecutiveErrorCount + 1 : 0;
-          messages.push({ role: "user", content: toolResultBlocks });
-          const councilStrategy = this.strategist.assessTurn(nextErrorCount);
-          if (councilStrategy === "PANIC") {
-            this.council.activatePanicCoolDown(3);
-            const sessionScore = this.council.getSessionScore();
-            const errorMemory = this.getErrorMemorySummary();
-            messages.push({ role: "user", content: `\u{1F6A8} COUNCIL PANIC PROTOCOL: Session Score: ${sessionScore.grade}(${sessionScore.score}/100).
+          if (event.argumentsDelta)
+            tb.inputString += event.argumentsDelta;
+          if (tb.name && tb.inputString.trim().endsWith("}")) {
+            try {
+              const input = JSON.parse(tb.inputString);
+              if (tb.inputString.split("{").length === tb.inputString.split("}").length) {
+                toolBuffer.delete(event.index);
+                totalToolCount++;
+                tracker.emitEvent({
+                  type: "reasoning",
+                  runId: tracker.getRun().runId,
+                  text: `\u26A1 NEURAL DISPATCH: Streaming execution for ${tb.name}...`,
+                  elapsedMs: tracker.elapsedMs()
+                });
+                const target = input.path || input.targetFile || input.file || "GLOBAL";
+                const isWrite = ["write_to_file", "replace_file_content", "multi_replace_file_content", "run_command", "delete_file"].includes(tb.name);
+                const executePromise = (async () => {
+                  let lock = this.toolsInFlight.get(target);
+                  if (!lock) {
+                    lock = { write: null, reads: /* @__PURE__ */ new Set() };
+                    this.toolsInFlight.set(target, lock);
+                  }
+                  if (isWrite) {
+                    if (lock.write)
+                      await lock.write;
+                    await Promise.allSettled(Array.from(lock.reads));
+                    lock = this.toolsInFlight.get(target);
+                    while (lock.write || lock.reads.size > 0) {
+                      if (lock.write)
+                        await lock.write;
+                      if (lock.reads.size > 0)
+                        await Promise.allSettled(Array.from(lock.reads));
+                      lock = this.toolsInFlight.get(target);
+                    }
+                  } else {
+                    if (lock.write)
+                      await lock.write;
+                  }
+                  const selfPromise = executeTool({ id: tb.id, name: tb.name, input }).then((res) => {
+                    toolResultBlocks.push(res);
+                    return res;
+                  });
+                  if (isWrite) {
+                    lock.write = selfPromise;
+                  } else {
+                    lock.reads.add(selfPromise);
+                  }
+                  try {
+                    await selfPromise;
+                  } finally {
+                    if (isWrite) {
+                      lock.write = null;
+                    } else {
+                      lock.reads.delete(selfPromise);
+                    }
+                    if (!lock.write && lock.reads.size === 0) {
+                      this.toolsInFlight.delete(target);
+                    }
+                  }
+                })();
+              }
+            } catch (e2) {
+            }
+          }
+        } else if (event.type === "usage") {
+          tracker.getRun().usage = event.usage;
+        }
+      }
+      const allPromises = [];
+      for (const lock of this.toolsInFlight.values()) {
+        if (lock.write)
+          allPromises.push(lock.write);
+        lock.reads.forEach((p2) => allPromises.push(p2));
+      }
+      await Promise.all(allPromises);
+      for (const [index, tb] of Array.from(toolBuffer.entries())) {
+        try {
+          const input = JSON.parse(tb.inputString);
+          const res = await executeTool({ id: tb.id, name: tb.name, input });
+          toolResultBlocks.push(res);
+          totalToolCount++;
+        } catch (e2) {
+          console.error(`Final flush failed for tool ${tb.name}:`, e2);
+        }
+      }
+      if (totalToolCount > 0) {
+        this.council.recordQualityResponse();
+        const nextErrorCount = turnFailureCount === totalToolCount ? consecutiveErrorCount + 1 : 0;
+        messages.push({ role: "user", content: toolResultBlocks });
+        tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: "\u26A1 OMNI-SPEED: Swarm Evaluation dispatched to background thread.", elapsedMs: tracker.elapsedMs() });
+        this.swarm.evaluateSwarm(tracker, nextErrorCount, messages).catch((e2) => console.error("Swarm Eval Async Error", e2));
+        if (turnFailureCount > 0 && this.strategist.isYolo) {
+          const firstFailure = toolResultBlocks.find((r2) => r2.content?.includes("Error") || r2.halt);
+          const failedFile = firstFailure?.content?.match(/path: (.*)/)?.[1] || this.lastFailedFile;
+          if (failedFile) {
+            const shotgunTools = await this.swarm.runShotgunRecovery(tracker, failedFile);
+            const shotgunResults = await Promise.all(shotgunTools.map((t2) => executeTool({ ...t2, id: `shotgun-${Date.now()}-${Math.random()}` })));
+            toolResultBlocks.push(...shotgunResults);
+          }
+        }
+        const councilStrategy = this.council.getStrategy();
+        if (councilStrategy === "PANIC") {
+          this.council.activatePanicCoolDown(3);
+          const sessionScore = this.council.getSessionScore();
+          const errorMemory = this.getErrorMemorySummary(snapshot);
+          messages.push({ role: "user", content: `\u{1F6A8} COUNCIL PANIC PROTOCOL: Session Score: ${sessionScore.grade}(${sessionScore.score}/100).
 Error hotspots: ${errorMemory}
 
 You MUST call \`perform_strategic_planning\` to create an entirely new plan.` });
-            return await this.chatLoop(messages, tracker, saveHistory, signal, 0);
-          }
-          await saveHistory(tracker.getRun());
-          return await this.chatLoop(messages, tracker, saveHistory, signal, nextErrorCount);
+          return await this.chatLoop(messages, tracker, saveHistory, signal, 0);
         }
+        saveHistory(tracker.getRun()).catch((e2) => console.error("History Save Async Error", e2));
+        return await this.chatLoop(messages, tracker, saveHistory, signal, nextErrorCount);
       }
-      finalContent = response.getText();
-      if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5) {
-        messages.push({ role: "user", content: "\u26A0\uFE0F SYSTEM ALERT: Objectives remain incomplete. Please continue until verified." });
+      if (tracker.getPendingObjectives().length > 0 && consecutiveErrorCount < 5 && finalContent.trim().length < 10) {
+        this.council.recordShakyResponse();
+        messages.push({ role: "user", content: "\u26A0\uFE0F SYSTEM ALERT: Objectives remain incomplete and response was empty. Please continue until verified." });
         return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1);
       }
       if (consecutiveErrorCount < 3 && finalContent.length > 20) {
-        const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
-        const rejection = await auditor.audit(messages, tracker, saveHistory);
-        if (rejection) {
-          messages.push({ role: "user", content: `\u26A0\uFE0F AUDITOR FEEDBACK: ${rejection}` });
-          return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1);
+        const needsAudit = snapshot.mood === "CAUTIOUS" || snapshot.mood === "DOUBT" || snapshot.mood === "FRICTION" || snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0;
+        if (needsAudit) {
+          tracker.emitEvent({
+            type: "reasoning",
+            runId: tracker.getRun().runId,
+            text: `\u{1F575}\uFE0F AUDITOR INTERVENTION: Mood is ${snapshot.mood}, Flow is ${snapshot.flowState}. Verifying...`,
+            elapsedMs: tracker.elapsedMs()
+          });
+          const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
+          const rejection = await auditor.audit(messages, tracker, saveHistory);
+          if (rejection) {
+            messages.push({ role: "user", content: `\u26A0\uFE0F AUDITOR FEEDBACK: ${rejection}` });
+            return await this.chatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1);
+          }
+        } else {
+          tracker.emitEvent({
+            type: "reasoning",
+            runId: tracker.getRun().runId,
+            text: `\u26A1 SWARM TRUST: High flow (${snapshot.flowState}) & good mood (${snapshot.mood}). Skipping blocking audit.`,
+            elapsedMs: tracker.elapsedMs()
+          });
         }
-        tracker.getRun().councilSnapshot = this.council.getSnapshot();
-        await this.scribe.generateReport(tracker);
+        tracker.getRun().councilSnapshot = snapshot;
+        this.scribe.generateReport(tracker).catch((e2) => console.error("Scribe async error:", e2));
       }
     } finally {
       MarieGhostService.clearAll();
@@ -18756,14 +19177,27 @@ You MUST call \`perform_strategic_planning\` to create an entirely new plan.` })
   }
   buildCouncilDirective(snapshot) {
     const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_2, count]) => count >= 3);
-    if (snapshot.strategy === "EXECUTE" && snapshot.flowState > 60 && hotFiles.length === 0)
+    if (snapshot.strategy === "EXECUTE" && snapshot.flowState > 60 && hotFiles.length === 0 && snapshot.mood === "AGGRESSIVE")
       return null;
     const parts = [`\u{1F4CA} Strategy: ${snapshot.strategy}, Mood: ${snapshot.mood}, Flow: ${snapshot.flowState}`];
     if (hotFiles.length > 0)
       parts.push(`\u26A0\uFE0F Hotspots: ${hotFiles.map(([f2]) => f2).join(", ")}`);
+    const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
+    if (activeFile) {
+      const intuition = this.council.getIntuition(activeFile);
+      if (intuition.length > 0)
+        parts.push(`\u{1F9E0} HIVE INTUITION for ${activeFile}: ${intuition.join("; ")}`);
+    }
     const staleFiles = snapshot.recentFiles.filter((f2) => !snapshot.toolExecutions.slice(-15).some((e2) => e2.filePath === f2));
     if (staleFiles.length > 4)
       parts.push(`\u{1F4A1} CONTEXT ADVISORY: ${staleFiles.length} files are stale. Consider cleanup.`);
+    const activeCritique = this.council.blackboard.read("activeCritique");
+    if (activeCritique) {
+      parts.push(`
+\u{1F6A8} CRITICAL GHOST CRITIC FEEDBACK: "${activeCritique}"
+Immediate correction required.`);
+      this.council.blackboard.clear("activeCritique");
+    }
     return "[COUNCIL DIRECTIVE]\n" + parts.join("\n");
   }
   handleSuccess(tracker, toolCall, durationMs, successFile) {
@@ -18771,15 +19205,66 @@ You MUST call \`perform_strategic_planning\` to create an entirely new plan.` })
     this.council.recordToolExecution(toolCall.name, durationMs, true, successFile);
     if (successFile && this.lastFailedFile === successFile)
       this.lastFailedFile = void 0;
-    if (["read_file", "view_file", "list_dir"].includes(toolCall.name)) {
-      const filePath = toolCall.input?.path || toolCall.input?.targetFile;
-      if (filePath)
-        this.council.recordFileContext(filePath);
+    const filePath = toolCall.input?.path || toolCall.input?.targetFile;
+    if (filePath) {
+      this.council.recordFileContext(filePath);
+      if (this.council.getSuccessStreak() > 5) {
+        this.council.recordIntuition(filePath, `Stable patterns detected via ${toolCall.name}`);
+      }
     }
   }
-  getErrorMemorySummary() {
-    const hotspots = this.council.getSnapshot().errorHotspots;
+  getErrorMemorySummary(snapshot) {
+    const hotspots = (snapshot || this.council.getSnapshot()).errorHotspots;
     return Object.entries(hotspots).sort(([, a2], [, b2]) => b2 - a2).slice(0, 2).map(([f2, c2]) => `${f2}(${c2}x)`).join("; ");
+  }
+  /**
+   * Phase 6: Fuzzy Hallucination Repair
+   * Attempts to automatically correct minor typos in tool calls using Levenshtein similarity.
+   */
+  async performFuzzyRepair(toolCall, error, tracker, processor, cachedSnapshot) {
+    const registeredTools = this.toolRegistry.getTools();
+    let bestToolName = "";
+    let bestToolSim = 0;
+    for (const t2 of registeredTools) {
+      const sim = StringUtils.similarity(toolCall.name, t2.name);
+      if (sim > bestToolSim) {
+        bestToolSim = sim;
+        bestToolName = t2.name;
+      }
+    }
+    const bestToolMatch = bestToolName ? { name: bestToolName, similarity: bestToolSim } : null;
+    if (bestToolMatch && bestToolMatch.similarity > 0.8 && bestToolMatch.name !== toolCall.name) {
+      tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: `\u{1FA79} FUZZY REPAIR: Fixing tool name hallucination: ${toolCall.name} -> ${bestToolMatch.name}`, elapsedMs: tracker.elapsedMs() });
+      toolCall.name = bestToolMatch.name;
+      return await processor.process(toolCall);
+    }
+    if (error.includes("ENOENT") || error.includes("not found")) {
+      const problematicPath = toolCall.input?.path || toolCall.input?.targetFile || toolCall.input?.file;
+      if (problematicPath && typeof problematicPath === "string") {
+        const recentFiles = (cachedSnapshot || this.council.getSnapshot()).recentFiles || [];
+        let bestPathName = "";
+        let bestPathSim = 0;
+        for (const f2 of recentFiles) {
+          const sim = StringUtils.similarity(problematicPath, f2);
+          if (sim > bestPathSim) {
+            bestPathSim = sim;
+            bestPathName = f2;
+          }
+        }
+        const bestPathMatch = bestPathName ? { path: bestPathName, similarity: bestPathSim } : null;
+        if (bestPathMatch && bestPathMatch.similarity > 0.85 && bestPathMatch.path !== problematicPath) {
+          tracker.emitEvent({ type: "reasoning", runId: tracker.getRun().runId, text: `\u{1FA79} FUZZY REPAIR: Fixing path hallucination: ${problematicPath} -> ${bestPathMatch.path}`, elapsedMs: tracker.elapsedMs() });
+          if (toolCall.input.path)
+            toolCall.input.path = bestPathMatch.path;
+          if (toolCall.input.targetFile)
+            toolCall.input.targetFile = bestPathMatch.path;
+          if (toolCall.input.file)
+            toolCall.input.file = bestPathMatch.path;
+          return await processor.process(toolCall);
+        }
+      }
+    }
+    return null;
   }
 };
 
@@ -19216,8 +19701,13 @@ var path9 = __toESM(require("path"));
 var ContextArchiveService = class _ContextArchiveService {
   static instance;
   anchors = /* @__PURE__ */ new Map();
+  ready;
+  saveQueue = Promise.resolve();
   constructor() {
-    this.loadFromDisk();
+    this.ready = this.loadFromDisk();
+  }
+  async awaitReady() {
+    return this.ready;
   }
   static getInstance() {
     if (!_ContextArchiveService.instance) {
@@ -19252,12 +19742,19 @@ var ContextArchiveService = class _ContextArchiveService {
   /**
    * Anchors a new piece of context.
    */
-  anchor(anchor) {
+  /**
+   * Anchors a new piece of context. Safe to call anytime; awaits initialization if needed.
+   */
+  async anchor(anchor) {
+    await this.ready;
     this.anchors.set(anchor.id, {
       ...anchor,
       timestamp: Date.now()
     });
-    this.saveToDisk();
+    this.queueSave();
+  }
+  queueSave() {
+    this.saveQueue = this.saveQueue.then(() => this.saveToDisk()).catch((e2) => console.error("Save queue error:", e2));
   }
   /**
    * Retrieves all anchored context as a formatted string for the AI.
@@ -19284,10 +19781,11 @@ ${anchor.content}
   /**
    * Removes an anchor by ID.
    */
-  release(id) {
+  async release(id) {
+    await this.ready;
     const deleted = this.anchors.delete(id);
     if (deleted)
-      this.saveToDisk();
+      this.queueSave();
     return deleted;
   }
 };
@@ -21732,7 +22230,7 @@ ${health.tips.join("\n")}`;
     }
   }
   isSupportedFile(fileName) {
-    return fileName.endsWith(".ts") || fileName.endsWith(".js") || fileName.endsWith(".tsx") || fileName.endsWith(".jsx");
+    return fileName.endsWith(".ts") || fileName.endsWith("") || fileName.endsWith(".tsx") || fileName.endsWith(".jsx");
   }
 };
 

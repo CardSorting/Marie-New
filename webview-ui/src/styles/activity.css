@@ -414,3 +414,69 @@
         transform: translateY(0);
     }
 }
+
+
+.current-objectives-section {
+    margin-bottom: 8px;
+}
+
+.upcoming-objectives-section {
+    margin-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    padding-top: 4px;
+}
+
+.completed-objectives-section {
+    margin-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    padding-top: 4px;
+}
+
+.section-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--vscode-descriptionForeground);
+    opacity: 0.6;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.toggle-completed-btn {
+    background: transparent;
+    border: none;
+    color: var(--vscode-descriptionForeground);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 2px 0;
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    opacity: 0.7;
+    transition: opacity 0.2s;
+}
+
+.toggle-completed-btn:hover {
+    opacity: 1;
+    color: var(--vscode-foreground);
+}
+
+.objective-list.completed-list,
+.objective-list.upcoming-list {
+    margin-top: 4px;
+    opacity: 0.7;
+    padding-left: 4px;
+    border-left: 2px solid rgba(255, 255, 255, 0.05);
+}
+
+.objective-item.completed {
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.objective-item.completed .objective-state {
+    color: #4ade80;
+    font-weight: bold;
+}

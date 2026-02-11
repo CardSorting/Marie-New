@@ -11,14 +11,16 @@ export interface PersistentSwarmMemory {
 export class MarieMemoryStore {
     private static memoryPath = path.join(process.cwd(), '.marie', 'swarm_memory.json');
 
-    static load(): PersistentSwarmMemory {
+    static async loadAsync(): Promise<PersistentSwarmMemory> {
         try {
-            if (fs.existsSync(this.memoryPath)) {
-                const data = fs.readFileSync(this.memoryPath, 'utf8');
-                return JSON.parse(data);
-            }
+            await fs.promises.access(this.memoryPath);
+            const data = await fs.promises.readFile(this.memoryPath, 'utf8');
+            return JSON.parse(data);
         } catch (e) {
-            console.warn("[MarieMemoryStore] Failed to load memory:", e);
+            // Ignore ENOENT, warn on others
+            if ((e as any).code !== 'ENOENT') {
+                console.warn("[MarieMemoryStore] Failed to load memory async:", e);
+            }
         }
         return {
             recoveryPatterns: [],
@@ -28,27 +30,43 @@ export class MarieMemoryStore {
         };
     }
 
-    static save(memory: PersistentSwarmMemory) {
+    static async saveAsync(memory: PersistentSwarmMemory) {
         try {
             const dir = path.dirname(this.memoryPath);
-            if (!fs.existsSync(dir)) {
-                fs.mkdirSync(dir, { recursive: true });
-            }
-            fs.writeFileSync(this.memoryPath, JSON.stringify(memory, null, 2));
+            await fs.promises.mkdir(dir, { recursive: true });
+            await fs.promises.writeFile(this.memoryPath, JSON.stringify(memory, null, 2));
         } catch (e) {
-            console.error("[MarieMemoryStore] Failed to save memory:", e);
+            console.error("[MarieMemoryStore] Failed to save memory async:", e);
         }
     }
 
+    // Keep synchronous load for constructor initialization (fallback)
+    static load(): PersistentSwarmMemory {
+        try {
+            if (fs.existsSync(this.memoryPath)) {
+                const data = fs.readFileSync(this.memoryPath, 'utf8');
+                return JSON.parse(data);
+            }
+        } catch (e) {
+            console.warn("[MarieMemoryStore] Failed to load memory sync:", e);
+        }
+        return {
+            recoveryPatterns: [],
+            lifetimeToolStats: {},
+            highScores: [],
+            strategyStats: {}
+        };
+    }
+
     /**
-     * Updates cumulative stats with data from a single run.
+     * Updates cumulative stats with data from a single run (Async).
      */
-    static syncRun(
+    static async syncRun(
         recoveryPatterns: Array<{ failedTool: string, recoveryTool: string, count: number }>,
         toolExecutions: Array<{ name: string, durationMs: number, success: boolean }>,
         sessionScore: { score: number, grade: string }
     ) {
-        const memory = this.load();
+        const memory = await this.loadAsync();
 
         // 1. Sync Recovery Patterns (Merge by failedTool + recoveryTool)
         for (const p of recoveryPatterns) {
@@ -74,6 +92,6 @@ export class MarieMemoryStore {
         memory.highScores.sort((a, b) => b.score - a.score);
         memory.highScores = memory.highScores.slice(0, 10);
 
-        this.save(memory);
+        await this.saveAsync(memory);
     }
 }

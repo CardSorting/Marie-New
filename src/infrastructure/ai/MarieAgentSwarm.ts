@@ -27,36 +27,42 @@ export class MarieAgentSwarm {
 
         const startTime = Date.now();
 
-        // 1. Predictive Error Shielding (Phase 8)
+        // 1. Predictive Error Shielding (Phase 8) - Sync Check
         const snapshot = this.council.getSnapshot();
         const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
         if (activeFile && (snapshot.errorHotspots[activeFile] || 0) > 2) {
             this.council.registerVote('Auditor', 'DEBUG', `Predictive Shield: Hotspot detected in ${activeFile}`, 2.0);
         }
 
-        // 2. Race-to-Consensus (Phase 8) + Swarm Entropy Tracking (Phase 9)
-        await Promise.race([
+        // 2. Parallel Execution: Strategist, Auditor, Pre-Fetch, Neuro-Critique
+        // We fire ALL of them at once. "Quantum" Parallelism.
+        await Promise.all([
+            // Strategist: Race-to-Consensus
             this.runStrategistEvaluation(turnErrorCount, true),
-            new Promise(resolve => setTimeout(resolve, 2000))
-        ]);
 
-        // 3. Phase 10: Semantic Cross-Examination & Intuition Pulse
-        const intuition = activeFile ? this.council.getIntuition(activeFile) : [];
-        if (intuition.length > 0) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: `🧠 INTUITION PULSE: Recalling patterns for ${activeFile}: ${intuition.join(', ')}`,
-                elapsedMs: tracker.elapsedMs()
-            });
-        }
-
-        // Background: Deep verification, neuro-critique, and entropy check
-        Promise.all([
+            // Auditor: Deep Verification
             this.runAuditorEvaluation(tracker),
+
+            // Pre-Fetch: Speculative Context Loading
             this.runSpeculativePreFetch(tracker, messages),
-            this.runNeuroCritique(tracker)
-        ]).then(async () => {
+
+            // Neuro-Critique: Logic Consistency Check
+            this.runNeuroCritique(tracker),
+
+            // Intuition Pulse (Async)
+            (async () => {
+                const intuition = activeFile ? this.council.getIntuition(activeFile) : [];
+                if (intuition.length > 0) {
+                    tracker.emitEvent({
+                        type: 'reasoning',
+                        runId: tracker.getRun().runId,
+                        text: `🧠 INTUITION PULSE: Recalling patterns for ${activeFile}: ${intuition.join(', ')}`,
+                        elapsedMs: tracker.elapsedMs()
+                    });
+                }
+            })()
+        ]).then(() => {
+            // Post-Resolution: Check Entropy
             const entropy = this.council.getEntropy();
             if (entropy >= 100) {
                 tracker.emitEvent({
@@ -117,37 +123,73 @@ export class MarieAgentSwarm {
     }
 
     private async runSpeculativePreFetch(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
-        const lastMsg = messages[messages.length - 1];
-        if (!lastMsg || typeof lastMsg.content !== 'string') return;
-
+        const candidates = new Set<string>();
         const filePathRegex = /(?:src\/[\w\/\-\.]+\.\w+)/g;
-        const mentions = lastMsg.content.match(filePathRegex) || [];
-        const candidates = mentions.filter((f: string) => !this.council.hasRecentlyRead(f)).slice(0, 2);
 
-        if (candidates.length > 0) {
-            candidates.forEach((f: string) => this.council.recordFileContext(f));
+        // 1. Scan Last Message
+        const lastMsg = messages[messages.length - 1];
+        if (lastMsg && typeof lastMsg.content === 'string') {
+            const mentions = lastMsg.content.match(filePathRegex) || [];
+            mentions.forEach((m: string) => candidates.add(m));
+        }
+
+        // 2. Scan Active Objective (Pass 4 Enhancement)
+        const activeObjective = tracker.getRun().objectives.find(o => o.status === 'in_progress');
+        if (activeObjective) {
+            const objMentions = activeObjective.label.match(filePathRegex) || [];
+            objMentions.forEach((m: string) => candidates.add(m));
+        }
+
+        // 3. Filter & Exec
+        const uniqueCandidates = Array.from(candidates)
+            .filter(f => !this.council.hasRecentlyRead(f))
+            .slice(0, 3); // Cap at 3 to avoid flooding
+
+        if (uniqueCandidates.length > 0) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `🔮 SPECULATIVE PRE-FETCH: Warming context for: ${uniqueCandidates.join(', ')}`,
+                elapsedMs: tracker.elapsedMs()
+            });
+            // Record in parallel
+            await Promise.all(uniqueCandidates.map(f => this.council.recordFileContext(f)));
         }
     }
 
     /**
-     * Phase 10: Neuro-Critique
+     * Phase 10: Neuro-Critique (Async & Intelligent)
      * Agents analyze the 'reason' fields of other agents to find logical inconsistencies.
+     * NOW POWERED BY: Background LLM "Ghost Critic"
      */
-    private async runNeuroCritique(tracker: MarieProgressTracker): Promise<void> {
+    private async runNeuroCritique(tracker: MarieProgressTracker, messages?: any[]): Promise<void> {
         const snapshot = this.council.getSnapshot();
-        const lastVote = (snapshot as any).lastVote;
 
+        // 1. Sync Check: Velocity vs Risk
+        const lastVote = (snapshot as any).lastVote;
         if (lastVote && lastVote.includes('Strategist') && lastVote.includes('Race Consensus')) {
-            // Auditor critiques the high-velocity rush
             if (snapshot.flowState < 50 || snapshot.errorHotspots[snapshot.recentFiles[snapshot.recentFiles.length - 1]] > 0) {
+                // Keep the heuristic as a fast guard rail
+                this.council.registerVote('Auditor', 'DEBUG', 'Critique: Velocity too high for current hotspot density.', 1.5);
+            }
+        }
+
+        // 2. Async Check: Ghost Critic (LLM based)
+        // Only run if we have messages context and flow isn't perfect
+        if (messages && messages.length > 2 && snapshot.flowState < 90) {
+            const critique = await this.auditor.quickCritique(messages);
+            if (critique) {
                 tracker.emitEvent({
                     type: 'reasoning',
                     runId: tracker.getRun().runId,
-                    text: "🧐 NEURO-CRITIQUE: Auditor flags risky rush. Recommending DOUBT calibration...",
+                    text: `🧐 GHOST CRITIC: "${critique}"`,
                     elapsedMs: tracker.elapsedMs()
                 });
+                this.council.registerVote('Auditor', 'DEBUG', `Ghost Critic: ${critique}`, 2.0);
                 this.council.setMood('DOUBT');
-                this.council.registerVote('Auditor', 'DEBUG', 'Critique: Velocity too high for current hotspot density.', 1.5);
+
+                // Active Self-Healing: Persist critique for the next turn
+                this.council.blackboard.write('activeCritique', critique);
             }
         }
     }

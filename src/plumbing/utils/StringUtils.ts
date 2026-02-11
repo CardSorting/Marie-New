@@ -3,26 +3,29 @@ export class StringUtils {
      * Calculates Levenshtein distance between two strings.
      */
     static levenshtein(a: string, b: string): number {
-        const matrix = [];
+        // Ensure 'a' is the shorter string so we only allocate O(min(n,m)) space
+        if (a.length > b.length) { const t = a; a = b; b = t; }
+        const aLen = a.length;
+        const bLen = b.length;
+        if (aLen === 0) return bLen;
 
-        for (let i = 0; i <= b.length; i++) matrix[i] = [i];
-        for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+        let prev = new Array<number>(aLen + 1);
+        let curr = new Array<number>(aLen + 1);
+        for (let j = 0; j <= aLen; j++) prev[j] = j;
 
-        for (let i = 1; i <= b.length; i++) {
-            for (let j = 1; j <= a.length; j++) {
-                if (b.charAt(i - 1) === a.charAt(j - 1)) {
-                    matrix[i][j] = matrix[i - 1][j - 1];
+        for (let i = 1; i <= bLen; i++) {
+            curr[0] = i;
+            for (let j = 1; j <= aLen; j++) {
+                if (b[i - 1] === a[j - 1]) {
+                    curr[j] = prev[j - 1];
                 } else {
-                    matrix[i][j] = Math.min(
-                        matrix[i - 1][j - 1] + 1, // substitution
-                        matrix[i][j - 1] + 1,     // insertion
-                        matrix[i - 1][j] + 1      // deletion
-                    );
+                    curr[j] = Math.min(prev[j - 1], curr[j - 1], prev[j]) + 1;
                 }
             }
+            // Swap rows (reuse prev array on next iteration)
+            const tmp = prev; prev = curr; curr = tmp;
         }
-
-        return matrix[b.length][a.length];
+        return prev[aLen];
     }
 
     /**

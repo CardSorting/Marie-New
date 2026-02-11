@@ -65,21 +65,36 @@ export class MarieGhostService {
         }, 4000);
     }
 
+    private static pendingDeltas = new Map<string, string>();
+    private static updateTimer: NodeJS.Timeout | null = null;
+
     public static handleDelta(toolCallId: string, name: string, delta: string) {
         if (!['write_file', 'replace_in_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content'].includes(name)) return;
 
-        const input = this.parser.append(toolCallId, delta);
-        const hasContent = input.content !== undefined || input.replace !== undefined;
+        // Buffer the delta
+        const current = this.pendingDeltas.get(toolCallId) || "";
+        this.pendingDeltas.set(toolCallId, current + delta);
 
-        if (input.path && hasContent) {
-            const uri = vscode.Uri.file(input.path);
-            const now = Date.now();
+        // Schedule flush if not already pending
+        if (!this.updateTimer) {
+            this.updateTimer = setTimeout(() => this.flushUpdates(), 50);
+        }
+    }
 
-            if (now - this.lastUpdate > 40) {
+    private static flushUpdates() {
+        this.updateTimer = null;
+
+        for (const [toolCallId, delta] of this.pendingDeltas.entries()) {
+            const input = this.parser.append(toolCallId, delta);
+            const hasContent = input.content !== undefined || input.replace !== undefined;
+
+            if (input.path && hasContent) {
+                const uri = vscode.Uri.file(input.path);
                 this.updateGhost(toolCallId, uri, input);
-                this.lastUpdate = now;
             }
         }
+
+        this.pendingDeltas.clear();
     }
 
     private static updateGhost(toolCallId: string, uri: vscode.Uri, input: PartialToolInput) {

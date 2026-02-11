@@ -258,6 +258,57 @@ Do not verify other things. Focus ONLY on "${obj.label}". Output STRICT JSON.`;
     }
 
     /**
+     * Performs a lightweight, background "sanity check" on the recent conversation.
+     * Designed to be run in parallel (fire-and-forget) by the Swarm.
+     */
+    public async quickCritique(messages: any[]): Promise<string | null> {
+        try {
+            // Only look at the last 3 turns to save tokens/time
+            const recentContext = messages.slice(-3).map(m => this.sanitizeForCritique(m));
+            const system = `You are a Ghost Critic. 
+ Analyze the last assistant response for logical drift, missed instructions, or procrastination.
+ If it looks good, output "OK".
+ If there is a problem, output a 1-sentence critique.
+ Be harsh but concise.`;
+
+            const response = await this.provider.createMessage({
+                model: ConfigService.getModel(), // Or a faster/cheaper model if available
+                system: system,
+                messages: recentContext,
+                max_tokens: 150,
+            });
+
+            const text = MarieResponse.wrap(response.content).getText().trim();
+            if (text === "OK" || text.length < 5) return null;
+            return text;
+        } catch (e) {
+            return null; // Fail silently in background
+        }
+    }
+
+    /**
+     * Truncates massive tool outputs to prevent context window bloat during critique.
+     * The critic only needs to know *that* a tool ran, not see 5000 lines of code.
+     */
+    private sanitizeForCritique(message: any): any {
+        if (!Array.isArray(message.content)) return message;
+
+        const sanitizedContent = message.content.map((block: any) => {
+            if (block.type === 'tool_result' && typeof block.content === 'string' && block.content.length > 500) {
+                // Keep error messages intact, truncate successful data
+                if (block.content.startsWith('Error')) return block;
+                return {
+                    ...block,
+                    content: `[Output Truncated: ${block.content.length} chars. Assume success.]`
+                };
+            }
+            return block;
+        });
+
+        return { ...message, content: sanitizedContent };
+    }
+
+    /**
      * Builds a Council-aware audit system prompt.
      * Injects error hotspots and flow state so the Auditor knows which areas to scrutinize.
      */

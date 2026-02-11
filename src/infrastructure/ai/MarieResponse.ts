@@ -53,10 +53,17 @@ export class MarieResponse {
 
     public getReasoning(): string {
         if (!Array.isArray(this.content)) return '';
-        return this.content
-            .filter(block => block && (block.type === 'thought' || block.type === 'reasoning'))
-            .map(block => block.text || block.reasoning || '')
-            .join('\n');
+        let reasoning = '';
+        const blocks = this.content as any[];
+        for (let i = 0; i < blocks.length; i++) {
+            const block = blocks[i];
+            if (block && (block.type === 'thought' || block.type === 'reasoning')) {
+                const text = block.text || block.reasoning || '';
+                if (reasoning) reasoning += '\n' + text;
+                else reasoning = text;
+            }
+        }
+        return reasoning;
     }
 
     public getTools(name?: string): any[] {
@@ -69,14 +76,25 @@ export class MarieResponse {
 
     public getToolCalls(): any[] {
         if (!Array.isArray(this.content)) return [];
-        return this.content.filter(block => block.type === 'tool_use');
+        const tools: any[] = [];
+        const blocks = this.content as any[];
+        for (let i = 0; i < blocks.length; i++) {
+            if (blocks[i].type === 'tool_use') {
+                tools.push(blocks[i]);
+            }
+        }
+        return tools;
     }
 
     /**
      * Checks if the response contains any tool calls.
      */
     public hasToolCalls(): boolean {
-        return this.getToolCalls().length > 0;
+        if (!Array.isArray(this.content)) return false;
+        for (let i = 0; i < this.content.length; i++) {
+            if (this.content[i].type === 'tool_use') return true;
+        }
+        return false;
     }
 
     /**

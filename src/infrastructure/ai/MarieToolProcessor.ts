@@ -52,12 +52,21 @@ export class MarieToolProcessor {
             const toolStartTime = Date.now();
             console.log(`[Marie] Tool ${toolCall.name} starting. ID: ${toolCall.id}`);
 
+            const sanitizedInput = { ...input };
+            // Hygiene: Truncate massive fields to prevent log bloat
+            if (typeof sanitizedInput.content === 'string' && sanitizedInput.content.length > 500) {
+                sanitizedInput.content = sanitizedInput.content.substring(0, 500) + '...[TRUNCATED]';
+            }
+            if (typeof sanitizedInput.replacementContent === 'string' && sanitizedInput.replacementContent.length > 500) {
+                sanitizedInput.replacementContent = sanitizedInput.replacementContent.substring(0, 500) + '...[TRUNCATED]';
+            }
+
             this.tracker.emitEvent({
                 type: 'tool',
                 runId: this.tracker.getRun().runId,
                 phase: 'start',
                 name: toolCall.name,
-                input,
+                input: sanitizedInput,
                 elapsedMs: this.tracker.elapsedMs()
             });
 
@@ -264,24 +273,34 @@ export class MarieToolProcessor {
         }
     }
 
+    private countLines(str: string): number {
+        if (!str) return 0;
+        let count = 1; // Start at 1 for single line
+        let pos = -1;
+        while ((pos = str.indexOf('\n', pos + 1)) !== -1) {
+            count++;
+        }
+        return count;
+    }
+
     private recordCodeStats(toolName: string, input: any) {
         try {
             if (toolName === 'write_to_file') {
                 // Counts as strict addition
-                const lines = (input.content || '').split('\n').length;
+                const lines = this.countLines(input.content);
                 const path = input.targetFile || input.file; // Handle varying schemas
                 if (path) this.tracker.recordFileChange(path, lines, 0);
             } else if (toolName === 'replace_file_content') {
-                const added = (input.replacementContent || '').split('\n').length;
-                const removed = (input.targetContent || '').split('\n').length;
+                const added = this.countLines(input.replacementContent);
+                const removed = this.countLines(input.targetContent);
                 const path = input.targetFile || input.file;
                 if (path) this.tracker.recordFileChange(path, added, removed);
             } else if (toolName === 'multi_replace_file_content' && Array.isArray(input.replacementChunks)) {
                 let added = 0;
                 let removed = 0;
                 for (const chunk of input.replacementChunks) {
-                    added += (chunk.replacementContent || '').split('\n').length;
-                    removed += (chunk.targetContent || '').split('\n').length;
+                    added += this.countLines(chunk.replacementContent);
+                    removed += this.countLines(chunk.targetContent);
                 }
                 const path = input.targetFile || input.file;
                 if (path) this.tracker.recordFileChange(path, added, removed);

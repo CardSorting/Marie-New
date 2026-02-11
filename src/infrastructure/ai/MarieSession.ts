@@ -26,14 +26,24 @@ export class MarieSession {
         comboPeak?: number;
         moodHistory?: string[];
     }): AsyncGenerator<AIStreamEvent> {
+        const managedMessages = await ContextManager.manage(messages, this.provider, councilSnapshot);
+
+        // Critical O(N^2) Fix: Update the source array if pruning occurred.
+        // This ensures MarieEngine sees the summarized history, preventing re-summarization loops.
+        if (managedMessages !== messages) {
+            messages.length = 0;
+            // Stack-safe update: Avoid spread operator `...` which fails for >65k items
+            for (const msg of managedMessages) {
+                messages.push(msg);
+            }
+        }
+
         const params = {
             model: ConfigService.getModel(),
             max_tokens: 2048,
-            messages: await ContextManager.manage(messages, this.provider, councilSnapshot),
+            messages: managedMessages,
             system: SYSTEM_PROMPT,
         } as any;
-
-        let content = "";
 
         // Wrap the provider's callback-based stream into an async generator
         const eventQueue: AIStreamEvent[] = [];
@@ -50,7 +60,6 @@ export class MarieSession {
         while (true) {
             if (eventQueue.length > 0) {
                 const event = eventQueue.shift()!;
-                if (event.type === 'content_delta') content += event.text;
                 yield event;
             } else {
                 const result: any = await Promise.race([
@@ -63,13 +72,11 @@ export class MarieSession {
                     // Run loop one last time for any stragglers
                     while (eventQueue.length > 0) {
                         const event = eventQueue.shift()!;
-                        if (event.type === 'content_delta') content += event.text;
                         yield event;
                     }
                     break;
                 }
 
-                if (result.value.type === 'content_delta') content += result.value.text;
                 yield result.value;
             }
         }

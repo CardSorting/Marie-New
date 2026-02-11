@@ -328,6 +328,8 @@ export class MarieStrategist {
         });
     }
 
+    private static readonly FILE_PATH_REGEX = /(?:src\/[\w\/\-\.]+\.\w+)/g;
+
     /**
      * HIVE MIND LOGIC:
      * Analyzes history and memory to inject tools BEFORE the model thinks.
@@ -346,16 +348,20 @@ export class MarieStrategist {
         const memory = this.council.getMemory();
         const toolsToInject: any[] = [];
 
+        // Find the last assistant message by scanning backward (avoids copying + reversing the entire array)
+        let lastAssistantMsg: any = undefined;
+        for (let i = history.length - 1; i >= 0; i--) {
+            if (history[i].role === 'assistant') { lastAssistantMsg = history[i]; break; }
+        }
+
         // Heuristic 1: Context Recovery
         // If the last assistant message mentions a file path we haven't recently read, pre-read it.
-        const lastAssistantMsg = [...history].reverse().find(m => m.role === 'assistant');
         if (lastAssistantMsg) {
             const response = MarieResponse.wrap(lastAssistantMsg.content);
             const content = response.getText();
 
             // Extract file paths from the text (simple heuristic: anything that looks like src/...)
-            const filePathRegex = /(?:src\/[\w\/\-\.]+\.\w+)/g;
-            const mentions = content.match(filePathRegex) || [];
+            const mentions = content.match(MarieStrategist.FILE_PATH_REGEX) || [];
             for (const filePath of mentions.slice(0, 2)) { // Max 2 pre-reads
                 if (!this.council.hasRecentlyRead(filePath)) {
                     toolsToInject.push({
@@ -437,8 +443,7 @@ export class MarieStrategist {
 
         // Heuristic 7: Predictive Failure Guard (ALL write-class tools)
         const writeTools = ['replace_file_content', 'write_to_file', 'multi_replace_file_content', 'run_command'];
-        const lastAssistant = [...history].reverse().find(m => m.role === 'assistant');
-        if (lastAssistant && memory.lastActiveFile) {
+        if (lastAssistantMsg && memory.lastActiveFile) {
             for (const wt of writeTools) {
                 const prediction = this.council.predictFailure(wt, memory.lastActiveFile);
                 if (prediction) {
