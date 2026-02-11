@@ -14,7 +14,7 @@ import { JoyService } from "./services/JoyService";
 import { StringUtils } from "./plumbing/utils/StringUtils";
 import { MarieResponse } from "./infrastructure/ai/core/MarieResponse";
 
-export class Marie {
+export class Marie implements vscode.Disposable {
     private provider: AIProvider | undefined;
     private _lastProviderKey: string | undefined;
     private toolRegistry: ToolRegistry;
@@ -365,5 +365,17 @@ export class Marie {
 
     public getCurrentRun(): RunTelemetry | undefined {
         return this.currentRun;
+    }
+
+    public dispose() {
+        this.stopGeneration();
+        if (this.automationService?.dispose) {
+            this.automationService.dispose();
+        }
+        // Reject any pending approval promises to prevent leaked resolvers
+        for (const [id, resolve] of this.pendingApprovals) {
+            resolve(false);
+        }
+        this.pendingApprovals.clear();
     }
 }

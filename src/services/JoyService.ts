@@ -4,7 +4,7 @@ import { checkCodeHealth, HealthReport } from '../plumbing/analysis/CodeHealthSe
 import { JoyLogService } from './JoyLogService';
 import { proposeClustering, isProjectJoyful } from '../domain/joy/JoyTools';
 
-export class JoyService {
+export class JoyService implements vscode.Disposable {
     private statusBarItem: vscode.StatusBarItem;
     private readonly _onJoyScoreChange = new vscode.EventEmitter<{ score: number, status: string, tips: string[] }>();
     public readonly onJoyScoreChange = this._onJoyScoreChange.event;
@@ -198,5 +198,10 @@ export class JoyService {
             fileName.endsWith('.js') ||
             fileName.endsWith('.tsx') ||
             fileName.endsWith('.jsx');
+    }
+    public dispose() {
+        this.statusBarItem.dispose();
+        this._onJoyScoreChange.dispose();
+        this._onLettingGoRequest.dispose();
     }
 }

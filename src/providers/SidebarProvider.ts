@@ -142,6 +142,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider {
                 }
                 case "onMessage": {
                     if (!data.value) return
+                    // STABILITY GUARD: Prevent overlapping turns from same webview
+                    if (this._marie.getCurrentRun()) {
+                        vscode.window.showWarningMessage("Marie is already reasoning about a request. Please wait... ✨");
+                        return;
+                    }
+
                     const response = await this._marie.handleMessage(data.value, {
                         onStream: (chunk) => {
                             webviewView.webview.postMessage({

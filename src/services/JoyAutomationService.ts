@@ -79,4 +79,8 @@ export class JoyAutomationService {
             await scaffoldZoneAbstractions(root);
         }
     }
+
+    public dispose() {
+        // No current timers or subscriptions to clear here yet, but prevents leaks in Marie.ts
+    }
 }

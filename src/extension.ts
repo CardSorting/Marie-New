@@ -8,6 +8,7 @@ import { MarieGhostService } from './services/MarieGhostService'
 import { MarieSCMProvider } from './services/MarieSCMProvider'
 import { TerminalService } from './plumbing/terminal/TerminalService';
 import { HealthService } from './services/HealthService';
+import { MarieStabilityMonitor } from "./infrastructure/ai/core/MarieStabilityMonitor";
 
 export function activate(context: vscode.ExtensionContext) {
     console.log('Marie is waking up... ✨');
@@ -41,6 +42,8 @@ export function activate(context: vscode.ExtensionContext) {
     const joyService = new JoyService(context, joyLogService);
     const marie = new Marie(context, joyService)
     const sidebarProvider = new SidebarProvider(context.extensionUri, marie, context)
+
+    context.subscriptions.push(joyService, marie);
 
     // Init stability-critical services
     MarieGhostService.init(context);
@@ -124,4 +127,5 @@ export function activate(context: vscode.ExtensionContext) {
 export function deactivate() {
     TerminalService.cleanup();
     MarieGhostService.dispose();
+    MarieStabilityMonitor.stop();
 }

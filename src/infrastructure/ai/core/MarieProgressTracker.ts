@@ -191,6 +191,13 @@ export class MarieProgressTracker {
         this.internalEmitProgress();
     }
 
+    public dispose() {
+        if (this.updateDebounceTimer) {
+            clearTimeout(this.updateDebounceTimer);
+            this.updateDebounceTimer = null;
+        }
+    }
+
     public emitPassTransition(currentPass: number, totalPasses: number, passFocus: string) {
         this.run.currentPass = currentPass;
         this.run.totalPasses = totalPasses;

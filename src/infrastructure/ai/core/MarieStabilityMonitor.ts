@@ -26,6 +26,11 @@ export class MarieStabilityMonitor {
                 this.cooldownActive = false;
             }
         }, 1000);
+
+        // Ensure we don't leak if the process is weird
+        if ((this.interval as any).unref) {
+            (this.interval as any).unref();
+        }
     }
 
     public static stop() {
