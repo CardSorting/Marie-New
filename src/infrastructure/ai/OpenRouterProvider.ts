@@ -162,11 +162,11 @@ export class OpenRouterProvider implements AIProvider {
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
-            let fullContent = "";
-            let fullReasoning = "";
-            let toolCalls: Record<number, { id: string; name: string; arguments: string }> = {};
+            const contentParts: string[] = [];
+            const reasoningParts: string[] = [];
+            const bufferParts: string[] = [];
+            let toolCalls: Record<number, { id: string; name: string; argumentsParts: string[] }> = {};
             const startTime = Date.now();
-            let buffer = "";
 
             onUpdate({ type: "run_started", timestamp: startTime });
             onUpdate({ type: "stage_change", stage: "thinking", label: "Processing request..." });
@@ -179,9 +179,12 @@ export class OpenRouterProvider implements AIProvider {
                     if (done) break;
 
                     const chunk = decoder.decode(value, { stream: true });
-                    buffer += chunk;
+                    bufferParts.push(chunk);
+                    const buffer = bufferParts.join('');
                     const lines = buffer.split('\n');
-                    buffer = lines.pop() || "";
+                    const remainder = lines.pop() || "";
+                    bufferParts.length = 0;
+                    if (remainder) bufferParts.push(remainder);
 
                     for (const line of lines) {
                         const trimmedLine = line.trim();
@@ -200,8 +203,8 @@ export class OpenRouterProvider implements AIProvider {
                                 if (delta?.content) {
                                     const events = streamParser.processContent(delta.content);
                                     for (const event of events) {
-                                        if (event.type === 'content_delta') fullContent += event.text;
-                                        if (event.type === 'reasoning_delta') fullReasoning += event.text;
+                                        if (event.type === 'content_delta') contentParts.push(event.text);
+                                        if (event.type === 'reasoning_delta') reasoningParts.push(event.text);
                                         onUpdate(event);
                                     }
                                 }
@@ -211,13 +214,13 @@ export class OpenRouterProvider implements AIProvider {
                                     for (const tc of delta.tool_calls) {
                                         const idx = tc.index;
                                         if (!toolCalls[idx]) {
-                                            toolCalls[idx] = { id: tc.id || "", name: tc.function?.name || "", arguments: "" };
+                                            toolCalls[idx] = { id: tc.id || "", name: tc.function?.name || "", argumentsParts: [] };
                                         } else {
                                             if (tc.id) toolCalls[idx].id = tc.id;
                                             if (tc.function?.name) toolCalls[idx].name += tc.function.name;
                                         }
                                         if (tc.function?.arguments) {
-                                            toolCalls[idx].arguments += tc.function.arguments;
+                                            toolCalls[idx].argumentsParts.push(tc.function.arguments);
                                             onUpdate({ type: "tool_call_delta", index: idx, id: tc.id, name: tc.function?.name, argumentsDelta: tc.function.arguments });
                                         }
                                     }
@@ -242,6 +245,10 @@ export class OpenRouterProvider implements AIProvider {
                 reader.releaseLock();
             }
 
+            // Join all array buffers into final strings
+            const fullContent = contentParts.join('');
+            const fullReasoning = reasoningParts.join('');
+
             const finalEvents = streamParser.finalize(fullContent);
             for (const event of finalEvents) onUpdate(event);
 
@@ -250,14 +257,20 @@ export class OpenRouterProvider implements AIProvider {
 
             const llamaCalls = streamParser.getCollectedToolCalls();
             for (const idx in llamaCalls) {
-                toolCalls[parseInt(idx) + 1000] = llamaCalls[idx];
+                const call = llamaCalls[idx];
+                toolCalls[parseInt(idx) + 1000] = {
+                    id: call.id,
+                    name: call.name,
+                    argumentsParts: [call.arguments] // Wrap string as array for consistency
+                };
             }
 
             const finalToolUses: any[] = [];
             for (const idx in toolCalls) {
                 const tc = toolCalls[idx];
                 try {
-                    finalToolUses.push({ id: tc.id, name: tc.name, input: JSON.parse(JsonUtils.repairJson(tc.arguments)) });
+                    const args = tc.argumentsParts.join('');
+                    finalToolUses.push({ id: tc.id, name: tc.name, input: JSON.parse(JsonUtils.repairJson(args)) });
                 } catch (e) { }
             }
 

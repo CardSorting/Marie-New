@@ -6,7 +6,7 @@ export class OpenRouterStreamParser {
     private tagDetector: StreamTagDetector;
     private llamaToolMode: boolean = false;
     private thinkingMode: boolean = false;
-    private llamaBuffer: string = "";
+    private llamaBufferParts: string[] = [];
     private toolCalls: Record<number, { id: string; name: string; arguments: string }> = {};
     private indexCount: number = 0;
 
@@ -25,7 +25,7 @@ export class OpenRouterStreamParser {
             // 1. Process leading text (if any)
             if (detection.text) {
                 if (this.llamaToolMode) {
-                    this.llamaBuffer += detection.text;
+                    this.llamaBufferParts.push(detection.text);
                 } else if (this.thinkingMode) {
                     events.push({ type: "reasoning_delta", text: detection.text });
                 } else {
@@ -57,10 +57,10 @@ export class OpenRouterStreamParser {
                 const isEndTag = tag === '</tool>' || tag === '<|tool_call_end|>' || tag === '</invoke>' || tag === '</function_calls>' || tag === '</tool_code>' || tag === '</tool_call>' || tag === '</call>';
 
                 if (isEndTag) {
-                    this.llamaBuffer += tag;
+                    this.llamaBufferParts.push(tag);
 
                     // Use robust extraction from JsonUtils
-                    const extracted = JsonUtils.extractToolCall(this.llamaBuffer);
+                    const extracted = JsonUtils.extractToolCall(this.llamaBufferParts.join(''));
 
                     if (extracted) {
                         const id = extracted.id || `call_${Date.now()}_${this.indexCount}`;
@@ -83,15 +83,15 @@ export class OpenRouterStreamParser {
                         this.llamaToolMode = false; // Successfully extracted
                     }
 
-                    this.llamaBuffer = "";
+                    this.llamaBufferParts = [];
                 } else if (isStartTag) {
                     this.llamaToolMode = true;
                     events.push({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
-                    this.llamaBuffer += tag;
+                    this.llamaBufferParts.push(tag);
                 } else if (this.llamaToolMode) {
                     // Preservation: If we are in tool mode, ANY detected tag that isn't a transition
                     // must be preserved in the buffer (e.g. <parameter>)
-                    this.llamaBuffer += tag;
+                    this.llamaBufferParts.push(tag);
                 } else {
                     // Unknown/non-transition tag: emit back as content delta
                     events.push({ type: "content_delta", text: tag });
@@ -123,7 +123,7 @@ export class OpenRouterStreamParser {
         const events: AIStreamEvent[] = [];
 
         // 1. If we are in tool mode, try to extract from buffer
-        let extracted = JsonUtils.extractToolCall(this.llamaBuffer);
+        let extracted = JsonUtils.extractToolCall(this.llamaBufferParts.join(''));
 
         // 2. If buffer fails or wasn't applicable, attempt extraction from full content as a last resort
         // This catches models that output raw JSON without any tags at all.
@@ -157,14 +157,17 @@ export class OpenRouterStreamParser {
                 };
                 this.indexCount++;
             }
-        } else if (this.llamaBuffer.trim()) {
+        } else {
             // CRITICAL: If we were swallowing text but failed to extract a tool,
             // we MUST flush the swallowed text as content so the user doesn't lose it.
-            events.push({ type: "content_delta", text: this.llamaBuffer });
+            const llamaBuffer = this.llamaBufferParts.join('');
+            if (llamaBuffer.trim()) {
+                events.push({ type: "content_delta", text: llamaBuffer });
+            }
         }
 
         this.llamaToolMode = false;
-        this.llamaBuffer = "";
+        this.llamaBufferParts = [];
 
         return events;
     }

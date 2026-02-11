@@ -52,8 +52,9 @@ export class AnthropicProvider implements AIProvider {
             stream: true,
         });
 
-        let fullContent = "";
-        const toolCalls: Record<number, { id: string; name: string; input: string }> = {};
+        // Use array buffers to avoid string concatenation overhead
+        const contentBuffer: string[] = [];
+        const toolCalls: Record<number, { id: string; name: string; inputParts: string[] }> = {};
         let hasStartedContent = false;
 
         for await (const chunk of stream) {
@@ -63,14 +64,14 @@ export class AnthropicProvider implements AIProvider {
                     onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
                 }
                 const text = chunk.delta.text;
-                fullContent += text;
+                contentBuffer.push(text);
                 onUpdate({ type: "content_delta", text });
             } else if (chunk.type === "content_block_start" && chunk.content_block.type === "tool_use") {
                 onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
                 toolCalls[chunk.index] = {
                     id: chunk.content_block.id,
                     name: chunk.content_block.name,
-                    input: "",
+                    inputParts: [],
                 };
                 onUpdate({
                     type: "tool_call_delta",
@@ -81,7 +82,7 @@ export class AnthropicProvider implements AIProvider {
             } else if (chunk.type === "content_block_delta" && chunk.delta.type === "input_json_delta") {
                 const toolCall = toolCalls[chunk.index];
                 if (toolCall) {
-                    toolCall.input += chunk.delta.partial_json;
+                    toolCall.inputParts.push(chunk.delta.partial_json);
                     onUpdate({
                         type: "tool_call_delta",
                         index: chunk.index,
@@ -103,10 +104,12 @@ export class AnthropicProvider implements AIProvider {
         const endTime = Date.now();
         onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
 
+        // Join array buffers into final strings
+        const fullContent = contentBuffer.join('');
         const finalToolUses = Object.values(toolCalls).map(tc => ({
             id: tc.id,
             name: tc.name,
-            input: JSON.parse(JsonUtils.repairJson(tc.input))
+            input: JSON.parse(JsonUtils.repairJson(tc.inputParts.join('')))
         }));
 
         return {

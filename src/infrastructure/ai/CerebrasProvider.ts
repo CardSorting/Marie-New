@@ -60,8 +60,9 @@ export class CerebrasProvider implements AIProvider {
                 stream: true,
             });
 
-            let fullContent = "";
-            const toolCalls: Record<number, { id: string; name: string; input: string }> = {};
+            // Use array buffers to avoid string concatenation overhead
+            const contentBuffer: string[] = [];
+            const toolCalls: Record<number, { id: string; name: string; inputParts: string[] }> = {};
             let hasStartedContent = false;
 
             for await (const chunk of stream) {
@@ -78,7 +79,7 @@ export class CerebrasProvider implements AIProvider {
                         hasStartedContent = true;
                         onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
                     }
-                    fullContent += delta.content;
+                    contentBuffer.push(delta.content);
                     onUpdate({ type: "content_delta", text: delta.content });
                 }
 
@@ -90,7 +91,7 @@ export class CerebrasProvider implements AIProvider {
                             toolCalls[index] = {
                                 id: tc.id,
                                 name: tc.function?.name || "",
-                                input: "",
+                                inputParts: [],
                             };
                             onUpdate({
                                 type: "tool_call_delta",
@@ -102,7 +103,7 @@ export class CerebrasProvider implements AIProvider {
 
                         if (tc.function?.arguments) {
                             if (toolCalls[index]) {
-                                toolCalls[index].input += tc.function.arguments;
+                                toolCalls[index].inputParts.push(tc.function.arguments);
                             }
                             onUpdate({
                                 type: "tool_call_delta",
@@ -129,10 +130,12 @@ export class CerebrasProvider implements AIProvider {
             const endTime = Date.now();
             onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
 
+            // Join array buffers into final strings
+            const fullContent = contentBuffer.join('');
             const finalToolUses = Object.values(toolCalls).map(tc => ({
                 id: tc.id,
                 name: tc.name,
-                input: JSON.parse(JsonUtils.repairJson(tc.input))
+                input: JSON.parse(JsonUtils.repairJson(tc.inputParts.join('')))
             }));
 
             const blocks: any[] = [];

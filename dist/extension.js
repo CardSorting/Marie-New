@@ -13100,7 +13100,7 @@ var AnthropicProvider = class {
       tools: params.tools,
       stream: true
     });
-    let fullContent = "";
+    const contentBuffer = [];
     const toolCalls = {};
     let hasStartedContent = false;
     for await (const chunk of stream) {
@@ -13110,14 +13110,14 @@ var AnthropicProvider = class {
           onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
         }
         const text = chunk.delta.text;
-        fullContent += text;
+        contentBuffer.push(text);
         onUpdate({ type: "content_delta", text });
       } else if (chunk.type === "content_block_start" && chunk.content_block.type === "tool_use") {
         onUpdate({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
         toolCalls[chunk.index] = {
           id: chunk.content_block.id,
           name: chunk.content_block.name,
-          input: ""
+          inputParts: []
         };
         onUpdate({
           type: "tool_call_delta",
@@ -13128,7 +13128,7 @@ var AnthropicProvider = class {
       } else if (chunk.type === "content_block_delta" && chunk.delta.type === "input_json_delta") {
         const toolCall = toolCalls[chunk.index];
         if (toolCall) {
-          toolCall.input += chunk.delta.partial_json;
+          toolCall.inputParts.push(chunk.delta.partial_json);
           onUpdate({
             type: "tool_call_delta",
             index: chunk.index,
@@ -13148,10 +13148,11 @@ var AnthropicProvider = class {
     }
     const endTime = Date.now();
     onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
+    const fullContent = contentBuffer.join("");
     const finalToolUses = Object.values(toolCalls).map((tc) => ({
       id: tc.id,
       name: tc.name,
-      input: JSON.parse(JsonUtils.repairJson(tc.input))
+      input: JSON.parse(JsonUtils.repairJson(tc.inputParts.join("")))
     }));
     return {
       role: "assistant",
@@ -13496,7 +13497,7 @@ var OpenRouterStreamParser = class {
   tagDetector;
   llamaToolMode = false;
   thinkingMode = false;
-  llamaBuffer = "";
+  llamaBufferParts = [];
   toolCalls = {};
   indexCount = 0;
   constructor() {
@@ -13510,7 +13511,7 @@ var OpenRouterStreamParser = class {
       currentChunk = "";
       if (detection.text) {
         if (this.llamaToolMode) {
-          this.llamaBuffer += detection.text;
+          this.llamaBufferParts.push(detection.text);
         } else if (this.thinkingMode) {
           events.push({ type: "reasoning_delta", text: detection.text });
         } else {
@@ -13533,8 +13534,8 @@ var OpenRouterStreamParser = class {
         const isStartTag = isExplicitToolTag || isDynamicToolTag;
         const isEndTag = tag === "</tool>" || tag === "<|tool_call_end|>" || tag === "</invoke>" || tag === "</function_calls>" || tag === "</tool_code>" || tag === "</tool_call>" || tag === "</call>";
         if (isEndTag) {
-          this.llamaBuffer += tag;
-          const extracted = JsonUtils.extractToolCall(this.llamaBuffer);
+          this.llamaBufferParts.push(tag);
+          const extracted = JsonUtils.extractToolCall(this.llamaBufferParts.join(""));
           if (extracted) {
             const id = extracted.id || `call_${Date.now()}_${this.indexCount}`;
             events.push({
@@ -13552,13 +13553,13 @@ var OpenRouterStreamParser = class {
             this.indexCount++;
             this.llamaToolMode = false;
           }
-          this.llamaBuffer = "";
+          this.llamaBufferParts = [];
         } else if (isStartTag) {
           this.llamaToolMode = true;
           events.push({ type: "stage_change", stage: "calling_tool", label: "Using tool..." });
-          this.llamaBuffer += tag;
+          this.llamaBufferParts.push(tag);
         } else if (this.llamaToolMode) {
-          this.llamaBuffer += tag;
+          this.llamaBufferParts.push(tag);
         } else {
           events.push({ type: "content_delta", text: tag });
         }
@@ -13580,7 +13581,7 @@ var OpenRouterStreamParser = class {
    */
   finalize(fullContent) {
     const events = [];
-    let extracted = JsonUtils.extractToolCall(this.llamaBuffer);
+    let extracted = JsonUtils.extractToolCall(this.llamaBufferParts.join(""));
     if (!extracted) {
       extracted = JsonUtils.extractToolCall(fullContent);
     }
@@ -13605,11 +13606,14 @@ var OpenRouterStreamParser = class {
         };
         this.indexCount++;
       }
-    } else if (this.llamaBuffer.trim()) {
-      events.push({ type: "content_delta", text: this.llamaBuffer });
+    } else {
+      const llamaBuffer = this.llamaBufferParts.join("");
+      if (llamaBuffer.trim()) {
+        events.push({ type: "content_delta", text: llamaBuffer });
+      }
     }
     this.llamaToolMode = false;
-    this.llamaBuffer = "";
+    this.llamaBufferParts = [];
     return events;
   }
 };
@@ -15778,7 +15782,7 @@ var CerebrasProvider = class {
         max_tokens: params.max_tokens || 1024,
         stream: true
       });
-      let fullContent = "";
+      const contentBuffer = [];
       const toolCalls = {};
       let hasStartedContent = false;
       for await (const chunk of stream) {
@@ -15794,7 +15798,7 @@ var CerebrasProvider = class {
             hasStartedContent = true;
             onUpdate({ type: "stage_change", stage: "responding", label: "Generating response..." });
           }
-          fullContent += delta.content;
+          contentBuffer.push(delta.content);
           onUpdate({ type: "content_delta", text: delta.content });
         }
         if (delta.tool_calls) {
@@ -15805,7 +15809,7 @@ var CerebrasProvider = class {
               toolCalls[index] = {
                 id: tc.id,
                 name: tc.function?.name || "",
-                input: ""
+                inputParts: []
               };
               onUpdate({
                 type: "tool_call_delta",
@@ -15816,7 +15820,7 @@ var CerebrasProvider = class {
             }
             if (tc.function?.arguments) {
               if (toolCalls[index]) {
-                toolCalls[index].input += tc.function.arguments;
+                toolCalls[index].inputParts.push(tc.function.arguments);
               }
               onUpdate({
                 type: "tool_call_delta",
@@ -15840,10 +15844,11 @@ var CerebrasProvider = class {
       }
       const endTime = Date.now();
       onUpdate({ type: "run_completed", timestamp: endTime, durationMs: endTime - startTime });
+      const fullContent = contentBuffer.join("");
       const finalToolUses = Object.values(toolCalls).map((tc) => ({
         id: tc.id,
         name: tc.name,
-        input: JSON.parse(JsonUtils.repairJson(tc.input))
+        input: JSON.parse(JsonUtils.repairJson(tc.inputParts.join("")))
       }));
       const blocks = [];
       if (fullContent)

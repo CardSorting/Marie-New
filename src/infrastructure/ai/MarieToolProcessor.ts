@@ -143,7 +143,7 @@ export class MarieToolProcessor {
             }
 
             // Constructive Feedback Layer
-            let helpfulMsg = `Error executing ${name}: ${rawMsg}`;
+            const msgParts: string[] = [`Error executing ${name}: ${rawMsg}`];
 
             // Council-Aware Error Hotspot Hint (with Error Memory)
             if (this.council) {
@@ -152,41 +152,41 @@ export class MarieToolProcessor {
                 if (filePath) {
                     const hotspotCount = this.council.getErrorCount(filePath);
                     if (hotspotCount >= 2) {
-                        helpfulMsg += `\n\n🔥 ERROR HOTSPOT: This file (${filePath}) has failed ${hotspotCount} times. Strongly consider a DIFFERENT approach or file.`;
+                        msgParts.push(`\n\n🔥 ERROR HOTSPOT: This file (${filePath}) has failed ${hotspotCount} times. Strongly consider a DIFFERENT approach or file.`);
 
                         // Include recent error messages for diagnostic context
                         const recentErrors = this.council.getErrorMessages(filePath);
                         if (recentErrors.length > 0) {
-                            helpfulMsg += `\n📋 Previous errors on this file:`;
+                            msgParts.push(`\n📋 Previous errors on this file:`);
                             for (const err of recentErrors.slice(-2)) {
-                                helpfulMsg += `\n  - ${err}`;
+                                msgParts.push(`\n  - ${err}`);
                             }
                         }
                     }
                 }
                 const flow = this.council.getFlowState();
                 if (flow < 30) {
-                    helpfulMsg += `\n⚠️ Low flow state (${flow}/100). Simplify your next action.`;
+                    msgParts.push(`\n⚠️ Low flow state (${flow}/100). Simplify your next action.`);
                 }
 
                 // Mood-aware hint
                 const mood = this.council.getMood();
                 if (mood === 'CAUTIOUS') {
-                    helpfulMsg += `\n🛡️ Council mood: CAUTIOUS. Read before writing. Verify before acting.`;
+                    msgParts.push(`\n🛡️ Council mood: CAUTIOUS. Read before writing. Verify before acting.`);
                 }
             }
 
             if (rawMsg.includes("ENOENT") || rawMsg.includes("no such file")) {
-                helpfulMsg += `\n\n💡 Reflection Hint: The file or directory does not exist. Use 'list_dir' to verify the path or 'grep_search' to locate it.`;
+                msgParts.push(`\n\n💡 Reflection Hint: The file or directory does not exist. Use 'list_dir' to verify the path or 'grep_search' to locate it.`);
             } else if (rawMsg.includes("target content not found")) {
-                helpfulMsg += `\n\n💡 Reflection Hint: The content you tried to replace wasn't found. Use 'read_file' (without line numbers) to verify the current file content before retrying.`;
+                msgParts.push(`\n\n💡 Reflection Hint: The content you tried to replace wasn't found. Use 'read_file' (without line numbers) to verify the current file content before retrying.`);
             } else if (rawMsg.includes("Input is required")) {
-                helpfulMsg += `\n\n💡 Reflection Hint: You missed a required argument. Check the tool schema.`;
+                msgParts.push(`\n\n💡 Reflection Hint: You missed a required argument. Check the tool schema.`);
             } else {
-                helpfulMsg += `\n\n💡 Reflection Hint: Please analyze why this failed and propose a diverse alternative strategy.`;
+                msgParts.push(`\n\n💡 Reflection Hint: Please analyze why this failed and propose a diverse alternative strategy.`);
             }
 
-            return helpfulMsg;
+            return msgParts.join('');
         }
     }
 
