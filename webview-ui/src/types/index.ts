@@ -75,15 +75,10 @@ export interface CheckpointPayload {
     };
 }
 
-export interface MessageType {
-    role: 'user' | 'marie'
-    text: string
-    timestamp: string
-    variant?: 'default' | 'thinking' | 'tool-call'
-    toolName?: string
-    toolInput?: unknown
-    diff?: { old: string, new: string }
-}
+export type MessageType =
+    | { role: 'user'; text: string; timestamp: string }
+    | { role: 'marie'; text: string; timestamp: string; variant?: 'default' | 'thinking' }
+    | { role: 'marie'; text: string; timestamp: string; variant: 'tool-call'; toolName: string; toolInput: unknown; diff?: { old: string, new: string } };
 
 export interface ApprovalRequestPayload {
     requestId: string;

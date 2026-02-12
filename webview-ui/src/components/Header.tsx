@@ -1,6 +1,7 @@
 import React from 'react';
 import { ClockIcon, ChevronDownIcon, SparkleIcon } from '../plumbing/ui/Icons'
 import type { Settings, MarieStatus, StreamStage } from '../types';
+import { useSafeCallback } from '../utils/useSafeCallback';
 
 interface HeaderProps {
     onNewChat: () => void;
@@ -32,6 +33,11 @@ export const Header = React.memo(function Header({
     isLoadingModels
 }: HeaderProps) {
 
+    // --- Safe Handlers ---
+    const handleNewChat = useSafeCallback(() => onNewChat?.(), [onNewChat], 'onNewChat');
+    const handleHistory = useSafeCallback(() => onOpenHistory?.(), [onOpenHistory], 'onOpenHistory');
+    const handleSettings = useSafeCallback(() => onOpenSettings?.(), [onOpenSettings], 'onOpenSettings');
+
     const getStatusClass = () => {
         if (isLoadingModels) return 'loading';
         if (marieStatus === 'responding' && streamStage) {
@@ -59,11 +65,15 @@ export const Header = React.memo(function Header({
     const progressOffset = circumference - ((completionPercent || 0) / 100) * circumference;
     const showProgress = marieStatus === 'responding' && (completionPercent || 0) > 0;
 
+    // Defensive check for settings/models
+    const safeProvider = settings?.aiProvider || 'Unknown';
+    const safeModelName = (availableModels || []).find(m => m.id === settings?.model)?.name || settings?.model || 'Unknown';
+
     return (
         <header className="app-header">
             <div className="header-title-container">
                 <div className="header-breadcrumbs">
-                    <h1 onClick={onNewChat} title="Start New Session">Marie</h1>
+                    <h1 onClick={handleNewChat} title="Start New Session">Marie</h1>
                     {currentSessionTitle && <span className="breadcrumb-separator">/</span>}
                     {currentSessionTitle && (
                         <div className="header-session-title" title={currentSessionTitle}>
@@ -89,12 +99,12 @@ export const Header = React.memo(function Header({
                 </div>
             </div>
             <div className="header-actions">
-                <button className="icon-button" onClick={onOpenHistory} title="View Session History">
+                <button className="icon-button" onClick={handleHistory} title="View Session History">
                     <ClockIcon width={18} height={18} />
                 </button>
                 <div
                     className="provider-badge"
-                    onClick={() => onOpenSettings?.()}
+                    onClick={handleSettings}
                     title="Click to change Provider/Model"
                 >
                     <div className="provider-icon-container">
@@ -119,8 +129,8 @@ export const Header = React.memo(function Header({
                         <span className={`status-dot ${getStatusClass()}`} title={getStatusTitle()}></span>
                     </div>
                     <div className="provider-info">
-                        <span className="provider-name">{settings.aiProvider}</span>
-                        <span className="model-name">{availableModels.find(m => m.id === settings.model)?.name || settings.model}</span>
+                        <span className="provider-name">{safeProvider}</span>
+                        <span className="model-name">{safeModelName}</span>
                     </div>
                     <ChevronDownIcon width={12} height={12} className="provider-chevron" />
                 </div>

@@ -11,28 +11,26 @@ import type {
 import { vscode } from '../utils/vscode';
 
 /** Helper to resolve SetStateAction without `any` casting */
+import { validateMessages, validateSessions, validateSettings } from '../utils/validation';
+
+/** Helper to resolve SetStateAction without `any` casting */
 function resolveSetStateAction<T>(val: SetStateAction<T>, prev: T): T {
     return typeof val === 'function' ? (val as (prevState: T) => T)(prev) : val;
 }
 
-/** Initial settings with defaults */
-const defaultSettings: Settings = {
-    aiProvider: 'anthropic',
-    model: 'claude-3-5-sonnet-20241022'
-};
-
 /** Initial chat state factory */
 function createInitialChatState(persisted: {
-    messages?: MessageType[];
-    sessions?: ChatState['sessions'];
-    currentSessionId?: string | null;
+    messages?: any;
+    sessions?: any;
+    currentSessionId?: any;
 }): Omit<ChatState, 'settings' | 'approvalRequest'> {
+    // STABILITY: Validate all persisted data before it enters state
     return {
-        messages: persisted.messages ?? [],
+        messages: validateMessages(persisted.messages),
         marieStatus: 'idle',
         toasts: [],
-        sessions: persisted.sessions ?? [],
-        currentSessionId: persisted.currentSessionId ?? null,
+        sessions: validateSessions(persisted.sessions),
+        currentSessionId: typeof persisted.currentSessionId === 'string' ? persisted.currentSessionId : null,
         activeFile: 'No active file',
         lettingGoFile: null,
         sproutingFile: null,
@@ -47,18 +45,13 @@ function createInitialChatState(persisted: {
  */
 export function useChatState() {
     // Load initial state from VS Code persistence
-    const persisted = vscode.getState<{
-        messages?: MessageType[];
-        sessions?: ChatState['sessions'];
-        currentSessionId?: string | null;
-        settings?: Settings;
-    }>() ?? {};
+    const persisted = vscode.getState<any>() ?? {};
 
     // Main chat state (excludes settings and approvalRequest for cleaner separation)
     const [chat, setChat] = useState(createInitialChatState(persisted));
 
-    // Settings stored separately for persistence clarity
-    const [settings, setSettingsState] = useState<Settings>(persisted.settings ?? defaultSettings);
+    // Settings stored separately with validation
+    const [settings, setSettingsState] = useState<Settings>(validateSettings(persisted.settings));
 
     // Approval request stored separately for UI/modal handling
     const [approvalRequest, setApprovalRequestState] = useState<ApprovalRequestPayload | null>(null);
@@ -83,7 +76,12 @@ export function useChatState() {
             let pruneIndex = -1;
             for (let i = result.length - 1; i >= 0; i--) {
                 const msg = result[i];
-                const msgSize = (msg.text?.length || 0) + (typeof msg.toolInput === 'string' ? msg.toolInput.length : 0);
+                // STABILITY: Safe property access for toolInput depending on msg role and variant
+                const toolInputLength = (msg.role === 'marie' && msg.variant === 'tool-call' && typeof msg.toolInput === 'string')
+                    ? msg.toolInput.length
+                    : 0;
+
+                const msgSize = (msg.text?.length || 0) + toolInputLength;
                 totalChars += msgSize;
                 if (totalChars > MAX_TOTAL_CHAR_COUNT && i > 0) {
                     pruneIndex = i;
@@ -101,7 +99,18 @@ export function useChatState() {
     }, [MAX_MESSAGES, MAX_TOTAL_CHAR_COUNT]);
 
     const setMarieStatus = useCallback((val: SetStateAction<MarieStatus>) => {
-        setChat(prev => ({ ...prev, marieStatus: resolveSetStateAction(val, prev.marieStatus) }));
+        setChat(prev => {
+            const nextStatus = resolveSetStateAction(val, prev.marieStatus);
+
+            // TRANSITION INTEGRITY: Prevent illogical state jumps
+            // e.g., Cannot be 'responding' if there are no messages
+            if (nextStatus === 'responding' && prev.messages.length === 0) {
+                console.warn("[useChatState] Attempted responding status with empty message history. Reverting to idle.");
+                return { ...prev, marieStatus: 'idle' };
+            }
+
+            return { ...prev, marieStatus: nextStatus };
+        });
     }, []);
 
     const setToasts = useCallback((val: SetStateAction<ToastType[]>) => {

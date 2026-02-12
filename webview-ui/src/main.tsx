@@ -2,11 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import { performanceMonitor } from './utils/PerformanceMonitor'
 import './index.css'
-
-// STABILITY: Start performance monitoring
-performanceMonitor.start();
 
 // STABILITY: Global error tracking for unhandled exceptions outside React
 window.addEventListener('error', (event) => {

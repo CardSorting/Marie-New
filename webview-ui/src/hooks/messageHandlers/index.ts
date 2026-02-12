@@ -66,46 +66,91 @@ export function createHandlerRegistry(
 
     return {
         // Chat message handlers
-        // Throttled handlers receive the full throttled config via context
-        onResponse: handleOnResponse as MessageHandlerFn,
-        onStreamUpdate: (val: any, ctx: HandlerContext) => handleOnStreamUpdate(val, { ...ctx, throttled }),
-        onSessionLoaded: handleOnSessionLoaded as MessageHandlerFn,
-        onToolCall: handleOnToolCall as MessageHandlerFn,
-        onToolDelta: (val: any, ctx: HandlerContext) => handleOnToolDelta(val, { ...ctx, throttled }),
+        onResponse: ((val, ctx) => {
+            if (typeof val?.value === 'string') handleOnResponse(val as any, ctx);
+        }) as MessageHandlerFn,
+        onStreamUpdate: (val: any, ctx: HandlerContext) => {
+            if (typeof val?.value === 'string') handleOnStreamUpdate(val, { ...ctx, throttled });
+        },
+        onSessionLoaded: ((val, ctx) => {
+            if (Array.isArray(val?.value)) handleOnSessionLoaded(val as any, ctx);
+        }) as MessageHandlerFn,
+        onToolCall: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnToolCall(val as any, ctx);
+        }) as MessageHandlerFn,
+        onToolDelta: (val: any, ctx: HandlerContext) => {
+            if (val?.value && typeof val.value === 'object') handleOnToolDelta(val, { ...ctx, throttled });
+        },
 
         // Session/settings handlers
-        onSettings: handleOnSettings as MessageHandlerFn,
-        onSessionsList: handleOnSessionsList as MessageHandlerFn,
+        onSettings: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnSettings(val as any, ctx);
+        }) as MessageHandlerFn,
+        onSessionsList: ((val, ctx) => {
+            if (Array.isArray(val?.value)) handleOnSessionsList(val as any, ctx);
+        }) as MessageHandlerFn,
 
         // Stream/progress handlers
         onRunStart: handleOnRunStart as MessageHandlerFn,
         onRunComplete: handleOnRunComplete as MessageHandlerFn,
-        onStageChange: handleOnStageChange as MessageHandlerFn,
-        onStepUpdate: handleOnStepUpdate as MessageHandlerFn,
-        onReasoningUpdate: handleOnReasoningUpdate as MessageHandlerFn,
-        onUsageUpdate: handleOnUsageUpdate as MessageHandlerFn,
-        onRunError: handleOnRunError as MessageHandlerFn,
+        onStageChange: ((val, ctx) => {
+            if (typeof val?.value === 'string') handleOnStageChange(val as any, ctx);
+        }) as MessageHandlerFn,
+        onStepUpdate: ((val, ctx) => {
+            if (typeof val?.value === 'string') handleOnStepUpdate(val as any, ctx);
+        }) as MessageHandlerFn,
+        onReasoningUpdate: ((val, ctx) => {
+            if (typeof val?.value === 'string') handleOnReasoningUpdate(val as any, ctx);
+        }) as MessageHandlerFn,
+        onUsageUpdate: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnUsageUpdate(val as any, ctx);
+        }) as MessageHandlerFn,
+        onRunError: ((val, ctx) => {
+            if (typeof val?.value === 'string') handleOnRunError(val as any, ctx);
+        }) as MessageHandlerFn,
         onProgressUpdate: handleOnProgressUpdate as MessageHandlerFn,
-        onCheckpointState: handleOnCheckpointState as MessageHandlerFn,
-        onRunState: handleOnRunState as MessageHandlerFn,
+        onCheckpointState: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnCheckpointState(val as any, ctx);
+        }) as MessageHandlerFn,
+        onRunState: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnRunState(val as any, ctx);
+        }) as MessageHandlerFn,
 
         // Garden/joy handlers
-        onJoyScore: handleOnJoyScore as MessageHandlerFn,
-        onProjectHealth: handleOnProjectHealth as MessageHandlerFn,
-        onRitualUpdate: handleOnRitualUpdate as MessageHandlerFn,
+        onJoyScore: ((val, ctx) => {
+            if (typeof val?.value === 'number') handleOnJoyScore(val as any, ctx);
+        }) as MessageHandlerFn,
+        onProjectHealth: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnProjectHealth(val as any, ctx);
+        }) as MessageHandlerFn,
+        onRitualUpdate: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnRitualUpdate(val as any, ctx);
+        }) as MessageHandlerFn,
 
         // File/tidying handlers
-        onActiveFile: handleOnActiveFile as MessageHandlerFn,
-        requestLettingGo: handleRequestLettingGo as MessageHandlerFn,
-        onNewFile: handleOnNewFile as MessageHandlerFn,
+        onActiveFile: ((val, ctx) => {
+            if (typeof val?.value === 'string') handleOnActiveFile(val as any, ctx);
+        }) as MessageHandlerFn,
+        requestLettingGo: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleRequestLettingGo(val as any, ctx);
+        }) as MessageHandlerFn,
+        onNewFile: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnNewFile(val as any, ctx);
+        }) as MessageHandlerFn,
 
         // UI handlers
-        onToast: handleOnToast as MessageHandlerFn,
+        onToast: ((val, ctx) => {
+            if (typeof val?.value === 'string') handleOnToast(val as any, ctx);
+        }) as MessageHandlerFn,
         triggerClear: handleTriggerClear as MessageHandlerFn,
 
         // Model/approval handlers
-        onModels: handleOnModels as MessageHandlerFn,
-        onApprovalRequest: handleOnApprovalRequest as MessageHandlerFn
+        onModels: ((val, ctx) => {
+            if (Array.isArray(val?.value)) handleOnModels(val as any, ctx);
+        }) as MessageHandlerFn,
+        onApprovalRequest: ((val, ctx) => {
+            if (val?.value && typeof val.value === 'object') handleOnApprovalRequest(val as any, ctx);
+        }) as MessageHandlerFn
     };
 }
 

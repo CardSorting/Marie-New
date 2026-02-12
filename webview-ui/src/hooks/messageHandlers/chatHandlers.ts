@@ -79,8 +79,15 @@ export function handleOnStreamUpdate(
     ctx: ThrottledHandlerContext
 ): void {
     const { setMarieStatus, setMessages, getCurrentTime, throttled } = ctx;
-    const { value: chunk } = message;
+    let { value: chunk } = message;
     const { chatBufferRef, chatTimerRef } = throttled;
+
+    // STABILITY: Safety cap for incoming chunk size to prevent bridge-induced hangs
+    const MAX_CHUNK_SIZE = 100000; // 100KB per chunk is safely massive
+    if (chunk && chunk.length > MAX_CHUNK_SIZE) {
+        console.warn(`[chatHandlers] Massive chunk detected (${chunk.length} chars). Truncating for UI safety.`);
+        chunk = chunk.substring(0, MAX_CHUNK_SIZE) + '... [Chunk truncated for stability]';
+    }
 
     setMarieStatus('responding');
     chatBufferRef.current.push(chunk);

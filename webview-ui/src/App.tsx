@@ -42,20 +42,22 @@ function App() {
           </div>
         )}
 
-        <Header
-          onNewChat={actions.createNewSession}
-          onOpenHistory={() => ui.setIsSessionListOpen(true)}
-          activeFile={state.activeFile}
-          zone={state.currentZone}
-          currentSessionTitle={currentSessionTitle}
-          settings={state.settings}
-          availableModels={state.availableModels}
-          onOpenSettings={() => ui.setIsSettingsOpen(true)}
-          marieStatus={state.marieStatus}
-          isLoadingModels={state.isLoadingModels}
-          streamStage={stream.streamStage}
-          completionPercent={stream.completionPercent}
-        />
+        <ErrorBoundary>
+          <Header
+            onNewChat={actions.createNewSession}
+            onOpenHistory={() => ui.setIsSessionListOpen(true)}
+            activeFile={state.activeFile}
+            zone={state.currentZone}
+            currentSessionTitle={currentSessionTitle}
+            settings={state.settings}
+            availableModels={state.availableModels}
+            onOpenSettings={() => ui.setIsSettingsOpen(true)}
+            marieStatus={state.marieStatus}
+            isLoadingModels={state.isLoadingModels}
+            streamStage={stream.streamStage}
+            completionPercent={stream.completionPercent}
+          />
+        </ErrorBoundary>
 
         <SessionList
           isOpen={ui.isSessionListOpen}
@@ -130,17 +132,19 @@ function App() {
           onClick={() => scrollToBottom(true)}
         />
 
-        <InputArea
-          onSend={actions.sendMessage}
-          onStop={actions.handleStop}
-          disabled={state.marieStatus !== 'idle'}
-          isLoading={state.marieStatus === 'thinking' || state.marieStatus === 'responding'}
-          placeholder={
-            state.marieStatus === 'thinking' ? "Marie is thinking..." :
-              state.marieStatus === 'responding' ? "Marie is responding..." :
-                "Ask Marie... (/help for commands)"
-          }
-        />
+        <ErrorBoundary>
+          <InputArea
+            onSend={actions.sendMessage}
+            onStop={actions.handleStop}
+            disabled={state.marieStatus !== 'idle'}
+            isLoading={state.marieStatus === 'thinking' || state.marieStatus === 'responding'}
+            placeholder={
+              state.marieStatus === 'thinking' ? "Marie is thinking..." :
+                state.marieStatus === 'responding' ? "Marie is responding..." :
+                  "Ask Marie... (/help for commands)"
+            }
+          />
+        </ErrorBoundary>
 
         <div className="toast-container">
           {state.toasts.map(toast => (

@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef } from 'react';
 import type { SetStateAction } from 'react';
 import type { Settings, MessageType, ToastType, ApprovalRequestPayload } from '../types';
 import { vscode } from '../utils/vscode';
+import { useSafeCallback } from '../utils/useSafeCallback';
 
 /** Dependencies needed for actions */
 interface ActionDeps {
@@ -57,7 +58,7 @@ export function useMarieActions(deps: ActionDeps) {
     }, []);
 
     // --- Toast system ---
-    const showToast = useCallback((message: string) => {
+    const showToast = useSafeCallback((message: string) => {
         if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
 
         setToasts(prev => {
@@ -73,10 +74,10 @@ export function useMarieActions(deps: ActionDeps) {
             setToasts([]);
             toastTimerRef.current = null;
         }, duration);
-    }, [setToasts]);
+    }, [setToasts], 'showToast');
 
     // --- Core actions ---
-    const confirmClearSession = useCallback(() => {
+    const confirmClearSession = useSafeCallback(() => {
         setMessages([]);
         setIsClearModalOpen(false);
         setToasts(prev => [...prev, {
@@ -85,10 +86,10 @@ export function useMarieActions(deps: ActionDeps) {
             type: 'success'
         }]);
         triggerSparkles();
-    }, [setMessages, setIsClearModalOpen, setToasts, triggerSparkles]);
+    }, [setMessages, setIsClearModalOpen, setToasts, triggerSparkles], 'confirmClearSession');
 
-    const sendMessage = useCallback((text: string) => {
-        const trimmedText = text.trim();
+    const sendMessage = useSafeCallback((text: string) => {
+        const trimmedText = text?.trim();
         if (!trimmedText) return;
 
         const currentTime = getCurrentTime();
@@ -151,71 +152,78 @@ export function useMarieActions(deps: ActionDeps) {
         }]);
         setMarieStatus('thinking');
         vscode.postMessage({ type: 'onMessage', value: trimmedText });
-    }, [setMessages, setMarieStatus, triggerSparkles, confirmClearSession, getCurrentTime]);
+    }, [setMessages, setMarieStatus, triggerSparkles, confirmClearSession, getCurrentTime], 'sendMessage');
 
-    const handleStop = useCallback(() => {
+    const handleStop = useSafeCallback(() => {
         if (marieStatus !== 'idle') {
             vscode.postMessage({ type: 'stop' });
             setMarieStatus('idle');
         }
-    }, [marieStatus, setMarieStatus]);
+    }, [marieStatus, setMarieStatus], 'handleStop');
 
-    const requestClearSession = useCallback(() => {
-        if (messages.length > 0) {
+    const requestClearSession = useSafeCallback(() => {
+        if (messages?.length > 0) {
             setIsClearModalOpen(true);
         }
-    }, [messages.length, setIsClearModalOpen]);
+    }, [messages?.length, setIsClearModalOpen], 'requestClearSession');
 
-    const handleSaveSettings = useCallback((newSettings: Settings) => {
+    const handleSaveSettings = useSafeCallback((newSettings: Settings) => {
+        if (!newSettings) return;
         setSettings(newSettings);
         setIsSettingsOpen(false);
         vscode.postMessage({ type: 'updateSettings', value: newSettings });
-    }, [setSettings, setIsSettingsOpen]);
+    }, [setSettings, setIsSettingsOpen], 'handleSaveSettings');
 
-    const handleLettingGoConfirm = useCallback(() => {
+    const handleLettingGoConfirm = useSafeCallback(() => {
         if (lettingGoFile) {
             vscode.postMessage({ type: 'confirmDelete', value: lettingGoFile.fullPath });
             setLettingGoFile(null);
             triggerSparkles();
         }
-    }, [lettingGoFile, setLettingGoFile, triggerSparkles]);
+    }, [lettingGoFile, setLettingGoFile, triggerSparkles], 'handleLettingGoConfirm');
 
-    const handleApprovalRespond = useCallback((requestId: string, approved: boolean) => {
+    const handleApprovalRespond = useSafeCallback((requestId: string, approved: boolean) => {
+        if (!requestId) return;
         vscode.postMessage({
             type: 'toolApprovalResponse',
             value: { requestId, approved }
         });
         setApprovalRequest(null);
-    }, [setApprovalRequest]);
+    }, [setApprovalRequest], 'handleApprovalRespond');
 
     // --- Session actions ---
-    const createNewSession = useCallback(() => {
+    const createNewSession = useSafeCallback(() => {
         vscode.postMessage({ type: 'newSession' });
         setIsSessionListOpen(false);
-    }, [setIsSessionListOpen]);
+    }, [setIsSessionListOpen], 'createNewSession');
 
-    const switchSession = useCallback((id: string) => {
+    const switchSession = useSafeCallback((id: string) => {
+        if (!id) return;
         vscode.postMessage({ type: 'loadSession', value: id });
         setIsSessionListOpen(false);
-    }, [setIsSessionListOpen]);
+    }, [setIsSessionListOpen], 'switchSession');
 
-    const removeSession = useCallback((id: string) => {
+    const removeSession = useSafeCallback((id: string) => {
+        if (!id) return;
         vscode.postMessage({ type: 'deleteSession', value: id });
-    }, []);
+    }, [], 'removeSession');
 
-    const renameSession = useCallback((id: string, title: string) => {
+    const renameSession = useSafeCallback((id: string, title: string) => {
+        if (!id) return;
         vscode.postMessage({ type: 'renameSession', value: { id, title } });
-    }, []);
+    }, [], 'renameSession');
 
-    const togglePinSession = useCallback((id: string) => {
+    const togglePinSession = useSafeCallback((id: string) => {
+        if (!id) return;
         vscode.postMessage({ type: 'togglePinSession', value: id });
-    }, []);
+    }, [], 'togglePinSession');
 
     // --- Model actions ---
-    const fetchModels = useCallback((provider: 'anthropic' | 'openrouter' | 'cerebras') => {
+    const fetchModels = useSafeCallback((provider: 'anthropic' | 'openrouter' | 'cerebras') => {
+        if (!provider) return;
         setIsLoadingModels(true);
         vscode.postMessage({ type: 'fetchModels', provider });
-    }, [setIsLoadingModels]);
+    }, [setIsLoadingModels], 'fetchModels');
 
     // --- Computed actions object ---
     const actions = useMemo(() => ({
