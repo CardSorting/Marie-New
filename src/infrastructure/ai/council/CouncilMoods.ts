@@ -7,6 +7,19 @@ export class CouncilMoods {
     constructor(private state: StateManager) { }
 
     public setMood(mood: CouncilMood) {
+        // BALANCED SUPREMACY: YOLO's conviction can override mood changes
+        const lastYolo = this.state.memory.lastYoloDecision;
+        if (lastYolo && lastYolo.confidence >= 2.5) {
+            // High YOLO conviction maintains AGGRESSIVE/ZEN mood despite errors
+            if ((mood === 'CAUTIOUS' || mood === 'DOUBT' || mood === 'FRICTION') &&
+                (lastYolo.strategy === 'EXECUTE' || lastYolo.strategy === 'HYPE')) {
+                // Don't drop below INQUISITIVE when YOLO has high conviction
+                if (this.currentMood === 'AGGRESSIVE' || this.currentMood === 'ZEN' || this.currentMood === 'EUPHORIA') {
+                    return; // Maintain current high-energy mood
+                }
+            }
+        }
+
         if (this.currentMood !== mood) {
             this.state.moodHistory.push(mood);
             if (this.state.moodHistory.length > 10) {
@@ -27,6 +40,12 @@ export class CouncilMoods {
     }
 
     public getMoodColor(): string {
+        // BALANCED SUPREMACY: When YOLO has high conviction, show founder color
+        const lastYolo = this.state.memory.lastYoloDecision;
+        if (lastYolo && lastYolo.confidence >= 2.5) {
+            return '#FFD700'; // Gold for Founder's authority
+        }
+
         switch (this.currentMood) {
             case 'AGGRESSIVE': return '#FF4500';
             case 'CAUTIOUS': return '#32CD32';
@@ -40,5 +59,17 @@ export class CouncilMoods {
             case 'HESITATION': return '#DAA520';
             default: return '#FFFFFF';
         }
+    }
+
+    /**
+     * BALANCED SUPREMACY: Get the council's current mood with YOLO influence
+     */
+    public getEffectiveMood(): CouncilMood {
+        const lastYolo = this.state.memory.lastYoloDecision;
+        if (lastYolo && lastYolo.confidence >= 2.5) {
+            if (lastYolo.strategy === 'HYPE') return 'EUPHORIA';
+            if (lastYolo.strategy === 'EXECUTE') return 'AGGRESSIVE';
+        }
+        return this.currentMood;
     }
 }

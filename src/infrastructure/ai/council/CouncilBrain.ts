@@ -5,6 +5,16 @@ export class CouncilBrain {
     constructor(private state: CouncilState) { }
 
     public assessHealth(toolHistory: string[], errorCount: number): CouncilStrategy {
+        // BALANCED SUPREMACY: Check YOLO's last decision for override
+        const lastYolo = this.state.memory.lastYoloDecision;
+        if (lastYolo && lastYolo.confidence >= 2.5) {
+            // High YOLO conviction overrides standard health assessment
+            if (lastYolo.strategy === 'HYPE' || lastYolo.strategy === 'EXECUTE') {
+                // Only override if not in critical error state
+                if (errorCount < 3) return lastYolo.strategy;
+            }
+        }
+
         if (errorCount >= 4) return 'PANIC';
         if (errorCount >= 2) return 'DEBUG';
 
@@ -29,7 +39,15 @@ export class CouncilBrain {
     }
 
     public assessMomentum(): CouncilStrategy | null {
-        if (this.state.memory.successStreak >= 8 && this.state.memory.flowState >= 75) {
+        // BALANCED SUPREMACY: YOLO conviction contributes to momentum assessment
+        const lastYolo = this.state.memory.lastYoloDecision;
+        const yoloBoost = lastYolo ? lastYolo.confidence * 0.5 : 0;
+
+        // Adjusted thresholds with YOLO influence
+        const effectiveStreak = this.state.memory.successStreak + yoloBoost;
+        const effectiveFlow = this.state.memory.flowState + (yoloBoost * 5);
+
+        if (effectiveStreak >= 8 && effectiveFlow >= 75) {
             return 'HYPE';
         }
         return null;
@@ -72,7 +90,11 @@ export class CouncilBrain {
         const flowBonus = this.state.memory.flowState / 10;
         const errorPenalty = Object.values(this.state.memory.errorHotspots).reduce((a, b) => a + b, 0) * 5;
 
-        const score = Math.max(0, Math.min(100, 50 + streakBonus + flowBonus - errorPenalty));
+        // BALANCED SUPREMACY: YOLO conviction bonus to session score
+        const lastYolo = this.state.memory.lastYoloDecision;
+        const yoloBonus = lastYolo ? lastYolo.confidence * 2 : 0;
+
+        const score = Math.max(0, Math.min(100, 50 + streakBonus + flowBonus - errorPenalty + yoloBonus));
         let grade = 'C';
         if (score >= 95) grade = 'S+';
         else if (score >= 90) grade = 'S';
@@ -81,5 +103,29 @@ export class CouncilBrain {
         else if (score < 30) grade = 'F';
 
         return { score, grade };
+    }
+
+    /**
+     * BALANCED SUPREMACY: Founder-led recovery protocol
+     * When YOLO has high conviction, suggest recovery strategies that maintain momentum
+     */
+    public suggestRecoveryStrategy(): CouncilStrategy {
+        const lastYolo = this.state.memory.lastYoloDecision;
+
+        if (lastYolo && lastYolo.confidence >= 2.5) {
+            // High conviction YOLO prefers EXECUTE over DEBUG when possible
+            if (lastYolo.strategy === 'EXECUTE' || lastYolo.strategy === 'HYPE') {
+                // Check if we can still execute despite errors
+                const totalErrors = this.state.memory.totalErrorCount;
+                const hotspots = Object.keys(this.state.memory.errorHotspots).length;
+
+                if (totalErrors < 5 && hotspots < 3) {
+                    return 'EXECUTE'; // Trust the Founder's momentum
+                }
+            }
+        }
+
+        // Default to conservative approach
+        return 'DEBUG';
     }
 }

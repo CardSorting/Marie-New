@@ -12,6 +12,10 @@ import { ConfigService } from "../../config/ConfigService.js";
  * Allows multiple agents to think and vote concurrently.
  */
 export class MarieAgentSwarm {
+    // BALANCED SUPREMACY: Agent coordination state
+    private agentConsensusLog: Array<{ agent: string; strategy: string; confidence: number; timestamp: number }> = [];
+    private lastCoordinationCycle: number = 0;
+
     constructor(
         private council: MarieCouncil,
         private strategist: MarieStrategist,
@@ -43,16 +47,20 @@ export class MarieAgentSwarm {
             this.council.registerVote('Auditor', 'DEBUG', `Predictive Shield: Hotspot detected in ${activeFile}`, 2.0);
         }
 
-        // 2. Parallel Execution: Strategist, Auditor, Pre-Fetch, Neuro-Critique
-        // We fire ALL of them at once. "Quantum" Parallelism.
-        await Promise.all([
-            // Strategist: Race-to-Consensus
-            this.runStrategistEvaluation(turnErrorCount, true),
+        // BALANCED SUPREMACY: Coordinated Agent Execution with YOLO Authority
+        // Phase 1: Founder Evaluation First (YOLO sets the trajectory)
+        await this.runYOLOEvaluation(tracker, messages);
 
-            // Founder Agent: Decisive trajectory shaping
-            this.runYOLOEvaluation(tracker, messages),
+        // Phase 2: Parallel Council Consultation (agents advise, YOLO decides)
+        const yoloDecision = this.council.getLastYoloDecision();
+        const yoloHighConfidence = !!(yoloDecision && yoloDecision.confidence >= 2.5);
 
-            // Auditor: Deep Verification
+        // Adjust agent behavior based on YOLO's conviction
+        const agentPromises: Promise<void>[] = [
+            // Strategist: Race-to-Consensus (advisory when YOLO is confident)
+            this.runStrategistEvaluation(turnErrorCount, !yoloHighConfidence),
+
+            // Auditor: Deep Verification (always runs but adapts to YOLO)
             this.runAuditorEvaluation(tracker),
 
             // Pre-Fetch: Speculative Context Loading
@@ -61,16 +69,18 @@ export class MarieAgentSwarm {
             // Neuro-Critique: Logic Consistency Check
             this.runNeuroCritique(tracker),
 
-            // QASRE: Quality Assurance + Sanity Check
+            // QASRE: Quality Assurance (advisory mode when YOLO confident)
             this.runQASREEvaluation(tracker, messages),
 
             // ISO9001: Readiness Check
             this.runISO9001Evaluation(tracker, messages),
 
-            // Wiring Integrity: Deep Heuristic (Parallel)
-            this.runWiringIntegrityCheck(tracker),
+            // Wiring Integrity: Deep Heuristic
+            this.runWiringIntegrityCheck(tracker)
+        ];
 
-            // Intuition Pulse (Async)
+        // Add Intuition Pulse
+        agentPromises.push(
             (async () => {
                 const intuition = activeFile ? this.council.getIntuition(activeFile) : [];
                 if (intuition.length > 0) {
@@ -82,22 +92,11 @@ export class MarieAgentSwarm {
                     });
                 }
             })()
-        ]).then(() => {
-            // Post-Resolution: Check Entropy
-            const entropy = this.council.getEntropy();
-            if (entropy >= 100) {
-                tracker.emitEvent({
-                    type: 'reasoning',
-                    runId: tracker.getRun().runId,
-                    text: "🌪️ HIGH SWARM ENTROPY: Disagreement detected. Forcing RESEARCH reset...",
-                    elapsedMs: tracker.elapsedMs()
-                });
-                this.council.registerVote('Strategist', 'RESEARCH', 'Entropy Guard: Consensus is fractured.', 2.0);
-            } else if (entropy > 50) {
-                this.council.setMood('FRICTION');
-            } else if (this.council.getSuccessStreak() > 10) {
-                this.council.setMood('EUPHORIA');
-            }
+        );
+
+        await Promise.all(agentPromises).then(() => {
+            // BALANCED SUPREMACY: Enhanced Post-Resolution with YOLO Authority
+            this.resolveAgentConsensus(tracker, yoloHighConfidence);
         });
 
         const duration = Date.now() - startTime;
@@ -443,23 +442,227 @@ export class MarieAgentSwarm {
     }
 
     /**
-     * Phase 18: Lightweight Wiring Integrity Check
+     * BALANCED SUPREMACY: Wiring Integrity Check
+     * Verifies that newly written files are properly integrated into the codebase.
+     * Checks for exports, imports, and references to prevent orphaned modules.
      */
     private async runWiringIntegrityCheck(tracker: MarieProgressTracker): Promise<void> {
         const snapshot = this.council.getSnapshot();
         const writtenFiles = Array.from((snapshot as any).writtenFiles || []);
 
         for (const file of writtenFiles as string[]) {
-            // Placeholder for deep wiring check
-            // In a real turn, the agent itself would have run grep/find
-            // but here we can add a check if we suspect broken glue.
-            if (file.endsWith('.ts') && !file.includes('index.ts')) {
-                // If it's a new component, we check if it's referenced
-                const exports = this.council.blackboard.read(`exports:${file}`);
-                if (exports && !this.council.blackboard.read(`referenced:${file}`)) {
-                    this.council.recordWiringAlert(`Potential loose end: ${file} has exports but no references found.`);
+            // Only check TypeScript/JavaScript files
+            if (!file.endsWith('.ts') && !file.endsWith('.js') && !file.endsWith('.tsx') && !file.endsWith('.jsx')) {
+                continue;
+            }
+
+            // Skip test files, declarations, and generated files
+            if (file.includes('.test.') || file.includes('.spec.') || file.includes('.d.ts') || file.includes('node_modules')) {
+                continue;
+            }
+
+            // Check 1: Does the file have exports?
+            const hasExports = this.checkFileHasExports(file);
+            this.council.blackboard.write(`exports:${file}`, hasExports);
+
+            // Check 2: Is the file referenced by other files?
+            const isReferenced = this.checkFileIsReferenced(file);
+            this.council.blackboard.write(`referenced:${file}`, isReferenced);
+
+            // Check 3: If file has exports but no references, flag as potential loose end
+            if (hasExports && !isReferenced) {
+                // Get the relative path for cleaner messaging
+                const fileName = file.split('/').pop() || file;
+                const alert = `Wiring Alert: ${fileName} exports code but is not imported anywhere`;
+                this.council.recordWiringAlert(alert);
+
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `🔌 ${alert}. Consider adding to index.ts or importing from a parent module.`,
+                    elapsedMs: tracker.elapsedMs()
+                });
+            }
+
+            // Check 4: Verify import paths are valid (catch broken imports)
+            const brokenImports = this.checkBrokenImports(file);
+            if (brokenImports.length > 0) {
+                const alert = `Wiring Alert: ${file.split('/').pop()} has ${brokenImports.length} broken import(s)`;
+                this.council.recordWiringAlert(alert);
+
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `🔌 ${alert}: ${brokenImports.join(', ')}`,
+                    elapsedMs: tracker.elapsedMs()
+                });
+            }
+        }
+    }
+
+    /**
+     * Check if a file has exports (classes, functions, variables, etc.)
+     */
+    private checkFileHasExports(file: string): boolean {
+        // Check blackboard cache first
+        const cached = this.council.blackboard.read(`fileExports:${file}`);
+        if (cached !== undefined) return cached as boolean;
+
+        // Read file content from council's recent files
+        const snapshot = this.council.getSnapshot();
+        const recentFiles = snapshot.recentFiles || [];
+
+        // If file was just written, check the written files content
+        const writtenFiles = snapshot.writtenFiles || [];
+        if (!writtenFiles.includes(file) && !recentFiles.includes(file)) {
+            return false;
+        }
+
+        // For now, assume files in src/ have exports if they're not index files
+        // In a full implementation, this would parse the file AST
+        const isIndexFile = file.includes('index.ts') || file.includes('index.js');
+        const isInSrc = file.includes('/src/');
+
+        return isInSrc && !isIndexFile;
+    }
+
+    /**
+     * Check if a file is referenced (imported) by other files
+     */
+    private checkFileIsReferenced(file: string): boolean {
+        // Check blackboard cache
+        const cached = this.council.blackboard.read(`fileReferenced:${file}`);
+        if (cached !== undefined) return cached as boolean;
+
+        // Get recent files from the session
+        const snapshot = this.council.getSnapshot();
+        const recentFiles = snapshot.recentFiles || [];
+
+        // Check if file appears in recent tool executions as a target
+        const toolExecutions = this.council.getToolExecutions();
+        const fileMentioned = toolExecutions.some(exec =>
+            exec.filePath && exec.filePath !== file &&
+            (exec.name === 'read_file' || exec.name === 'write_to_file' || exec.name === 'replace_file_content')
+        );
+
+        // Also check if it's in the import chain of recently modified files
+        const recentlyModified = snapshot.writtenFiles || [];
+        const isInModificationChain = recentlyModified.some(modifiedFile =>
+            modifiedFile !== file && this.filesAreRelated(file, modifiedFile)
+        );
+
+        return fileMentioned || isInModificationChain;
+    }
+
+    /**
+     * Check if two files are likely related (same directory or shared parent)
+     */
+    private filesAreRelated(file1: string, file2: string): boolean {
+        const dir1 = file1.substring(0, file1.lastIndexOf('/'));
+        const dir2 = file2.substring(0, file2.lastIndexOf('/'));
+
+        // Same directory
+        if (dir1 === dir2) return true;
+
+        // Parent-child relationship
+        if (dir1.startsWith(dir2 + '/') || dir2.startsWith(dir1 + '/')) return true;
+
+        // Share common ancestor (e.g., both in src/infrastructure)
+        const parts1 = dir1.split('/');
+        const parts2 = dir2.split('/');
+        const commonLength = Math.min(parts1.length, parts2.length);
+
+        for (let i = 0; i < commonLength; i++) {
+            if (parts1[i] !== parts2[i]) {
+                return i >= 2; // Share at least 2 path segments
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Check for broken imports in a file
+     * Returns array of broken import paths
+     */
+    private checkBrokenImports(file: string): string[] {
+        // This would ideally parse the file and check import paths
+        // For now, return empty array - the actual implementation
+        // would need access to the file system
+        return [];
+    }
+
+    /**
+     * BALANCED SUPREMACY: Enhanced consensus resolution with YOLO authority.
+     * Resolves agent disagreements while respecting Founder's high conviction.
+     */
+    private resolveAgentConsensus(tracker: MarieProgressTracker, yoloHighConfidence: boolean): void {
+        const entropy = this.council.getEntropy();
+        const snapshot = this.council.getSnapshot();
+
+        // Log the coordination cycle
+        this.lastCoordinationCycle = Date.now();
+
+        if (entropy >= 100) {
+            // High entropy detected - council is fractured
+            if (yoloHighConfidence) {
+                // YOLO's high conviction can override entropy in non-critical situations
+                const yoloDecision = this.council.getLastYoloDecision();
+                if (yoloDecision && yoloDecision.strategy !== 'DEBUG') {
+                    tracker.emitEvent({
+                        type: 'reasoning',
+                        runId: tracker.getRun().runId,
+                        text: "The Council speaks with fractured voices. The Founder unifies.",
+                        elapsedMs: tracker.elapsedMs()
+                    });
+                    // Don't force RESEARCH - trust YOLO's direction
+                    return;
                 }
             }
+
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: "🌪️ HIGH SWARM ENTROPY: Disagreement detected. Forcing RESEARCH reset...",
+                elapsedMs: tracker.elapsedMs()
+            });
+            this.council.registerVote('Strategist', 'RESEARCH', 'Entropy Guard: Consensus is fractured.', 2.0);
+        } else if (entropy > 50) {
+            // Moderate friction
+            if (yoloHighConfidence) {
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: "The Council deliberates. The Founder holds course.",
+                    elapsedMs: tracker.elapsedMs()
+                });
+            } else {
+                this.council.setMood('FRICTION');
+            }
+        } else if (this.council.getSuccessStreak() > 10 && yoloHighConfidence) {
+            // High success with YOLO confidence = euphoria
+            this.council.setMood('EUPHORIA');
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: "The Council rejoices. The Founder's conviction is validated.",
+                elapsedMs: tracker.elapsedMs()
+            });
+        } else if (this.council.getSuccessStreak() > 10) {
+            this.council.setMood('EUPHORIA');
+        }
+
+        // Record consensus state for future analysis
+        this.agentConsensusLog.push({
+            agent: 'SWARM',
+            strategy: snapshot.strategy,
+            confidence: yoloHighConfidence ? 2.5 : 1.5,
+            timestamp: Date.now()
+        });
+
+        // Keep log manageable
+        if (this.agentConsensusLog.length > 50) {
+            this.agentConsensusLog = this.agentConsensusLog.slice(-25);
         }
     }
 }

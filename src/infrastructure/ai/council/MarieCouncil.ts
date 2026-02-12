@@ -155,8 +155,15 @@ export class MarieCouncil {
         else if (this.state.memory.flowState < 40) this.moods.setMood('DOUBT');
     }
 
-    public getMood(): CouncilMood { return this.moods.currentMood; }
+    public getMood(): CouncilMood { return this.moods.getEffectiveMood(); }
     public getMoodColor(): string { return this.moods.getMoodColor(); }
+
+    /**
+     * BALANCED SUPREMACY: Get the council's effective mood considering YOLO's influence
+     */
+    public getEffectiveMood(): CouncilMood {
+        return this.moods.getEffectiveMood();
+    }
     public getFlowState(): number { return this.state.memory.flowState; }
     public getEntropy(): number { return this.consensus.entropyScore; }
 
@@ -311,7 +318,16 @@ export class MarieCouncil {
         }
         return null;
     }
-    public assessHealth(toolHistory: string[], errorCount: number): CouncilStrategy { return this.brain.assessHealth(toolHistory, errorCount); }
+    public assessHealth(toolHistory: string[], errorCount: number): CouncilStrategy {
+        return this.brain.assessHealth(toolHistory, errorCount);
+    }
+
+    /**
+     * BALANCED SUPREMACY: Get founder-led recovery strategy when YOLO has high conviction
+     */
+    public suggestRecoveryStrategy(): CouncilStrategy {
+        return this.brain.suggestRecoveryStrategy();
+    }
     public predictFailure(toolName: string, filePath?: string): string | null { return this.brain.predictFailure(toolName, filePath); }
     public recordFileContext(filePath: string) { this.state.memory.lastActiveFile = filePath; }
     public recordIntuition(file: string, pattern: string) {
