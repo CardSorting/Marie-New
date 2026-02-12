@@ -13,9 +13,11 @@ import { CouncilState } from "./CouncilState.js";
 import { CouncilConsensus } from "./CouncilConsensus.js";
 import { CouncilBrain } from "./CouncilBrain.js";
 import { CouncilMoods } from "./CouncilMoods.js";
-import { YOLOCouncilIntegration, YOLOInfluenceMetrics } from "./YOLOCouncilIntegration.js";
-import { AgentCoordination } from "./AgentCoordination.js";
+import { AdvancedYOLOIntegration, ConvictionMomentum, StrategicAlignment } from "./AdvancedYOLOIntegration.js";
+import { EnhancedAgentCoordination } from "./EnhancedAgentCoordination.js";
 import { AgentSpecialization, TaskType } from "./AgentSpecialization.js";
+import { YOLOInfluenceMetrics } from "./YOLOCouncilIntegration.js";
+import { AgentCoordination } from "./AgentCoordination.js";
 
 export * from "./MarieCouncilTypes.js";
 
@@ -24,7 +26,7 @@ export class MarieCouncil {
     private consensus: CouncilConsensus;
     private brain: CouncilBrain;
     private moods: CouncilMoods;
-    private yoloIntegration: YOLOCouncilIntegration;
+    private yoloIntegration: AdvancedYOLOIntegration;
     private specialization: AgentSpecialization;
 
     constructor() {
@@ -32,7 +34,7 @@ export class MarieCouncil {
         this.consensus = new CouncilConsensus(this.state);
         this.brain = new CouncilBrain(this.state);
         this.moods = new CouncilMoods(this.state);
-        this.yoloIntegration = new YOLOCouncilIntegration(this);
+        this.yoloIntegration = new AdvancedYOLOIntegration(this);
         this.specialization = new AgentSpecialization(this);
 
         this.state.loadPersistent();

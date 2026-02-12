@@ -2,129 +2,7 @@
 
 ## Overview
 
-This document summarizes the improvements made to the Marie-Coder agent coordination system and the integration between MarieYOLO and the Council.
-
-## New Components
-
-### 1. AgentCoordination (`src/infrastructure/ai/council/AgentCoordination.ts`)
-
-A sophisticated agent coordination system that manages complex interactions between swarm agents.
-
-**Key Features:**
-- **Agent Context Management**: Register agents with priorities, dependencies, and recommended strategies
-- **Dependency Resolution**: Topological sort with priority weighting for optimal execution order
-- **Conflict Detection**: Automatically detects:
-  - Divergent strategies (high entropy scenarios)
-  - Circular dependencies between agents
-  - Resource contention issues
-- **YOLO-Guided Prioritization**: Adjusts agent priorities based on YOLO's strategic guidance
-- **Performance Tracking**: Records agent success rates and execution times for adaptive coordination
-- **Context Sharing**: Agents can share context via the council blackboard
-
-**Usage:**
-```typescript
-const coordination = council.getAgentCoordination();
-
-// Register agent contexts
-coordination.registerAgentContext('Strategist', {
-    priority: 2.0,
-    dependencies: [],
-    recommendedStrategy: 'EXECUTE'
-});
-
-// Calculate optimal execution order
-const result = coordination.calculateExecutionOrder(['Strategist', 'Auditor', 'QASRE']);
-// Returns: { executionOrder, parallelGroups, conflicts, recommendations }
-```
-
-### 2. YOLOCouncilIntegration (`src/infrastructure/ai/council/YOLOCouncilIntegration.ts`)
-
-Deep integration layer between MarieYOLO (the Founder) and the Council of agents.
-
-**Key Features:**
-- **YOLO Decision Processing**: Integrates YOLO decisions with council operations
-- **Influence Metrics**: Calculates YOLO's influence based on conviction history and trends
-- **Override Authority**: When YOLO has high conviction (≥2.5), it can override council decisions
-- **Agent Boosting/Suppressing**: Dynamically adjusts agent priorities based on YOLO's strategy
-- **Veto Power**: YOLO can veto council decisions when conviction is very high (≥2.7)
-- **Swarm Guidance**: Provides execution mode guidance (PARALLEL, SEQUENTIAL, YOLO_LEAD)
-- **Analytics**: Tracks YOLO influence over time with trend analysis
-
-**Usage:**
-```typescript
-// Process YOLO decision
-const metrics = council.processYOLODecision(yoloTelemetry);
-// Returns: { currentConviction, overrideAuthority, boostedAgents, suppressedAgents, ... }
-
-// Check for veto
-const veto = council.shouldYOLOVeto(proposedStrategy, yoloDecision);
-
-// Get swarm guidance
-const guidance = council.getSwarmGuidance();
-// Returns: { executionMode, activeAgents, deferredAgents, yoloPrecedence }
-
-// Get analytics
-const analytics = council.getYOLOAnalytics();
-// Returns: { totalOverrides, overrideSuccessRate, avgConviction, trendDirection }
-```
-
-## Integration Points
-
-### MarieCouncil Integration
-
-The `MarieCouncil` class now includes:
-- `processYOLODecision(decision)`: Process YOLO decisions with full integration
-- `getSwarmGuidance()`: Get YOLO-guided swarm execution guidance
-- `shouldYOLOVeto(proposedStrategy, yoloDecision)`: Check veto conditions
-- `getYOLOAnalytics()`: Get influence analytics
-- `getAgentCoordination()`: Access the coordination system
-
-### MarieAgentSwarm Integration
-
-The `MarieAgentSwarm` class now uses:
-- Agent coordination for intelligent execution ordering
-- YOLO guidance for agent prioritization
-- Performance tracking for adaptive coordination
-- Conflict detection and resolution
-
-**Enhanced Flow:**
-1. YOLO evaluation runs first (Founder sets trajectory)
-2. Get swarm guidance from YOLO-Council integration
-3. Register agent contexts based on guidance
-4. Calculate optimal execution order with coordination
-5. Execute agents in parallel groups
-6. Record performance metrics
-7. Resolve consensus with YOLO authority
-
-## Benefits
-
-1. **Smarter Agent Coordination**: Agents are executed in optimal order based on dependencies and priorities
-2. **Conflict Resolution**: Automatic detection and resolution of agent conflicts
-3. **YOLO Authority**: Founder agent has proper override capabilities while respecting safety
-4. **Adaptive Behavior**: System learns from agent performance and adjusts priorities
-5. **Better Observability**: Rich metrics and analytics on agent coordination and YOLO influence
-6. **Context Sharing**: Agents can share insights via the blackboard
-
-## Testing
-
-New test file: `tests/test_agent_coordination.ts`
-
-Tests cover:
-- Agent coordination basics
-- Conflict detection (divergent strategies, circular dependencies)
-- YOLO prioritization
-- YOLO-Council integration
-- YOLO veto power
-- Swarm guidance
-- Agent performance tracking
-- Context sharing
-- YOLO influence analytics
-- Adaptive coordination
-
-Run tests:
-```bash
-npx ts-node tests/test_agent_coordination.ts
-```
+This document summarizes the comprehensive improvements made to the Marie-Coder agent coordination system and the integration between MarieYOLO and the Council.
 
 ## Architecture
 
@@ -139,33 +17,188 @@ MarieAgentSwarm
             ▼
     MarieCouncil
             │
-            ├── YOLOCouncilIntegration
-            │       ├── processYOLODecision()
-            │       ├── shouldVetoCouncilDecision()
-            │       ├── getSwarmGuidance()
-            │       └── getInfluenceAnalytics()
+            ├── AdvancedYOLOIntegration (NEW)
+            │       ├── processYOLODecision() - with momentum & alignment
+            │       ├── shouldVetoWithContext() - context-aware veto
+            │       ├── detectRollbackNeeded() - strategic rollback
+            │       ├── recordVetoOutcome() - veto learning
+            │       ├── getVetoAnalytics() - veto analytics
+            │       └── getAdvancedAnalytics() - comprehensive metrics
             │
-            └── AgentCoordination
-                    ├── registerAgentContext()
-                    ├── calculateExecutionOrder()
-                    ├── detectConflicts()
-                    ├── resolveConflicts()
-                    ├── shareContext()
-                    └── recordAgentPerformance()
+            ├── EnhancedAgentCoordination (NEW)
+            │       ├── predictConflicts() - predictive conflict detection
+            │       ├── detectResourceContention() - resource contention
+            │       ├── getAgentAffinity() - agent compatibility scoring
+            │       ├── recordCollaborationOutcome() - collaboration learning
+            │       ├── getCollaborationRecommendations() - agent pairing
+            │       ├── calculateSmartTimeout() - adaptive timeouts
+            │       └── calculateEnhancedExecutionOrder() - optimized ordering
+            │
+            └── AgentSpecialization
+                    ├── analyzeTask() - task type detection
+                    ├── applySpecialization() - dynamic prioritization
+                    ├── recordTaskCompletion() - cross-session learning
+                    └── getSpecializationReport() - expertise reporting
+```
+
+## New Components
+
+### 1. EnhancedAgentCoordination (`src/infrastructure/ai/council/EnhancedAgentCoordination.ts`)
+
+A sophisticated agent coordination system that extends the base coordination with predictive capabilities and agent affinity scoring.
+
+#### Key Features:
+
+**Predictive Conflict Detection**
+- Predicts conflicts before they occur based on historical patterns
+- Uses agent affinity scores to anticipate problematic agent pairings
+- Provides conflict probability and prevention recommendations
+
+**Agent Affinity Scoring**
+- Tracks which agents work well together
+- Calculates compatibility scores (0-1) based on:
+  - Successful collaboration count
+  - Conflict frequency
+  - Average collaboration time
+- Maintains collaboration history for learning
+
+**Resource Contention Detection**
+- Tracks file/module access patterns
+- Detects when multiple agents compete for the same resources
+- Provides contention level (LOW/MEDIUM/HIGH) and resolution suggestions
+
+**Smart Timeout Adjustment**
+- Adjusts agent timeouts based on historical performance
+- High-performing agents get shorter timeouts (faster execution)
+- Struggling agents get longer timeouts (more patience)
+
+**Collaboration Recommendations**
+- Recommends optimal agent pairings for tasks
+- Identifies agents to avoid pairing together
+- Calculates optimal execution ordering based on affinities
+
+**Enhanced Execution Order**
+- Optimizes parallel groups based on agent compatibility
+- Separates conflicting agents into different groups
+- Groups compatible agents for better collaboration
+
+**Coordination Health Metrics**
+- Overall health score (0-1)
+- Average affinity score
+- Conflict rate
+- Prediction accuracy
+- Actionable recommendations
+
+#### Usage:
+
+```typescript
+const coordination = council.getAgentCoordination() as EnhancedAgentCoordination;
+
+// Predict conflicts before execution
+const predictions = coordination.predictConflicts(['Strategist', 'Auditor', 'QASRE']);
+// Returns: [{ agents: ['Auditor', 'QASRE'], probability: 0.8, ... }]
+
+// Get agent affinity
+const affinity = coordination.getAgentAffinity('Strategist', 'Auditor');
+// Returns: { compatibilityScore: 0.85, successfulCollaborations: 12, ... }
+
+// Calculate enhanced execution order
+const result = coordination.calculateEnhancedExecutionOrder(['Strategist', 'Auditor', 'QASRE']);
+// Returns: { executionOrder, parallelGroups, predictions, contentions, recommendations }
+
+// Record resource access
+ coordination.recordResourceAccess('Auditor', 'src/file.ts', 'read');
+
+// Record collaboration outcome for learning
+coordination.recordCollaborationOutcome(['Strategist', 'Auditor'], true, 1500);
+
+// Get coordination health
+const health = coordination.getCoordinationHealth();
+// Returns: { overallHealth, avgAffinityScore, conflictRate, recommendations }
+```
+
+### 2. AdvancedYOLOIntegration (`src/infrastructure/ai/council/AdvancedYOLOIntegration.ts`)
+
+Deep integration layer between MarieYOLO (the Founder) and the Council with advanced analytics and strategic alignment tracking.
+
+#### Key Features:
+
+**Conviction Momentum Tracking**
+- Tracks YOLO's confidence trajectory over time
+- Calculates momentum score (-1 to 1)
+- Detects acceleration/deceleration trends
+- Measures volatility (standard deviation)
+
+**Strategic Alignment Scoring**
+- Measures how well the council aligns with YOLO's vision
+- Per-agent alignment tracking
+- Consensus strength calculation (variance-based)
+- Alignment trend detection (IMPROVING/DECLINING/STABLE)
+
+**Veto Success Analytics**
+- Tracks outcomes of YOLO vetoes
+- Calculates veto success rate
+- Identifies best veto contexts
+- Provides veto recommendations
+
+**Context-Aware Veto Decisions**
+- Adjusts veto thresholds based on:
+  - Recent success rate
+  - Current entropy
+  - Council alignment
+- More cautious when success rate is low
+- More aggressive when entropy is high
+
+**Strategic Rollback Detection**
+- Detects when strategy rollback is needed based on conviction momentum
+- Rolls back from HYPE/EXECUTE when conviction decelerates
+- Advances from RESEARCH when conviction accelerates
+
+**Dynamic Mood Influence**
+- Applies council mood based on YOLO's strategy and conviction
+- Mood influence intensity adjusts based on:
+  - Conviction level
+  - Momentum direction
+  - Veto success rate
+- Higher intensity = stronger mood control
+
+#### Usage:
+
+```typescript
+const yoloIntegration = council['yoloIntegration'] as AdvancedYOLOIntegration;
+
+// Process YOLO decision with advanced analytics
+const result = yoloIntegration.processYOLODecision(decision);
+// Returns: { ...baseMetrics, momentum, alignment, moodImpact }
+
+// Check for rollback needs
+const rollback = yoloIntegration.detectRollbackNeeded('HYPE');
+// Returns: { rollbackNeeded: true, reason: "...", suggestedStrategy: 'DEBUG' }
+
+// Get veto analytics
+const analytics = yoloIntegration.getVetoAnalytics();
+// Returns: { totalVetoes, successRate, avgConvictionAtVeto, recommendation }
+
+// Record veto outcome for learning
+yoloIntegration.recordVetoOutcome('HYPE', 'DEBUG', true, 'critical_bug_fix');
+
+// Get comprehensive analytics
+const advancedAnalytics = yoloIntegration.getAdvancedAnalytics();
+// Returns: { convictionMomentum, strategicAlignment, vetoAnalytics, recommendations }
 ```
 
 ### 3. AgentSpecialization (`src/infrastructure/ai/council/AgentSpecialization.ts`)
 
 Dynamic agent specialization based on task type with cross-session learning.
 
-**Key Features:**
+#### Key Features:
 - **Task Type Detection**: Automatically detects 9 task types from context
 - **Agent-Task Matching**: Matches agents to tasks based on historical performance
 - **Dynamic Priority Adjustment**: Boosts specialized agents, reduces poor performers
 - **Cross-Session Learning**: Specialization profiles persist across sessions
 - **Expertise Tracking**: Tracks expertise scores and success rates per task type
 
-**Task Types:**
+#### Task Types:
 - `CODE_REFACTORING` - Restructuring and simplifying code
 - `FEATURE_IMPLEMENTATION` - Adding new functionality
 - `BUG_FIXING` - Fixing errors and crashes
@@ -176,41 +209,90 @@ Dynamic agent specialization based on task type with cross-session learning.
 - `PERFORMANCE_OPTIMIZATION` - Speed and efficiency improvements
 - `SECURITY_AUDIT` - Security analysis and fixes
 
-**Usage:**
+#### Usage:
+
 ```typescript
 const specialization = council.getAgentSpecialization();
 
 // Analyze task
 const analysis = specialization.analyzeTask("Implement new authentication feature");
+// Returns: { taskType: 'FEATURE_IMPLEMENTATION', confidence: 0.85, ... }
 
 // Apply specialization to coordination
 specialization.applySpecialization(coordination, analysis);
 
 // Record completion for learning
 council.recordTaskCompletion('YOLO', 'FEATURE_IMPLEMENTATION', true, 120000);
+
+// Get specialization report
+const report = council.getSpecializationReport();
+// Returns: { profiles, topPerformers, recommendations }
 ```
+
+## Integration Points
+
+### MarieCouncil Integration
+
+The `MarieCouncil` class now uses:
+- `AdvancedYOLOIntegration` for YOLO-Council coordination
+- `EnhancedAgentCoordination` for agent management (via YOLO integration)
+- `AgentSpecialization` for task-based agent selection
+
+Enhanced methods:
+- `processYOLODecision(decision)` - Now returns advanced metrics with momentum and alignment
+- `getSwarmGuidance()` - Enhanced with YOLO authority and agent activation
+- `getAgentCoordination()` - Returns EnhancedAgentCoordination
+
+### MarieAgentSwarm Integration
+
+The `MarieAgentSwarm` class now uses:
+- Enhanced agent coordination for intelligent execution ordering
+- YOLO guidance for agent prioritization
+- Performance tracking for adaptive coordination
+- Conflict detection and resolution
+- Task specialization for agent selection
+
+**Enhanced Flow:**
+1. YOLO evaluation runs first (Founder sets trajectory)
+2. Get advanced analytics from YOLO-Council integration
+3. Predict conflicts and resource contentions
+4. Register agent contexts based on guidance
+5. Calculate optimal execution order with enhanced coordination
+6. Execute agents in parallel groups
+7. Record performance and collaboration outcomes
+8. Resolve consensus with YOLO authority
+
+## Benefits
+
+1. **Predictive Conflict Resolution**: Conflicts are detected before they occur, preventing issues
+2. **Agent Affinity Learning**: System learns which agents work well together
+3. **Resource Contention Management**: Better coordination of file/module access
+4. **Adaptive Timeouts**: Agents get appropriate timeouts based on performance
+5. **YOLO Conviction Tracking**: Understand YOLO's confidence trajectory
+6. **Strategic Alignment**: Measure how well council aligns with Founder's vision
+7. **Veto Learning**: Track veto outcomes to improve override decisions
+8. **Mood Influence Propagation**: YOLO's conviction influences council mood dynamically
+9. **Strategic Rollback**: Automatic rollback detection based on conviction momentum
+10. **Cross-Session Persistence**: Agent performance and specialization persist across sessions
 
 ## Cross-Session Persistence
 
-Agent performance and specialization data is now persisted across sessions in `.marie/agent_performance.json`.
+Agent performance, affinity scores, and specialization data are now persisted across sessions in `.marie/agent_performance.json`.
 
-## Updated Architecture
+Persistence includes:
+- Agent performance statistics
+- Specialization profiles
+- YOLO analytics
+- Collaboration outcomes
 
+## Testing
+
+Run the comprehensive test suite:
+
+```bash
+npx ts-node tests/test_agent_coordination.ts
+npx ts-node tests/test_marie_council.ts
 ```
-MarieCouncil
-    ├── YOLOCouncilIntegration
-    ├── AgentCoordination
-    └── AgentSpecialization (NEW)
-            ├── analyzeTask()
-            ├── applySpecialization()
-            ├── recordTaskCompletion()
-            └── getSpecializationReport()
-```
-
-## Summary of Features Delivered
-
-1. ✅ **Dynamic agent specialization based on task type** - Complete
-2. ✅ **Cross-session agent performance persistence** - Complete
 
 ## Future Enhancements
 
@@ -218,3 +300,6 @@ Potential future improvements:
 1. Machine learning for agent weight optimization
 2. Predictive conflict detection using historical patterns
 3. Visual dashboard for agent coordination metrics
+4. Real-time agent affinity visualization
+5. YOLO conviction forecasting
+6. Automatic strategy optimization based on outcomes
