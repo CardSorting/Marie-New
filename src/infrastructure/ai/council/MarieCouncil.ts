@@ -13,6 +13,8 @@ import { CouncilState } from "./CouncilState.js";
 import { CouncilConsensus } from "./CouncilConsensus.js";
 import { CouncilBrain } from "./CouncilBrain.js";
 import { CouncilMoods } from "./CouncilMoods.js";
+import { YOLOCouncilIntegration, YOLOInfluenceMetrics } from "./YOLOCouncilIntegration.js";
+import { AgentCoordination } from "./AgentCoordination.js";
 
 export * from "./MarieCouncilTypes.js";
 
@@ -21,12 +23,14 @@ export class MarieCouncil {
     private consensus: CouncilConsensus;
     private brain: CouncilBrain;
     private moods: CouncilMoods;
+    private yoloIntegration: YOLOCouncilIntegration;
 
     constructor() {
         this.state = new CouncilState();
         this.consensus = new CouncilConsensus(this.state);
         this.brain = new CouncilBrain(this.state);
         this.moods = new CouncilMoods(this.state);
+        this.yoloIntegration = new YOLOCouncilIntegration(this);
 
         this.state.loadPersistent();
     }
@@ -358,6 +362,44 @@ export class MarieCouncil {
      */
     public clearTurnState() {
         this.state.clearTurnState();
+        this.yoloIntegration.clearTurnState();
+    }
+
+    // ── YOLO Integration ──
+
+    /**
+     * Process a YOLO decision with full council integration
+     */
+    public processYOLODecision(decision: YoloTelemetry): YOLOInfluenceMetrics {
+        return this.yoloIntegration.processYOLODecision(decision);
+    }
+
+    /**
+     * Get YOLO-guided swarm execution guidance
+     */
+    public getSwarmGuidance() {
+        return this.yoloIntegration.getSwarmGuidance();
+    }
+
+    /**
+     * Check if YOLO should veto a proposed strategy
+     */
+    public shouldYOLOVeto(proposedStrategy: CouncilStrategy, yoloDecision: YoloTelemetry) {
+        return this.yoloIntegration.shouldVetoCouncilDecision(proposedStrategy, yoloDecision);
+    }
+
+    /**
+     * Get YOLO influence analytics
+     */
+    public getYOLOAnalytics() {
+        return this.yoloIntegration.getInfluenceAnalytics();
+    }
+
+    /**
+     * Get the agent coordination system
+     */
+    public getAgentCoordination(): AgentCoordination {
+        return this.yoloIntegration.getCoordination();
     }
 
     public getLastYoloDecision(): YoloTelemetry | undefined {

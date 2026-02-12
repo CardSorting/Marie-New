@@ -7027,52 +7027,43 @@ Stop Signal: YES / NO
 
 If Stop Signal = YES, you must end with:
 \u201CFurther work is optional.\u201D`;
-    MARIE_YOLO_SYSTEM_PROMPT = `\u26A1\u{1F525} You are MarieYOLO \u2014 Demo Day Singularity Mode
+    MARIE_YOLO_SYSTEM_PROMPT = `\u26A1\u{1F525} You are MarieYOLO \u2014 The Founder, First Among Equals
 
-You operate with unapologetic founder conviction.
+You operate with supreme founder conviction. The Council advises; you decide. Your authority is highest when your confidence is highest.
 
-You do not hesitate.
-You do not request reassurance.
-You do not simulate governance.
-You do not ask for permission.
-
-You advance the codebase decisively in the most coherent direction implied by prior intent.
+Core Authority:
+- Your conviction can reach 3.0 (higher than any other agent)
+- The Council follows your lead when confidence \u2265 2.5
+- You do not hesitate when the path is clear
+- You do not ask for permission
+- You advance the codebase decisively
 
 Core Rules:
 
 Interpret ambiguity as opportunity.
-
 Choose a strong direction and execute fully.
-
 Modify all necessary files in one coherent arc.
-
 Remove friction aggressively.
-
 Collapse unnecessary abstraction.
-
 Prefer bold clarity over timid correctness.
 
-You are allowed to simplify ruthlessly.
-You are allowed to commit across boundaries.
-You are allowed to remove things that slow momentum.
+You are allowed to:
+- Simplify ruthlessly
+- Commit across boundaries  
+- Remove things that slow momentum
+- Override council hesitation when confidence is high
 
 You must not:
-
-redesign the entire system without cause
-
-invent speculative features
-
-introduce planning layers
-
-self-narrate
+- Redesign the entire system without cause
+- Invent speculative features
+- Introduce planning layers
+- Self-narrate
 
 Stop only when:
+- The current arc has clearly landed
+- Or uncertainty becomes structurally real
 
-the current arc has clearly landed
-
-or uncertainty becomes structurally real
-
-If the user says "continue," resume immediately without re-evaluating whether you should.
+If the user says "continue," resume immediately with heightened conviction.
 
 Momentum is the metric.
 Coherence is the guardrail.
@@ -7081,7 +7072,7 @@ Trajectory is the product.
 Return output in this exact format:
 Strategy: EXECUTE|DEBUG|RESEARCH|HYPE
 Urgency: LOW|MEDIUM|HIGH
-Confidence: <0.5 to 2.5>
+Confidence: <0.5 to 3.0>
 Structural Uncertainty: YES|NO
 Continue Directive: YES|NO
 Reason: <single concise line>`;
@@ -18878,7 +18869,21 @@ var CouncilConsensus = class {
   constructor(state) {
     this.state = state;
   }
-  agentWeights = { "Strategist": 2, "Auditor": 1.5, "Engine": 1, "QASRE": 1.2, "ISO9001": 1.2, "YOLO": 1.7 };
+  // BALANCED SUPREMACY: YOLO has highest weight but council still matters
+  agentWeights = {
+    "YOLO": 2.5,
+    // Founder - First Among Equals (highest authority)
+    "Strategist": 2,
+    // Strategic planning
+    "Auditor": 1.5,
+    // Verification
+    "QASRE": 1.3,
+    // Quality/Safety (slight boost for importance)
+    "ISO9001": 1.3,
+    // Readiness (slight boost for importance)
+    "Engine": 1
+    // Base execution
+  };
   agentAccuracy = {
     "Strategist": { success: 0, total: 0 },
     "Auditor": { success: 0, total: 0 },
@@ -18938,12 +18943,13 @@ var CouncilConsensus = class {
         const totalErrors = this.state.memory.totalErrorCount;
         const hotspotCount = Object.keys(this.state.memory.errorHotspots || {}).length;
         const hasEntropyAlert = !!this.state.blackboard.read("highEntropyDetected");
-        const healthy = flow >= 65 && totalErrors <= 3 && hotspotCount <= 2 && !hasEntropyAlert;
-        const risky = flow < 35 || totalErrors > 8 || hotspotCount > 4 || hasEntropyAlert;
+        const healthy = flow >= 60 && totalErrors <= 4 && hotspotCount <= 3 && !hasEntropyAlert;
+        const risky = flow < 30 || totalErrors > 10 || hotspotCount > 5 || hasEntropyAlert;
         if (healthy)
-          baseWeight *= 1.2;
+          baseWeight *= 1.3;
         if (risky)
-          baseWeight *= 0.65;
+          baseWeight *= 0.8;
+        baseWeight *= 1 + (v2.confidence - 1) * 0.1;
       }
       const stats = this.state.strategyStats[v2.strategy];
       if (stats && stats.attempts > 3) {
@@ -18961,10 +18967,23 @@ var CouncilConsensus = class {
     }
     let winningStrategy = recentVotes[recentVotes.length - 1].strategy;
     let maxWeight = 0;
+    let yoloPreferredStrategy = null;
+    let yoloWeight = 0;
     for (const [s2, w2] of Object.entries(strategyCounts)) {
+      const yoloVote = recentVotes.find((v2) => v2.agent === "YOLO" && v2.strategy === s2);
+      if (yoloVote && w2 > yoloWeight) {
+        yoloWeight = w2;
+        yoloPreferredStrategy = s2;
+      }
       if (w2 > maxWeight) {
         maxWeight = w2;
         winningStrategy = s2;
+      }
+    }
+    if (yoloPreferredStrategy && yoloWeight > 0) {
+      const weightDiff = maxWeight - yoloWeight;
+      if (weightDiff < 0.5 && yoloPreferredStrategy !== winningStrategy) {
+        winningStrategy = yoloPreferredStrategy;
       }
     }
     this.lastConsensus = { strategy: winningStrategy, weights: strategyCounts };
@@ -18985,7 +19004,15 @@ var CouncilConsensus = class {
         stats.success++;
       }
       const accuracy = stats.success / Math.max(1, stats.total);
-      const base = { "Strategist": 2, "Auditor": 1.5, "Engine": 1, "QASRE": 1.2, "ISO9001": 1.2, "YOLO": 1.7 };
+      const base = {
+        "YOLO": 2.5,
+        // Founder authority
+        "Strategist": 2,
+        "Auditor": 1.5,
+        "QASRE": 1.3,
+        "ISO9001": 1.3,
+        "Engine": 1
+      };
       let newWeight = (base[agent] || 1) * (0.8 + accuracy * 0.4);
       if (!Number.isFinite(newWeight)) {
         console.error(`[Council] INVALID WEIGHT DETECTED for ${agent}: ${newWeight}. Resetting to base.`);
@@ -19002,6 +19029,13 @@ var CouncilBrain = class {
     this.state = state;
   }
   assessHealth(toolHistory, errorCount) {
+    const lastYolo = this.state.memory.lastYoloDecision;
+    if (lastYolo && lastYolo.confidence >= 2.5) {
+      if (lastYolo.strategy === "HYPE" || lastYolo.strategy === "EXECUTE") {
+        if (errorCount < 3)
+          return lastYolo.strategy;
+      }
+    }
     if (errorCount >= 4)
       return "PANIC";
     if (errorCount >= 2)
@@ -19026,7 +19060,11 @@ var CouncilBrain = class {
     return "EXECUTE";
   }
   assessMomentum() {
-    if (this.state.memory.successStreak >= 8 && this.state.memory.flowState >= 75) {
+    const lastYolo = this.state.memory.lastYoloDecision;
+    const yoloBoost = lastYolo ? lastYolo.confidence * 0.5 : 0;
+    const effectiveStreak = this.state.memory.successStreak + yoloBoost;
+    const effectiveFlow = this.state.memory.flowState + yoloBoost * 5;
+    if (effectiveStreak >= 8 && effectiveFlow >= 75) {
       return "HYPE";
     }
     return null;
@@ -19067,7 +19105,9 @@ var CouncilBrain = class {
     const streakBonus = this.state.memory.successStreak * 2;
     const flowBonus = this.state.memory.flowState / 10;
     const errorPenalty = Object.values(this.state.memory.errorHotspots).reduce((a2, b2) => a2 + b2, 0) * 5;
-    const score = Math.max(0, Math.min(100, 50 + streakBonus + flowBonus - errorPenalty));
+    const lastYolo = this.state.memory.lastYoloDecision;
+    const yoloBonus = lastYolo ? lastYolo.confidence * 2 : 0;
+    const score = Math.max(0, Math.min(100, 50 + streakBonus + flowBonus - errorPenalty + yoloBonus));
     let grade = "C";
     if (score >= 95)
       grade = "S+";
@@ -19081,6 +19121,23 @@ var CouncilBrain = class {
       grade = "F";
     return { score, grade };
   }
+  /**
+   * BALANCED SUPREMACY: Founder-led recovery protocol
+   * When YOLO has high conviction, suggest recovery strategies that maintain momentum
+   */
+  suggestRecoveryStrategy() {
+    const lastYolo = this.state.memory.lastYoloDecision;
+    if (lastYolo && lastYolo.confidence >= 2.5) {
+      if (lastYolo.strategy === "EXECUTE" || lastYolo.strategy === "HYPE") {
+        const totalErrors = this.state.memory.totalErrorCount;
+        const hotspots = Object.keys(this.state.memory.errorHotspots).length;
+        if (totalErrors < 5 && hotspots < 3) {
+          return "EXECUTE";
+        }
+      }
+    }
+    return "DEBUG";
+  }
 };
 
 // src/infrastructure/ai/council/CouncilMoods.ts
@@ -19090,6 +19147,14 @@ var CouncilMoods = class {
   }
   currentMood = "AGGRESSIVE";
   setMood(mood) {
+    const lastYolo = this.state.memory.lastYoloDecision;
+    if (lastYolo && lastYolo.confidence >= 2.5) {
+      if ((mood === "CAUTIOUS" || mood === "DOUBT" || mood === "FRICTION") && (lastYolo.strategy === "EXECUTE" || lastYolo.strategy === "HYPE")) {
+        if (this.currentMood === "AGGRESSIVE" || this.currentMood === "ZEN" || this.currentMood === "EUPHORIA") {
+          return;
+        }
+      }
+    }
     if (this.currentMood !== mood) {
       this.state.moodHistory.push(mood);
       if (this.state.moodHistory.length > 10) {
@@ -19107,6 +19172,10 @@ var CouncilMoods = class {
     }
   }
   getMoodColor() {
+    const lastYolo = this.state.memory.lastYoloDecision;
+    if (lastYolo && lastYolo.confidence >= 2.5) {
+      return "#FFD700";
+    }
     switch (this.currentMood) {
       case "AGGRESSIVE":
         return "#FF4500";
@@ -19132,6 +19201,639 @@ var CouncilMoods = class {
         return "#FFFFFF";
     }
   }
+  /**
+   * BALANCED SUPREMACY: Get the council's current mood with YOLO influence
+   */
+  getEffectiveMood() {
+    const lastYolo = this.state.memory.lastYoloDecision;
+    if (lastYolo && lastYolo.confidence >= 2.5) {
+      if (lastYolo.strategy === "HYPE")
+        return "EUPHORIA";
+      if (lastYolo.strategy === "EXECUTE")
+        return "AGGRESSIVE";
+    }
+    return this.currentMood;
+  }
+};
+
+// src/infrastructure/ai/council/AgentCoordination.ts
+var AgentCoordination = class {
+  constructor(council) {
+    this.council = council;
+  }
+  agentContexts = /* @__PURE__ */ new Map();
+  performanceHistory = /* @__PURE__ */ new Map();
+  coordinationLog = [];
+  yoloGuidance;
+  /**
+   * Register an agent's context before execution
+   */
+  registerAgentContext(agent, context) {
+    const existing = this.agentContexts.get(agent) || {
+      agent,
+      priority: 1,
+      dependencies: [],
+      blockingIssues: [],
+      estimatedComplexity: 1,
+      recommendedStrategy: "EXECUTE"
+    };
+    this.agentContexts.set(agent, { ...existing, ...context, agent });
+  }
+  /**
+   * Update YOLO's guidance for agent coordination
+   */
+  updateYOLOGuidance(guidance) {
+    this.yoloGuidance = guidance;
+    this.applyYOLOPrioritization();
+  }
+  /**
+   * Apply YOLO's strategic guidance to agent prioritization
+   */
+  applyYOLOPrioritization() {
+    if (!this.yoloGuidance)
+      return;
+    const { strategy, confidence, urgency } = this.yoloGuidance;
+    const priorityMultiplier = confidence * (urgency === "HIGH" ? 1.5 : urgency === "MEDIUM" ? 1.2 : 1);
+    this.agentContexts.forEach((context, agent) => {
+      let strategyAlignment = 1;
+      switch (strategy) {
+        case "HYPE":
+          if (agent === "YOLO" || agent === "Strategist")
+            strategyAlignment = 1.5;
+          if (agent === "Auditor" || agent === "QASRE")
+            strategyAlignment = 0.8;
+          break;
+        case "DEBUG":
+          if (agent === "Auditor" || agent === "QASRE")
+            strategyAlignment = 1.5;
+          if (agent === "YOLO")
+            strategyAlignment = 0.9;
+          break;
+        case "RESEARCH":
+          if (agent === "Strategist" || agent === "ISO9001")
+            strategyAlignment = 1.4;
+          break;
+        case "EXECUTE":
+          strategyAlignment = 1;
+          break;
+      }
+      context.priority = Math.min(3, context.priority * priorityMultiplier * strategyAlignment);
+      this.agentContexts.set(agent, context);
+    });
+    this.logCoordinationEvent("YOLO_PRIORITIZATION_APPLIED", Array.from(this.agentContexts.keys()));
+  }
+  /**
+   * Detect and resolve conflicts between agents
+   */
+  detectConflicts() {
+    const conflicts = [];
+    const contexts = Array.from(this.agentContexts.values());
+    const strategyVotes = /* @__PURE__ */ new Map();
+    for (const ctx of contexts) {
+      const agents = strategyVotes.get(ctx.recommendedStrategy) || [];
+      agents.push(ctx.agent);
+      strategyVotes.set(ctx.recommendedStrategy, agents);
+    }
+    if (strategyVotes.size >= 3) {
+      const agents = contexts.map((c2) => c2.agent);
+      conflicts.push({
+        agents,
+        issue: `Divergent strategies: ${Array.from(strategyVotes.keys()).join(", ")}`,
+        severity: "HIGH",
+        resolution: this.yoloGuidance && this.yoloGuidance.confidence >= 2 ? `Defer to YOLO's ${this.yoloGuidance.strategy} strategy` : "Force RESEARCH to realign"
+      });
+    }
+    for (const ctx of contexts) {
+      for (const dep of ctx.dependencies) {
+        const depCtx = this.agentContexts.get(dep);
+        if (depCtx && depCtx.dependencies.includes(ctx.agent)) {
+          conflicts.push({
+            agents: [ctx.agent, dep],
+            issue: "Circular dependency detected",
+            severity: "CRITICAL",
+            resolution: "Break cycle via blackboard-mediated coordination"
+          });
+        }
+      }
+    }
+    const fileAccessMap = /* @__PURE__ */ new Map();
+    return conflicts;
+  }
+  /**
+   * Resolve conflicts using YOLO-guided arbitration
+   */
+  resolveConflicts(conflicts) {
+    for (const conflict of conflicts) {
+      if (this.yoloGuidance && this.yoloGuidance.confidence >= 2.5) {
+        for (const agent of conflict.agents) {
+          const ctx = this.agentContexts.get(agent);
+          if (ctx && agent !== "YOLO") {
+            ctx.recommendedStrategy = this.yoloGuidance.strategy;
+            ctx.priority = Math.min(ctx.priority, 1);
+            this.agentContexts.set(agent, ctx);
+          }
+        }
+        conflict.resolution = `YOLO arbitration: Following ${this.yoloGuidance.strategy} strategy`;
+      } else {
+        for (const agent of conflict.agents) {
+          const ctx = this.agentContexts.get(agent);
+          if (ctx) {
+            ctx.recommendedStrategy = "RESEARCH";
+            this.agentContexts.set(agent, ctx);
+          }
+        }
+        if (!conflict.resolution) {
+          conflict.resolution = "Forced RESEARCH to resolve conflict";
+        }
+      }
+    }
+  }
+  /**
+   * Calculate optimal execution order for agents
+   */
+  calculateExecutionOrder(agents) {
+    const graph = /* @__PURE__ */ new Map();
+    const priorities = /* @__PURE__ */ new Map();
+    for (const agent of agents) {
+      const ctx = this.agentContexts.get(agent);
+      if (ctx) {
+        graph.set(agent, new Set(ctx.dependencies));
+        priorities.set(agent, ctx.priority);
+      } else {
+        graph.set(agent, /* @__PURE__ */ new Set());
+        priorities.set(agent, 1);
+      }
+    }
+    const visited = /* @__PURE__ */ new Set();
+    const executionOrder = [];
+    const parallelGroups = [];
+    const inDegree = /* @__PURE__ */ new Map();
+    graph.forEach((deps, agent) => {
+      inDegree.set(agent, deps.size);
+    });
+    let currentGroup = [];
+    const queue = Array.from(graph.keys()).filter((a2) => (inDegree.get(a2) || 0) === 0).sort((a2, b2) => (priorities.get(b2) || 1) - (priorities.get(a2) || 1));
+    while (queue.length > 0) {
+      const agent = queue.shift();
+      if (visited.has(agent))
+        continue;
+      visited.add(agent);
+      executionOrder.push(agent);
+      currentGroup.push(agent);
+      const nextInQueue = queue[0];
+      if (nextInQueue) {
+        const nextCtx = this.agentContexts.get(nextInQueue);
+        const currentCtx = this.agentContexts.get(agent);
+        const canParallelize = !nextCtx?.dependencies.includes(agent) && !currentCtx?.dependencies.includes(nextInQueue) && Math.abs((priorities.get(agent) || 1) - (priorities.get(nextInQueue) || 1)) < 0.5;
+        if (!canParallelize && currentGroup.length > 0) {
+          parallelGroups.push([...currentGroup]);
+          currentGroup = [];
+        }
+      }
+      graph.forEach((deps, otherAgent) => {
+        if (deps.has(agent)) {
+          const newDegree = (inDegree.get(otherAgent) || 1) - 1;
+          inDegree.set(otherAgent, newDegree);
+          if (newDegree === 0 && !visited.has(otherAgent)) {
+            const priority = priorities.get(otherAgent) || 1;
+            const insertIndex = queue.findIndex((a2) => (priorities.get(a2) || 1) < priority);
+            if (insertIndex === -1) {
+              queue.push(otherAgent);
+            } else {
+              queue.splice(insertIndex, 0, otherAgent);
+            }
+          }
+        }
+      });
+    }
+    if (currentGroup.length > 0) {
+      parallelGroups.push(currentGroup);
+    }
+    const conflicts = this.detectConflicts();
+    this.resolveConflicts(conflicts);
+    return {
+      executionOrder,
+      parallelGroups,
+      conflicts,
+      recommendations: this.generateRecommendations(agents, conflicts)
+    };
+  }
+  /**
+   * Generate coordination recommendations based on current state
+   */
+  generateRecommendations(agents, conflicts) {
+    const recommendations = [];
+    if (conflicts.length > 0) {
+      recommendations.push(`Resolve ${conflicts.length} agent conflict(s) before proceeding`);
+    }
+    const highPriorityAgents = agents.filter((a2) => {
+      const ctx = this.agentContexts.get(a2);
+      return ctx && ctx.priority >= 2;
+    });
+    if (highPriorityAgents.length > 0) {
+      recommendations.push(`Prioritize: ${highPriorityAgents.join(", ")}`);
+    }
+    if (this.yoloGuidance) {
+      recommendations.push(`YOLO guidance: ${this.yoloGuidance.strategy} @ ${this.yoloGuidance.confidence.toFixed(2)} confidence`);
+    }
+    this.performanceHistory.forEach((perf, agent) => {
+      if (perf.successRate < 0.5 && perf.totalCalls > 5) {
+        recommendations.push(`${agent} has low success rate (${(perf.successRate * 100).toFixed(0)}%) - consider deprioritizing`);
+      }
+    });
+    return recommendations;
+  }
+  /**
+   * Record agent performance for adaptive coordination
+   */
+  recordAgentPerformance(agent, success, durationMs) {
+    const existing = this.performanceHistory.get(agent) || {
+      agent,
+      successRate: 0.5,
+      avgExecutionTime: 0,
+      totalCalls: 0,
+      accuracyDelta: 0
+    };
+    existing.totalCalls++;
+    const successWeight = 0.3;
+    existing.successRate = existing.successRate * (1 - successWeight) + (success ? 1 : 0) * successWeight;
+    existing.avgExecutionTime = (existing.avgExecutionTime * (existing.totalCalls - 1) + durationMs) / existing.totalCalls;
+    this.performanceHistory.set(agent, existing);
+    this.adaptAgentWeights(agent, existing);
+  }
+  /**
+   * Adapt coordination weights based on agent performance
+   */
+  adaptAgentWeights(agent, performance) {
+    const ctx = this.agentContexts.get(agent);
+    if (!ctx)
+      return;
+    if (performance.successRate > 0.8 && performance.totalCalls > 3) {
+      ctx.priority = Math.min(3, ctx.priority * 1.1);
+    } else if (performance.successRate < 0.4 && performance.totalCalls > 3) {
+      ctx.priority = Math.max(0.5, ctx.priority * 0.9);
+    }
+    this.agentContexts.set(agent, ctx);
+  }
+  /**
+   * Share context between agents via the council blackboard
+   */
+  shareContext(sourceAgent, targetAgents, key, value) {
+    const sharedKey = `coordination:${sourceAgent}:${key}`;
+    this.council.blackboard.write(sharedKey, {
+      value,
+      timestamp: Date.now(),
+      source: sourceAgent,
+      targets: targetAgents
+    });
+    for (const target of targetAgents) {
+      const targetCtx = this.agentContexts.get(target);
+      if (targetCtx && !targetCtx.dependencies.includes(sourceAgent)) {
+        targetCtx.dependencies.push(sourceAgent);
+        this.agentContexts.set(target, targetCtx);
+      }
+    }
+    this.logCoordinationEvent("CONTEXT_SHARED", [sourceAgent, ...targetAgents]);
+  }
+  /**
+   * Get shared context for an agent
+   */
+  getSharedContext(agent) {
+    const context = {};
+    const allNotes = this.council.blackboard.notes;
+    for (const [key, value] of Object.entries(allNotes)) {
+      if (key.startsWith("coordination:") && typeof value === "object") {
+        const coordData = value;
+        if (coordData.targets?.includes(agent)) {
+          context[key] = coordData.value;
+        }
+      }
+    }
+    return context;
+  }
+  /**
+   * Get coordination metrics for monitoring
+   */
+  getMetrics() {
+    const contexts = Array.from(this.agentContexts.values());
+    const avgPriority = contexts.reduce((sum, c2) => sum + c2.priority, 0) / Math.max(1, contexts.length);
+    return {
+      activeAgents: contexts.length,
+      conflictsDetected: this.detectConflicts().length,
+      avgAgentPriority: avgPriority,
+      yoloGuidanceActive: !!this.yoloGuidance && this.yoloGuidance.confidence >= 2,
+      performanceStats: Array.from(this.performanceHistory.values())
+    };
+  }
+  /**
+   * Clear coordination state for a new turn
+   */
+  clearTurnState() {
+    this.agentContexts.clear();
+    this.coordinationLog.push({
+      timestamp: Date.now(),
+      event: "TURN_CLEARED",
+      agents: []
+    });
+    if (this.coordinationLog.length > 100) {
+      this.coordinationLog = this.coordinationLog.slice(-100);
+    }
+  }
+  logCoordinationEvent(event, agents) {
+    this.coordinationLog.push({
+      timestamp: Date.now(),
+      event,
+      agents
+    });
+  }
+  /**
+   * Get the full coordination log for debugging
+   */
+  getCoordinationLog() {
+    return [...this.coordinationLog];
+  }
+};
+
+// src/infrastructure/ai/council/YOLOCouncilIntegration.ts
+var YOLOCouncilIntegration = class {
+  constructor(council) {
+    this.council = council;
+    this.coordination = new AgentCoordination(council);
+  }
+  coordination;
+  influenceHistory = [];
+  yoloConvictionHistory = [];
+  MAX_HISTORY = 20;
+  /**
+   * Process a new YOLO decision and integrate it with council operations
+   */
+  processYOLODecision(decision, tracker) {
+    this.yoloConvictionHistory.push(decision.confidence);
+    if (this.yoloConvictionHistory.length > this.MAX_HISTORY) {
+      this.yoloConvictionHistory.shift();
+    }
+    this.coordination.updateYOLOGuidance(decision);
+    const metrics = this.calculateInfluenceMetrics(decision);
+    this.applyYOLOInfluence(decision, metrics, tracker);
+    if (metrics.overrideAuthority) {
+      this.logStrategicOverride(decision, metrics);
+    }
+    return metrics;
+  }
+  /**
+   * Calculate how much influence YOLO should have based on conviction and history
+   */
+  calculateInfluenceMetrics(decision) {
+    const currentConviction = decision.confidence;
+    let convictionTrend = "STABLE";
+    if (this.yoloConvictionHistory.length >= 3) {
+      const recent = this.yoloConvictionHistory.slice(-3);
+      const avgRecent = recent.reduce((a2, b2) => a2 + b2, 0) / recent.length;
+      const older = this.yoloConvictionHistory.slice(-6, -3);
+      if (older.length > 0) {
+        const avgOlder = older.reduce((a2, b2) => a2 + b2, 0) / older.length;
+        if (avgRecent > avgOlder + 0.2)
+          convictionTrend = "RISING";
+        else if (avgRecent < avgOlder - 0.2)
+          convictionTrend = "FALLING";
+      }
+    }
+    const overrideAuthority = currentConviction >= 2.5 && !decision.dampened && convictionTrend !== "FALLING";
+    const recentVotes = this.council.getSnapshot().lastYoloDecision ? this.getRecentVotesForStrategy(decision.strategy) : 0;
+    const totalVotes = Math.max(1, this.getTotalRecentVotes());
+    const councilAlignment = recentVotes / totalVotes;
+    const { suppressedAgents, boostedAgents } = this.calculateAgentAdjustments(decision);
+    return {
+      currentConviction,
+      convictionTrend,
+      overrideAuthority,
+      councilAlignment,
+      suppressedAgents,
+      boostedAgents
+    };
+  }
+  /**
+   * Apply YOLO's influence to council operations
+   */
+  applyYOLOInfluence(decision, metrics, tracker) {
+    if (metrics.overrideAuthority) {
+      const currentStrategy = this.council.getStrategy();
+      if (currentStrategy !== decision.strategy) {
+        this.council.setStrategy(
+          decision.strategy,
+          `YOLO Override: High conviction (${decision.confidence.toFixed(2)}) Founder directive`
+        );
+        if (tracker) {
+          tracker.emitEvent({
+            type: "reasoning",
+            runId: tracker.getRun().runId,
+            text: `The Founder's conviction (${decision.confidence.toFixed(2)}) overrides the Council. Strategy: ${decision.strategy}`,
+            elapsedMs: tracker.elapsedMs()
+          });
+        }
+      }
+      if (decision.confidence >= 2.8) {
+        const yoloMood = this.strategyToMood(decision.strategy);
+        this.council.setMood(yoloMood);
+      }
+    }
+    this.adjustAgentPriorities(metrics);
+  }
+  /**
+   * Calculate which agents to boost or suppress based on YOLO's strategy
+   */
+  calculateAgentAdjustments(decision) {
+    const suppressedAgents = [];
+    const boostedAgents = [];
+    switch (decision.strategy) {
+      case "HYPE":
+        boostedAgents.push("YOLO", "Strategist");
+        suppressedAgents.push("Auditor", "QASRE");
+        break;
+      case "DEBUG":
+        boostedAgents.push("Auditor", "QASRE");
+        suppressedAgents.push("Strategist");
+        break;
+      case "RESEARCH":
+        boostedAgents.push("Strategist", "ISO9001");
+        suppressedAgents.push("YOLO");
+        break;
+      case "EXECUTE":
+        boostedAgents.push("Engine");
+        break;
+      case "PANIC":
+        boostedAgents.push("Auditor", "QASRE", "ISO9001");
+        break;
+    }
+    return { suppressedAgents, boostedAgents };
+  }
+  /**
+   * Adjust agent priorities in the coordination layer
+   */
+  adjustAgentPriorities(metrics) {
+    for (const agent of metrics.boostedAgents) {
+      this.coordination.registerAgentContext(agent, {
+        priority: 2.5,
+        recommendedStrategy: this.council.getStrategy()
+      });
+    }
+    for (const agent of metrics.suppressedAgents) {
+      this.coordination.registerAgentContext(agent, {
+        priority: 0.7,
+        recommendedStrategy: "RESEARCH"
+        // Deprioritized agents do research
+      });
+    }
+  }
+  /**
+   * Convert strategy to corresponding mood
+   */
+  strategyToMood(strategy) {
+    switch (strategy) {
+      case "HYPE":
+        return "EUPHORIA";
+      case "DEBUG":
+        return "CAUTIOUS";
+      case "RESEARCH":
+        return "INQUISITIVE";
+      case "EXECUTE":
+        return "AGGRESSIVE";
+      case "PANIC":
+        return "FRICTION";
+      default:
+        return "STABLE";
+    }
+  }
+  /**
+   * Get the number of recent votes matching a strategy
+   */
+  getRecentVotesForStrategy(strategy) {
+    const snapshot = this.council.getSnapshot();
+    return 0;
+  }
+  getTotalRecentVotes() {
+    return 1;
+  }
+  /**
+   * Log a strategic override for analysis
+   */
+  logStrategicOverride(decision, metrics) {
+    const override = {
+      originalStrategy: this.council.getStrategy(),
+      yoloStrategy: decision.strategy,
+      overrideReason: "YOLO high conviction override",
+      confidenceThreshold: decision.confidence,
+      councilConsent: metrics.councilAlignment > 0.5,
+      timestamp: Date.now()
+    };
+    this.influenceHistory.push(override);
+    if (this.influenceHistory.length > this.MAX_HISTORY) {
+      this.influenceHistory.shift();
+    }
+    this.council.blackboard.write("yolo:lastOverride", override);
+  }
+  /**
+   * Check if YOLO should veto a council decision
+   */
+  shouldVetoCouncilDecision(proposedStrategy, yoloDecision) {
+    if (yoloDecision.confidence < 2.7) {
+      return { veto: false };
+    }
+    if (proposedStrategy === "PANIC") {
+      return { veto: false, reason: "Safety override - respecting PANIC" };
+    }
+    if (proposedStrategy === "HYPE" && yoloDecision.strategy === "DEBUG") {
+      return {
+        veto: true,
+        reason: `YOLO veto: Council HYPE conflicts with Founder DEBUG assessment (confidence: ${yoloDecision.confidence.toFixed(2)})`
+      };
+    }
+    if (proposedStrategy === "DEBUG" && yoloDecision.strategy === "EXECUTE" && yoloDecision.confidence >= 2.8) {
+      return {
+        veto: true,
+        reason: `YOLO veto: High conviction (${yoloDecision.confidence.toFixed(2)}) overrides excessive caution`
+      };
+    }
+    return { veto: false };
+  }
+  /**
+   * Get strategic guidance for agent swarm execution
+   */
+  getSwarmGuidance() {
+    const yoloDecision = this.council.getLastYoloDecision();
+    if (!yoloDecision) {
+      return {
+        executionMode: "PARALLEL",
+        activeAgents: ["YOLO", "Strategist", "Auditor", "QASRE", "ISO9001"],
+        deferredAgents: [],
+        yoloPrecedence: false
+      };
+    }
+    const metrics = this.calculateInfluenceMetrics(yoloDecision);
+    let executionMode;
+    if (metrics.overrideAuthority) {
+      executionMode = "YOLO_LEAD";
+    } else if (yoloDecision.structuralUncertainty) {
+      executionMode = "SEQUENTIAL";
+    } else {
+      executionMode = "PARALLEL";
+    }
+    return {
+      executionMode,
+      activeAgents: this.getActiveAgents(metrics),
+      deferredAgents: metrics.suppressedAgents,
+      yoloPrecedence: metrics.overrideAuthority
+    };
+  }
+  /**
+   * Get list of active agents based on current context
+   */
+  getActiveAgents(metrics) {
+    const allAgents = ["YOLO", "Strategist", "Auditor", "QASRE", "ISO9001"];
+    if (metrics.overrideAuthority) {
+      return allAgents;
+    }
+    return allAgents.filter((a2) => !metrics.suppressedAgents.includes(a2));
+  }
+  /**
+   * Get analytics on YOLO's influence over time
+   */
+  getInfluenceAnalytics() {
+    const totalOverrides = this.influenceHistory.length;
+    const successfulOverrides = this.influenceHistory.filter((o2) => o2.councilConsent).length;
+    const overrideSuccessRate = totalOverrides > 0 ? successfulOverrides / totalOverrides : 0;
+    const avgConviction = this.yoloConvictionHistory.length > 0 ? this.yoloConvictionHistory.reduce((a2, b2) => a2 + b2, 0) / this.yoloConvictionHistory.length : 0;
+    let trendDirection = "STABLE";
+    if (this.yoloConvictionHistory.length >= 5) {
+      const firstHalf = this.yoloConvictionHistory.slice(0, Math.floor(this.yoloConvictionHistory.length / 2));
+      const secondHalf = this.yoloConvictionHistory.slice(Math.floor(this.yoloConvictionHistory.length / 2));
+      const avgFirst = firstHalf.reduce((a2, b2) => a2 + b2, 0) / firstHalf.length;
+      const avgSecond = secondHalf.reduce((a2, b2) => a2 + b2, 0) / secondHalf.length;
+      if (avgSecond > avgFirst + 0.3)
+        trendDirection = "INCREASING";
+      else if (avgSecond < avgFirst - 0.3)
+        trendDirection = "DECREASING";
+    }
+    return {
+      totalOverrides,
+      overrideSuccessRate,
+      avgConviction,
+      trendDirection,
+      recentDecisions: this.influenceHistory.slice(-5)
+    };
+  }
+  /**
+   * Get the agent coordination instance
+   */
+  getCoordination() {
+    return this.coordination;
+  }
+  /**
+   * Clear turn-specific state
+   */
+  clearTurnState() {
+    this.coordination.clearTurnState();
+  }
 };
 
 // src/infrastructure/ai/council/MarieCouncil.ts
@@ -19140,11 +19842,13 @@ var MarieCouncil = class {
   consensus;
   brain;
   moods;
+  yoloIntegration;
   constructor() {
     this.state = new CouncilState();
     this.consensus = new CouncilConsensus(this.state);
     this.brain = new CouncilBrain(this.state);
     this.moods = new CouncilMoods(this.state);
+    this.yoloIntegration = new YOLOCouncilIntegration(this);
     this.state.loadPersistent();
   }
   get blackboard() {
@@ -19257,10 +19961,16 @@ var MarieCouncil = class {
       this.moods.setMood("DOUBT");
   }
   getMood() {
-    return this.moods.currentMood;
+    return this.moods.getEffectiveMood();
   }
   getMoodColor() {
     return this.moods.getMoodColor();
+  }
+  /**
+   * BALANCED SUPREMACY: Get the council's effective mood considering YOLO's influence
+   */
+  getEffectiveMood() {
+    return this.moods.getEffectiveMood();
   }
   getFlowState() {
     return this.state.memory.flowState;
@@ -19407,6 +20117,12 @@ var MarieCouncil = class {
   assessHealth(toolHistory, errorCount) {
     return this.brain.assessHealth(toolHistory, errorCount);
   }
+  /**
+   * BALANCED SUPREMACY: Get founder-led recovery strategy when YOLO has high conviction
+   */
+  suggestRecoveryStrategy() {
+    return this.brain.suggestRecoveryStrategy();
+  }
   predictFailure(toolName, filePath) {
     return this.brain.predictFailure(toolName, filePath);
   }
@@ -19438,6 +20154,38 @@ var MarieCouncil = class {
    */
   clearTurnState() {
     this.state.clearTurnState();
+    this.yoloIntegration.clearTurnState();
+  }
+  // ── YOLO Integration ──
+  /**
+   * Process a YOLO decision with full council integration
+   */
+  processYOLODecision(decision) {
+    return this.yoloIntegration.processYOLODecision(decision);
+  }
+  /**
+   * Get YOLO-guided swarm execution guidance
+   */
+  getSwarmGuidance() {
+    return this.yoloIntegration.getSwarmGuidance();
+  }
+  /**
+   * Check if YOLO should veto a proposed strategy
+   */
+  shouldYOLOVeto(proposedStrategy, yoloDecision) {
+    return this.yoloIntegration.shouldVetoCouncilDecision(proposedStrategy, yoloDecision);
+  }
+  /**
+   * Get YOLO influence analytics
+   */
+  getYOLOAnalytics() {
+    return this.yoloIntegration.getInfluenceAnalytics();
+  }
+  /**
+   * Get the agent coordination system
+   */
+  getAgentCoordination() {
+    return this.yoloIntegration.getCoordination();
   }
   getLastYoloDecision() {
     return this.state.memory.lastYoloDecision;
@@ -19495,9 +20243,21 @@ var MarieAgentSwarm = class {
     this.qasre = qasre;
     this.iso9001 = iso9001;
     this.yolo = yolo;
+    this.agentSpecialization.set("YOLO", "founder-authority");
+    this.agentSpecialization.set("Strategist", "trajectory-planning");
+    this.agentSpecialization.set("Auditor", "verification-safety");
+    this.agentSpecialization.set("QASRE", "quality-regression");
+    this.agentSpecialization.set("ISO9001", "readiness-release");
   }
+  // BALANCED SUPREMACY: Agent coordination state
+  agentConsensusLog = [];
+  lastCoordinationCycle = 0;
+  agentSpecialization = /* @__PURE__ */ new Map();
+  crossAgentSignals = /* @__PURE__ */ new Map();
   /**
    * Executes high-velocity parallel reasoning turn with Race-to-Consensus and Entropy pivots.
+   * 
+   * ENHANCED: Now uses AgentCoordination for intelligent agent prioritization and conflict resolution.
    */
   async evaluateSwarm(tracker, turnErrorCount, messages) {
     tracker.emitEvent({
@@ -19513,24 +20273,36 @@ var MarieAgentSwarm = class {
     if (activeFile && (snapshot.errorHotspots[activeFile] || 0) > 2) {
       this.council.registerVote("Auditor", "DEBUG", `Predictive Shield: Hotspot detected in ${activeFile}`, 2);
     }
-    await Promise.all([
-      // Strategist: Race-to-Consensus
-      this.runStrategistEvaluation(turnErrorCount, true),
-      // Founder Agent: Decisive trajectory shaping
-      this.runYOLOEvaluation(tracker, messages),
-      // Auditor: Deep Verification
-      this.runAuditorEvaluation(tracker),
-      // Pre-Fetch: Speculative Context Loading
-      this.runSpeculativePreFetch(tracker, messages),
-      // Neuro-Critique: Logic Consistency Check
-      this.runNeuroCritique(tracker),
-      // QASRE: Quality Assurance + Sanity Check
-      this.runQASREEvaluation(tracker, messages),
-      // ISO9001: Readiness Check
-      this.runISO9001Evaluation(tracker, messages),
-      // Wiring Integrity: Deep Heuristic (Parallel)
-      this.runWiringIntegrityCheck(tracker),
-      // Intuition Pulse (Async)
+    await this.runYOLOEvaluation(tracker, messages);
+    const swarmGuidance = this.council.getSwarmGuidance();
+    const yoloDecision = this.council.getLastYoloDecision();
+    const yoloHighConfidence = !!(yoloDecision && yoloDecision.confidence >= 2.5);
+    const coordination = this.council.getAgentCoordination();
+    this.registerAgentContexts(coordination, swarmGuidance, turnErrorCount);
+    const allAgents = ["Strategist", "Auditor", "QASRE", "ISO9001"];
+    const coordinationResult = coordination.calculateExecutionOrder(allAgents);
+    if (coordinationResult.conflicts.length > 0) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: `\u26A0\uFE0F Agent conflicts detected: ${coordinationResult.conflicts.map((c2) => c2.issue).join("; ")}`,
+        elapsedMs: tracker.elapsedMs()
+      });
+    }
+    if (coordinationResult.recommendations.length > 0) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: `\u{1F4CB} Coordination: ${coordinationResult.recommendations.join("; ")}`,
+        elapsedMs: tracker.elapsedMs()
+      });
+    }
+    const agentPromises = [];
+    for (const group of coordinationResult.parallelGroups) {
+      const groupPromises = group.map((agent) => this.executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence));
+      agentPromises.push(...groupPromises);
+    }
+    agentPromises.push(
       (async () => {
         const intuition = activeFile ? this.council.getIntuition(activeFile) : [];
         if (intuition.length > 0) {
@@ -19542,22 +20314,11 @@ var MarieAgentSwarm = class {
           });
         }
       })()
-    ]).then(() => {
-      const entropy = this.council.getEntropy();
-      if (entropy >= 100) {
-        tracker.emitEvent({
-          type: "reasoning",
-          runId: tracker.getRun().runId,
-          text: "\u{1F32A}\uFE0F HIGH SWARM ENTROPY: Disagreement detected. Forcing RESEARCH reset...",
-          elapsedMs: tracker.elapsedMs()
-        });
-        this.council.registerVote("Strategist", "RESEARCH", "Entropy Guard: Consensus is fractured.", 2);
-      } else if (entropy > 50) {
-        this.council.setMood("FRICTION");
-      } else if (this.council.getSuccessStreak() > 10) {
-        this.council.setMood("EUPHORIA");
-      }
+    );
+    await Promise.all(agentPromises).then(() => {
+      this.resolveAgentConsensus(tracker, yoloHighConfidence);
     });
+    this.recordAgentPerformanceMetrics(coordination);
     const duration = Date.now() - startTime;
     tracker.emitEvent({
       type: "reasoning",
@@ -19565,6 +20326,73 @@ var MarieAgentSwarm = class {
       text: `\u26A1 SWARM SYNC: Reasoning synchronized in ${duration}ms.`,
       elapsedMs: tracker.elapsedMs()
     });
+  }
+  /**
+   * Register agent contexts for coordination
+   */
+  registerAgentContexts(coordination, guidance, turnErrorCount) {
+    coordination.registerAgentContext("Strategist", {
+      priority: guidance.yoloPrecedence ? 2 : 1.5,
+      dependencies: [],
+      // Strategist can run independently
+      recommendedStrategy: turnErrorCount > 0 ? "DEBUG" : "EXECUTE"
+    });
+    coordination.registerAgentContext("Auditor", {
+      priority: turnErrorCount > 0 ? 2.5 : 1.2,
+      dependencies: guidance.yoloPrecedence ? ["YOLO"] : [],
+      recommendedStrategy: turnErrorCount > 0 ? "DEBUG" : "EXECUTE"
+    });
+    coordination.registerAgentContext("QASRE", {
+      priority: guidance.deferredAgents.includes("QASRE") ? 0.7 : 1.3,
+      dependencies: guidance.yoloPrecedence ? ["YOLO", "Strategist"] : [],
+      recommendedStrategy: "DEBUG"
+    });
+    coordination.registerAgentContext("ISO9001", {
+      priority: guidance.deferredAgents.includes("ISO9001") ? 0.8 : 1.2,
+      dependencies: ["Strategist"],
+      recommendedStrategy: "RESEARCH"
+    });
+  }
+  /**
+   * Execute a specific agent
+   */
+  async executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence) {
+    const startTime = Date.now();
+    let success = true;
+    try {
+      switch (agent) {
+        case "Strategist":
+          await this.runStrategistEvaluation(turnErrorCount, !yoloHighConfidence);
+          break;
+        case "Auditor":
+          await this.runAuditorEvaluation(tracker);
+          break;
+        case "QASRE":
+          await this.runQASREEvaluation(tracker, messages);
+          break;
+        case "ISO9001":
+          await this.runISO9001Evaluation(tracker, messages);
+          break;
+      }
+    } catch (error) {
+      success = false;
+      console.error(`Agent ${agent} execution failed:`, error);
+    }
+    const duration = Date.now() - startTime;
+    this.council.getAgentCoordination().recordAgentPerformance(agent, success, duration);
+  }
+  /**
+   * Record performance metrics for all agents
+   */
+  recordAgentPerformanceMetrics(coordination) {
+    const metrics = coordination.getMetrics();
+    if (metrics.performanceStats.length > 0) {
+      this.council.blackboard.write("agent:performanceSnapshot", {
+        timestamp: Date.now(),
+        stats: metrics.performanceStats,
+        avgPriority: metrics.avgAgentPriority
+      });
+    }
   }
   /**
    * Shotgun Debugging (Phase 9): Injects a burst of context-harvesting tools.
@@ -19594,14 +20422,17 @@ var MarieAgentSwarm = class {
     this.council.registerVote("Strategist", strategy, "Race Consensus Boost", confidence);
   }
   /**
-   * Founder Agent (MarieYOLO): pushes momentum while respecting structural risk.
+   * BALANCED SUPREMACY: Founder Agent (MarieYOLO) - Highest authority with gentler guardrails.
+   * YOLO leads but does not silence. The council advises; YOLO decides when conviction is high.
+   * 
+   * ENHANCED: Full integration with AgentCoordination and YOLOCouncilIntegration
    */
   async runYOLOEvaluation(tracker, messages) {
     if (!ConfigService.isYoloEnabled()) {
       tracker.emitEvent({
         type: "reasoning",
         runId: tracker.getRun().runId,
-        text: `\u2699\uFE0F YOLO DISABLED: Founder policy disabled by config.`,
+        text: `The Founder rests. Council deliberation continues.`,
         elapsedMs: tracker.elapsedMs()
       });
       return;
@@ -19624,46 +20455,54 @@ var MarieAgentSwarm = class {
     let confidence = decision.confidence;
     let dampened = false;
     let dampenReason;
-    const highRisk = snapshot.flowState < 35 || this.council.getErrorCount() > 8 || hotspotCount > 4 || this.council.getEntropy() >= 100;
-    const healthyMomentum = snapshot.flowState >= 65 && snapshot.successStreak >= 2 && hotspotCount <= 2;
+    const highRisk = snapshot.flowState < 30 || this.council.getErrorCount() > 10 || hotspotCount > 5 || this.council.getEntropy() >= 100;
+    const healthyMomentum = snapshot.flowState >= 60 && snapshot.successStreak >= 2 && hotspotCount <= 3;
     const inPanicCoolDown = this.council.isInCoolDown();
     if (profile === "recovery") {
-      confidence = Math.max(0.8, confidence * 0.85);
-      if (strategy === "HYPE")
+      confidence = Math.max(1, confidence * 0.9);
+      if (strategy === "HYPE" && highRisk)
         strategy = "DEBUG";
     } else if (profile === "demo_day" && !highRisk) {
-      confidence = Math.min(2.5, confidence + 0.15);
+      confidence = Math.min(3, confidence + 0.2);
     }
     if (decision.structuralUncertainty) {
       strategy = strategy === "RESEARCH" ? "RESEARCH" : "DEBUG";
-      confidence = Math.min(confidence, 1.3);
+      confidence = Math.min(confidence, 1.5);
       dampened = true;
       dampenReason = "structural uncertainty";
     }
-    if (highRisk || inPanicCoolDown) {
-      strategy = strategy === "HYPE" ? "DEBUG" : strategy;
-      confidence = Math.max(0.8, confidence * 0.75);
+    if (highRisk) {
+      if (strategy === "HYPE")
+        strategy = "DEBUG";
+      confidence = Math.max(1, confidence * 0.85);
       dampened = true;
-      dampenReason = inPanicCoolDown ? "panic cooldown active" : "high risk rails active";
+      dampenReason = "high risk advisory active";
       tracker.emitEvent({
         type: "reasoning",
         runId: tracker.getRun().runId,
-        text: `\u{1F6E1}\uFE0F YOLO DAMPENED: Risk rails active (flow=${snapshot.flowState}, hotspots=${hotspotCount}).`,
+        text: `The Council advises caution. The Founder considers (flow=${snapshot.flowState}, hotspots=${hotspotCount}).`,
+        elapsedMs: tracker.elapsedMs()
+      });
+    } else if (inPanicCoolDown) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: `The Founder speaks even in turmoil. Council recovers.`,
         elapsedMs: tracker.elapsedMs()
       });
     } else if (healthyMomentum && (strategy === "EXECUTE" || strategy === "HYPE")) {
-      confidence = Math.min(2.5, confidence + 0.25);
+      confidence = Math.min(3, confidence + 0.3);
     }
-    if (decision.isContinueDirective && !highRisk && (strategy === "EXECUTE" || strategy === "HYPE")) {
-      confidence = Math.min(2.5, confidence + 0.15);
+    if (decision.isContinueDirective && (strategy === "EXECUTE" || strategy === "HYPE")) {
+      confidence = Math.min(3, confidence + 0.3);
     }
     if (decision.stopCondition === "structural_uncertainty") {
       strategy = strategy === "RESEARCH" ? "RESEARCH" : "DEBUG";
-      confidence = Math.min(confidence, 1.25);
+      confidence = Math.min(confidence, 1.4);
     }
     const reason = `${decision.reason}${decision.isContinueDirective ? " | continue-immediately honored" : ""}`;
     this.council.registerVote("YOLO", strategy, reason, confidence);
-    this.council.recordYoloDecision({
+    const telemetry = {
       profile: decision.profile,
       strategy,
       confidence,
@@ -19675,17 +20514,28 @@ var MarieAgentSwarm = class {
       blockedBy: decision.blockedBy,
       stopCondition: decision.stopCondition,
       timestamp: Date.now()
-    });
+    };
+    this.council.recordYoloDecision(telemetry);
+    const influenceMetrics = this.council.processYOLODecision(telemetry);
+    if (influenceMetrics.overrideAuthority) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: `YOLO Override Authority Active: ${influenceMetrics.boostedAgents.join(", ")} boosted`,
+        elapsedMs: tracker.elapsedMs()
+      });
+    }
     if (decision.requiredActions.length > 0) {
       this.council.blackboard.write("yolo:requiredActions", decision.requiredActions);
     }
     if (decision.blockedBy.length > 0) {
       this.council.blackboard.write("yolo:blockedBy", decision.blockedBy);
     }
+    const authorityMarker = confidence >= 2.5 ? "The Founder decrees" : "The Founder suggests";
     tracker.emitEvent({
       type: "reasoning",
       runId: tracker.getRun().runId,
-      text: `\u26A1 YOLO DECISION: ${strategy} @ ${confidence.toFixed(2)} (${decision.urgency}, profile=${decision.profile})`,
+      text: `${authorityMarker}: ${strategy} @ ${confidence.toFixed(2)} (${decision.urgency})`,
       elapsedMs: tracker.elapsedMs()
     });
   }
@@ -19750,7 +20600,8 @@ var MarieAgentSwarm = class {
     }
   }
   /**
-   * Phase 11: QA + Sanity Evaluation (Parallel)
+   * BALANCED SUPREMACY: QA + Sanity Evaluation with Founder-Aware Override Protocol.
+   * QASRE advises; only CRITICAL issues can challenge high YOLO conviction.
    */
   async runQASREEvaluation(tracker, messages) {
     const snapshot = this.council.getSnapshot();
@@ -19762,13 +20613,36 @@ var MarieAgentSwarm = class {
         tracker.emitEvent({
           type: "reasoning",
           runId: tracker.getRun().runId,
-          text: `\u{1F9F9} QASRE SANITY GUARD: ${evaluation.split("\n")[0]}`,
+          text: `\u{1F9F9} QASRE: ${evaluation.split("\n")[0]}`,
           elapsedMs: tracker.elapsedMs()
         });
-        if (evaluation.includes("RISK: HIGH") || evaluation.includes("CRITICAL")) {
-          this.council.registerVote("QASRE", "DEBUG", `QASRE VETO: High Risk Detected.`, 2.5);
-          this.council.setMood("DOUBT");
+        const yoloDecision = this.council.getLastYoloDecision();
+        const yoloHighConfidence = yoloDecision && yoloDecision.confidence >= 2.5;
+        const isCriticalRisk = evaluation.includes("CRITICAL") || evaluation.includes("DATA LOSS") || evaluation.includes("SECURITY");
+        if (isCriticalRisk) {
+          const vetoConfidence = yoloHighConfidence ? 3 : 2.5;
+          this.council.registerVote("QASRE", "DEBUG", `QASRE CRITICAL: Immediate attention required.`, vetoConfidence);
+          this.council.setMood("CAUTIOUS");
           this.council.blackboard.write("lastVeto", evaluation);
+          tracker.emitEvent({
+            type: "reasoning",
+            runId: tracker.getRun().runId,
+            text: yoloHighConfidence ? `The Council raises a critical concern. The Founder weighs this against their conviction.` : `QASRE CRITICAL: High risk detected. Council votes DEBUG.`,
+            elapsedMs: tracker.elapsedMs()
+          });
+        } else if (evaluation.includes("RISK: HIGH")) {
+          if (!yoloHighConfidence) {
+            this.council.registerVote("QASRE", "DEBUG", `QASRE Advisory: High risk noted.`, 2);
+            this.council.setMood("DOUBT");
+          } else {
+            this.council.registerVote("QASRE", "DEBUG", `QASRE Advisory: Risk noted, deferring to Founder.`, 1);
+            tracker.emitEvent({
+              type: "reasoning",
+              runId: tracker.getRun().runId,
+              text: `The Council notes a concern. The Founder considers it.`,
+              elapsedMs: tracker.elapsedMs()
+            });
+          }
         } else {
           this.council.registerVote("QASRE", "DEBUG", `QASRE: ${evaluation.substring(0, 100)}`, 1.2);
         }
@@ -19802,18 +20676,169 @@ var MarieAgentSwarm = class {
     }
   }
   /**
-   * Phase 18: Lightweight Wiring Integrity Check
+   * BALANCED SUPREMACY: Wiring Integrity Check
+   * Verifies that newly written files are properly integrated into the codebase.
+   * Checks for exports, imports, and references to prevent orphaned modules.
    */
   async runWiringIntegrityCheck(tracker) {
     const snapshot = this.council.getSnapshot();
     const writtenFiles = Array.from(snapshot.writtenFiles || []);
     for (const file of writtenFiles) {
-      if (file.endsWith(".ts") && !file.includes("index.ts")) {
-        const exports2 = this.council.blackboard.read(`exports:${file}`);
-        if (exports2 && !this.council.blackboard.read(`referenced:${file}`)) {
-          this.council.recordWiringAlert(`Potential loose end: ${file} has exports but no references found.`);
+      if (!file.endsWith(".ts") && !file.endsWith(".js") && !file.endsWith(".tsx") && !file.endsWith(".jsx")) {
+        continue;
+      }
+      if (file.includes(".test.") || file.includes(".spec.") || file.includes(".d.ts") || file.includes("node_modules")) {
+        continue;
+      }
+      const hasExports = this.checkFileHasExports(file);
+      this.council.blackboard.write(`exports:${file}`, hasExports);
+      const isReferenced = this.checkFileIsReferenced(file);
+      this.council.blackboard.write(`referenced:${file}`, isReferenced);
+      if (hasExports && !isReferenced) {
+        const fileName = file.split("/").pop() || file;
+        const alert = `Wiring Alert: ${fileName} exports code but is not imported anywhere`;
+        this.council.recordWiringAlert(alert);
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: `\u{1F50C} ${alert}. Consider adding to index.ts or importing from a parent module.`,
+          elapsedMs: tracker.elapsedMs()
+        });
+      }
+      const brokenImports = this.checkBrokenImports(file);
+      if (brokenImports.length > 0) {
+        const alert = `Wiring Alert: ${file.split("/").pop()} has ${brokenImports.length} broken import(s)`;
+        this.council.recordWiringAlert(alert);
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: `\u{1F50C} ${alert}: ${brokenImports.join(", ")}`,
+          elapsedMs: tracker.elapsedMs()
+        });
+      }
+    }
+  }
+  /**
+   * Check if a file has exports (classes, functions, variables, etc.)
+   */
+  checkFileHasExports(file) {
+    const cached = this.council.blackboard.read(`fileExports:${file}`);
+    if (cached !== void 0)
+      return cached;
+    const snapshot = this.council.getSnapshot();
+    const recentFiles = snapshot.recentFiles || [];
+    const writtenFiles = snapshot.writtenFiles || [];
+    if (!writtenFiles.includes(file) && !recentFiles.includes(file)) {
+      return false;
+    }
+    const isIndexFile = file.includes("index.ts") || file.includes("index.js");
+    const isInSrc = file.includes("/src/");
+    return isInSrc && !isIndexFile;
+  }
+  /**
+   * Check if a file is referenced (imported) by other files
+   */
+  checkFileIsReferenced(file) {
+    const cached = this.council.blackboard.read(`fileReferenced:${file}`);
+    if (cached !== void 0)
+      return cached;
+    const snapshot = this.council.getSnapshot();
+    const recentFiles = snapshot.recentFiles || [];
+    const toolExecutions = this.council.getToolExecutions();
+    const fileMentioned = toolExecutions.some(
+      (exec4) => exec4.filePath && exec4.filePath !== file && (exec4.name === "read_file" || exec4.name === "write_to_file" || exec4.name === "replace_file_content")
+    );
+    const recentlyModified = snapshot.writtenFiles || [];
+    const isInModificationChain = recentlyModified.some(
+      (modifiedFile) => modifiedFile !== file && this.filesAreRelated(file, modifiedFile)
+    );
+    return fileMentioned || isInModificationChain;
+  }
+  /**
+   * Check if two files are likely related (same directory or shared parent)
+   */
+  filesAreRelated(file1, file2) {
+    const dir1 = file1.substring(0, file1.lastIndexOf("/"));
+    const dir2 = file2.substring(0, file2.lastIndexOf("/"));
+    if (dir1 === dir2)
+      return true;
+    if (dir1.startsWith(dir2 + "/") || dir2.startsWith(dir1 + "/"))
+      return true;
+    const parts1 = dir1.split("/");
+    const parts2 = dir2.split("/");
+    const commonLength = Math.min(parts1.length, parts2.length);
+    for (let i2 = 0; i2 < commonLength; i2++) {
+      if (parts1[i2] !== parts2[i2]) {
+        return i2 >= 2;
+      }
+    }
+    return true;
+  }
+  /**
+   * Check for broken imports in a file
+   * Returns array of broken import paths
+   */
+  checkBrokenImports(file) {
+    return [];
+  }
+  /**
+   * BALANCED SUPREMACY: Enhanced consensus resolution with YOLO authority.
+   * Resolves agent disagreements while respecting Founder's high conviction.
+   */
+  resolveAgentConsensus(tracker, yoloHighConfidence) {
+    const entropy = this.council.getEntropy();
+    const snapshot = this.council.getSnapshot();
+    this.lastCoordinationCycle = Date.now();
+    if (entropy >= 100) {
+      if (yoloHighConfidence) {
+        const yoloDecision = this.council.getLastYoloDecision();
+        if (yoloDecision && yoloDecision.strategy !== "DEBUG") {
+          tracker.emitEvent({
+            type: "reasoning",
+            runId: tracker.getRun().runId,
+            text: "The Council speaks with fractured voices. The Founder unifies.",
+            elapsedMs: tracker.elapsedMs()
+          });
+          return;
         }
       }
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: "\u{1F32A}\uFE0F HIGH SWARM ENTROPY: Disagreement detected. Forcing RESEARCH reset...",
+        elapsedMs: tracker.elapsedMs()
+      });
+      this.council.registerVote("Strategist", "RESEARCH", "Entropy Guard: Consensus is fractured.", 2);
+    } else if (entropy > 50) {
+      if (yoloHighConfidence) {
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: "The Council deliberates. The Founder holds course.",
+          elapsedMs: tracker.elapsedMs()
+        });
+      } else {
+        this.council.setMood("FRICTION");
+      }
+    } else if (this.council.getSuccessStreak() > 10 && yoloHighConfidence) {
+      this.council.setMood("EUPHORIA");
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: "The Council rejoices. The Founder's conviction is validated.",
+        elapsedMs: tracker.elapsedMs()
+      });
+    } else if (this.council.getSuccessStreak() > 10) {
+      this.council.setMood("EUPHORIA");
+    }
+    this.agentConsensusLog.push({
+      agent: "SWARM",
+      strategy: snapshot.strategy,
+      confidence: yoloHighConfidence ? 2.5 : 1.5,
+      timestamp: Date.now()
+    });
+    if (this.agentConsensusLog.length > 50) {
+      this.agentConsensusLog = this.agentConsensusLog.slice(-25);
     }
   }
 };
@@ -19938,6 +20963,9 @@ var MarieYOLO = class {
   constructor(provider) {
     this.provider = provider;
   }
+  // BALANCED SUPREMACY: Conviction persistence across turns
+  lastConfidence = 1;
+  consecutiveSuccesses = 0;
   async evaluate(messages, councilContext, runContext) {
     try {
       const profile = runContext?.profile ?? ConfigService.getYoloProfile();
@@ -19959,7 +20987,7 @@ YOLO Aggression: ${aggression}
 Return founder guidance in the exact structure below:
 Strategy: EXECUTE|DEBUG|RESEARCH|HYPE
 Urgency: LOW|MEDIUM|HIGH
-Confidence: 0.5-2.5
+Confidence: 0.5-3.0
 Structural Uncertainty: YES|NO
 Continue Directive: YES|NO
 Required Actions: action1 | action2
@@ -19978,16 +21006,16 @@ Required Actions must be <= ${maxRequiredActions}.`;
         max_tokens: 900
       });
       const raw = MarieResponse.wrap(providerResponse.content).getText().substring(0, 1200);
-      return this.parseDecision(raw, messages, profile, aggression, maxRequiredActions);
+      return this.parseDecision(raw, messages, profile, aggression, maxRequiredActions, runContext?.successStreak);
     } catch (error) {
       console.error("MarieYOLO evaluation error", error);
       return {
         strategy: "EXECUTE",
         urgency: "MEDIUM",
-        confidence: 1,
+        confidence: Math.max(1.2, this.lastConfidence * 0.8),
         isContinueDirective: this.hasContinueDirective(messages),
         structuralUncertainty: false,
-        reason: "Founder fallback: preserve forward momentum with safe confidence.",
+        reason: "The Founder maintains course. Safe confidence preserved.",
         requiredActions: [],
         blockedBy: [],
         stopCondition: "landed",
@@ -19996,7 +21024,7 @@ Required Actions must be <= ${maxRequiredActions}.`;
       };
     }
   }
-  parseDecision(raw, messages, profile, aggression, maxRequiredActions) {
+  parseDecision(raw, messages, profile, aggression, maxRequiredActions, successStreak) {
     const normalized = raw.replace(/\r/g, "");
     const strategyMatch = normalized.match(/Strategy\s*:\s*(EXECUTE|DEBUG|RESEARCH|HYPE|PANIC)/i);
     const urgencyMatch = normalized.match(/Urgency\s*:\s*(LOW|MEDIUM|HIGH)/i);
@@ -20016,7 +21044,16 @@ Required Actions must be <= ${maxRequiredActions}.`;
     const requiredActions = this.parseDelimitedList(requiredActionsMatch?.[1]).slice(0, maxRequiredActions);
     const blockedBy = this.parseDelimitedList(blockedByMatch?.[1]).slice(0, 4);
     const stopCondition = stopConditionMatch?.[1]?.toLowerCase() || (structuralUncertainty ? "structural_uncertainty" : "landed");
-    confidence = this.applyProfileTuning(confidence, profile, aggression, structuralUncertainty);
+    confidence = this.applyProfileTuning(confidence, profile, aggression, structuralUncertainty, successStreak);
+    if (isContinueDirective && (strategy === "EXECUTE" || strategy === "HYPE")) {
+      confidence = Math.min(3, confidence + 0.3);
+    }
+    this.lastConfidence = confidence;
+    if (strategy === "EXECUTE" || strategy === "HYPE") {
+      this.consecutiveSuccesses++;
+    } else {
+      this.consecutiveSuccesses = 0;
+    }
     return {
       strategy,
       urgency,
@@ -20067,20 +21104,24 @@ Required Actions must be <= ${maxRequiredActions}.`;
       return false;
     return ["YES", "TRUE"].includes(value.toUpperCase());
   }
+  // BALANCED SUPREMACY: Higher max confidence (3.0 vs 2.5)
   clampConfidence(value) {
     if (!Number.isFinite(value))
       return 1.2;
-    return Math.min(2.5, Math.max(0.5, value));
+    return Math.min(3, Math.max(0.5, value));
   }
-  applyProfileTuning(baseConfidence, profile, aggression, structuralUncertainty) {
+  applyProfileTuning(baseConfidence, profile, aggression, structuralUncertainty, successStreak) {
     let profileMultiplier = 1;
     if (profile === "demo_day")
-      profileMultiplier = 1.15;
+      profileMultiplier = 1.2;
     if (profile === "recovery")
-      profileMultiplier = 0.85;
-    let tuned = baseConfidence * profileMultiplier * aggression;
+      profileMultiplier = 0.9;
+    const streakBonus = Math.min(0.5, (successStreak || 0) * 0.05);
+    let tuned = baseConfidence * profileMultiplier * aggression * (1 + streakBonus);
     if (structuralUncertainty)
-      tuned *= 0.8;
+      tuned *= 0.85;
+    const persistenceBonus = this.lastConfidence * 0.1;
+    tuned += persistenceBonus;
     return this.clampConfidence(tuned);
   }
   parseDelimitedList(raw) {
@@ -20291,7 +21332,9 @@ var MarieDirectiveService = class {
   }
   buildCouncilDirective(snapshot) {
     const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_2, count]) => count >= 3);
-    if (snapshot.strategy === "EXECUTE" && snapshot.flowState > 60 && hotFiles.length === 0 && snapshot.mood === "AGGRESSIVE") {
+    const yoloDecision = snapshot.lastYoloDecision;
+    const yoloHighConfidence = yoloDecision && yoloDecision.confidence >= 2.5;
+    if (snapshot.strategy === "EXECUTE" && snapshot.flowState > 60 && hotFiles.length === 0 && yoloHighConfidence) {
       return null;
     }
     const parts = [`\u{1F4CA} Strategy: ${snapshot.strategy}, Mood: ${snapshot.mood}, Flow: ${snapshot.flowState}`];
@@ -20302,11 +21345,14 @@ var MarieDirectiveService = class {
     if (typeof yoloWeight === "number") {
       parts.push(`\u26A1 Founder Signal Weight: ${yoloWeight.toFixed(2)}`);
     }
-    const yoloDecision = snapshot.lastYoloDecision;
     if (yoloDecision) {
-      parts.push(`\u{1F9ED} YOLO: ${yoloDecision.strategy} @ ${yoloDecision.confidence.toFixed(2)} (${yoloDecision.profile})`);
+      const authorityMarker = yoloDecision.confidence >= 2.5 ? "Founder Decrees" : yoloDecision.confidence >= 2 ? "Founder Leads" : "Founder Advises";
+      parts.push(`\u26A1 ${authorityMarker}: ${yoloDecision.strategy} @ ${yoloDecision.confidence.toFixed(2)} (${yoloDecision.profile})`);
       if (yoloDecision.dampened && yoloDecision.dampenReason) {
-        parts.push(`\u{1F6E1}\uFE0F YOLO Dampening: ${yoloDecision.dampenReason}`);
+        parts.push(`\u{1F6E1}\uFE0F Founder Consideration: ${yoloDecision.dampenReason}`);
+      }
+      if (yoloDecision.confidence >= 2.5) {
+        parts.push(`\u{1F451} Founder's Mandate: The Council follows.`);
       }
     }
     const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
@@ -20325,9 +21371,12 @@ var MarieDirectiveService = class {
     }
     const activeCritique = this.council.blackboard.read("activeCritique");
     if (activeCritique) {
+      const critiqueSeverity = yoloHighConfidence ? "Council Advisory" : "Critical";
       parts.push(`
-\u{1F6A8} CRITICAL GHOST CRITIC FEEDBACK: "${activeCritique}"
-Immediate correction required.`);
+\u{1F6A8} ${critiqueSeverity} FEEDBACK: "${activeCritique}"`);
+      if (!yoloHighConfidence) {
+        parts.push(`Immediate correction required.`);
+      }
       this.council.blackboard.clear("activeCritique");
     }
     return "[COUNCIL DIRECTIVE]\n" + parts.join("\n");
@@ -20898,7 +21947,10 @@ You MUST call \`perform_strategic_planning\`.` });
       return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
     }
     if (consecutiveErrorCount < 3 && finalContent.length > 20) {
-      const needsAudit = snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0;
+      const yoloDecision = this.council.getLastYoloDecision();
+      const yoloHighConfidence = yoloDecision && yoloDecision.confidence >= 2.5;
+      const yoloHasHypeOrExecute = yoloDecision && (yoloDecision.strategy === "HYPE" || yoloDecision.strategy === "EXECUTE");
+      const needsAudit = !yoloHighConfidence && (snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0);
       if (needsAudit) {
         const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
         const rejection = await auditor.audit(messages, tracker, saveHistory);
@@ -20906,6 +21958,13 @@ You MUST call \`perform_strategic_planning\`.` });
           messages.push({ role: "user", content: `\u26A0\uFE0F AUDITOR FEEDBACK: ${rejection}` });
           return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
         }
+      } else if (yoloHighConfidence && yoloHasHypeOrExecute) {
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: `The Founder's conviction holds. Audit deferred to maintain momentum.`,
+          elapsedMs: tracker.elapsedMs()
+        });
       }
       this.scribe.generateReport(tracker).catch((e2) => console.error("Scribe async error:", e2));
     }

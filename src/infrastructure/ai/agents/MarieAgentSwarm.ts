@@ -36,6 +36,8 @@ export class MarieAgentSwarm {
 
     /**
      * Executes high-velocity parallel reasoning turn with Race-to-Consensus and Entropy pivots.
+     * 
+     * ENHANCED: Now uses AgentCoordination for intelligent agent prioritization and conflict resolution.
      */
     public async evaluateSwarm(tracker: MarieProgressTracker, turnErrorCount: number, messages: any[]): Promise<void> {
         tracker.emitEvent({
@@ -60,33 +62,48 @@ export class MarieAgentSwarm {
         // Phase 1: Founder Evaluation First (YOLO sets the trajectory)
         await this.runYOLOEvaluation(tracker, messages);
 
-        // Phase 2: Parallel Council Consultation (agents advise, YOLO decides)
+        // Get swarm guidance from YOLO-Council integration
+        const swarmGuidance = this.council.getSwarmGuidance();
         const yoloDecision = this.council.getLastYoloDecision();
         const yoloHighConfidence = !!(yoloDecision && yoloDecision.confidence >= 2.5);
 
-        // Adjust agent behavior based on YOLO's conviction
-        const agentPromises: Promise<void>[] = [
-            // Strategist: Race-to-Consensus (advisory when YOLO is confident)
-            this.runStrategistEvaluation(turnErrorCount, !yoloHighConfidence),
+        // ENHANCED: Use AgentCoordination for intelligent execution ordering
+        const coordination = this.council.getAgentCoordination();
 
-            // Auditor: Deep Verification (always runs but adapts to YOLO)
-            this.runAuditorEvaluation(tracker),
+        // Register agent contexts based on YOLO guidance
+        this.registerAgentContexts(coordination, swarmGuidance, turnErrorCount);
 
-            // Pre-Fetch: Speculative Context Loading
-            this.runSpeculativePreFetch(tracker, messages),
+        // Calculate optimal execution order
+        const allAgents = ['Strategist', 'Auditor', 'QASRE', 'ISO9001'];
+        const coordinationResult = coordination.calculateExecutionOrder(allAgents);
 
-            // Neuro-Critique: Logic Consistency Check
-            this.runNeuroCritique(tracker),
+        // Log coordination insights
+        if (coordinationResult.conflicts.length > 0) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `⚠️ Agent conflicts detected: ${coordinationResult.conflicts.map(c => c.issue).join('; ')}`,
+                elapsedMs: tracker.elapsedMs()
+            });
+        }
 
-            // QASRE: Quality Assurance (advisory mode when YOLO confident)
-            this.runQASREEvaluation(tracker, messages),
+        if (coordinationResult.recommendations.length > 0) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `📋 Coordination: ${coordinationResult.recommendations.join('; ')}`,
+                elapsedMs: tracker.elapsedMs()
+            });
+        }
 
-            // ISO9001: Readiness Check
-            this.runISO9001Evaluation(tracker, messages),
+        // Phase 2: Execute agents according to coordination plan
+        const agentPromises: Promise<void>[] = [];
 
-            // Wiring Integrity: Deep Heuristic
-            this.runWiringIntegrityCheck(tracker)
-        ];
+        // Execute in parallel groups as determined by coordination
+        for (const group of coordinationResult.parallelGroups) {
+            const groupPromises = group.map(agent => this.executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence));
+            agentPromises.push(...groupPromises);
+        }
 
         // Add Intuition Pulse
         agentPromises.push(
@@ -108,6 +125,9 @@ export class MarieAgentSwarm {
             this.resolveAgentConsensus(tracker, yoloHighConfidence);
         });
 
+        // Record agent performance for adaptive coordination
+        this.recordAgentPerformanceMetrics(coordination);
+
         const duration = Date.now() - startTime;
         tracker.emitEvent({
             type: 'reasoning',
@@ -115,6 +135,97 @@ export class MarieAgentSwarm {
             text: `⚡ SWARM SYNC: Reasoning synchronized in ${duration}ms.`,
             elapsedMs: tracker.elapsedMs()
         });
+    }
+
+    /**
+     * Register agent contexts for coordination
+     */
+    private registerAgentContexts(
+        coordination: import("../council/AgentCoordination.js").AgentCoordination,
+        guidance: ReturnType<MarieCouncil['getSwarmGuidance']>,
+        turnErrorCount: number
+    ): void {
+        // Strategist: Always active, priority varies by context
+        coordination.registerAgentContext('Strategist', {
+            priority: guidance.yoloPrecedence ? 2.0 : 1.5,
+            dependencies: [], // Strategist can run independently
+            recommendedStrategy: turnErrorCount > 0 ? 'DEBUG' : 'EXECUTE'
+        });
+
+        // Auditor: Critical when errors present
+        coordination.registerAgentContext('Auditor', {
+            priority: turnErrorCount > 0 ? 2.5 : 1.2,
+            dependencies: guidance.yoloPrecedence ? ['YOLO'] : [],
+            recommendedStrategy: turnErrorCount > 0 ? 'DEBUG' : 'EXECUTE'
+        });
+
+        // QASRE: Quality assurance
+        coordination.registerAgentContext('QASRE', {
+            priority: guidance.deferredAgents.includes('QASRE') ? 0.7 : 1.3,
+            dependencies: guidance.yoloPrecedence ? ['YOLO', 'Strategist'] : [],
+            recommendedStrategy: 'DEBUG'
+        });
+
+        // ISO9001: Readiness check
+        coordination.registerAgentContext('ISO9001', {
+            priority: guidance.deferredAgents.includes('ISO9001') ? 0.8 : 1.2,
+            dependencies: ['Strategist'],
+            recommendedStrategy: 'RESEARCH'
+        });
+    }
+
+    /**
+     * Execute a specific agent
+     */
+    private async executeAgent(
+        agent: string,
+        tracker: MarieProgressTracker,
+        messages: any[],
+        turnErrorCount: number,
+        yoloHighConfidence: boolean
+    ): Promise<void> {
+        const startTime = Date.now();
+        let success = true;
+
+        try {
+            switch (agent) {
+                case 'Strategist':
+                    await this.runStrategistEvaluation(turnErrorCount, !yoloHighConfidence);
+                    break;
+                case 'Auditor':
+                    await this.runAuditorEvaluation(tracker);
+                    break;
+                case 'QASRE':
+                    await this.runQASREEvaluation(tracker, messages);
+                    break;
+                case 'ISO9001':
+                    await this.runISO9001Evaluation(tracker, messages);
+                    break;
+            }
+        } catch (error) {
+            success = false;
+            console.error(`Agent ${agent} execution failed:`, error);
+        }
+
+        // Record performance for adaptive coordination
+        const duration = Date.now() - startTime;
+        this.council.getAgentCoordination().recordAgentPerformance(agent, success, duration);
+    }
+
+    /**
+     * Record performance metrics for all agents
+     */
+    private recordAgentPerformanceMetrics(coordination: import("../council/AgentCoordination.js").AgentCoordination): void {
+        const metrics = coordination.getMetrics();
+
+        // Share performance insights across agents via blackboard
+        if (metrics.performanceStats.length > 0) {
+            this.council.blackboard.write('agent:performanceSnapshot', {
+                timestamp: Date.now(),
+                stats: metrics.performanceStats,
+                avgPriority: metrics.avgAgentPriority
+            });
+        }
     }
 
     /**
@@ -152,6 +263,8 @@ export class MarieAgentSwarm {
     /**
      * BALANCED SUPREMACY: Founder Agent (MarieYOLO) - Highest authority with gentler guardrails.
      * YOLO leads but does not silence. The council advises; YOLO decides when conviction is high.
+     * 
+     * ENHANCED: Full integration with AgentCoordination and YOLOCouncilIntegration
      */
     private async runYOLOEvaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
         if (!ConfigService.isYoloEnabled()) {
@@ -245,7 +358,9 @@ export class MarieAgentSwarm {
 
         const reason = `${decision.reason}${decision.isContinueDirective ? ' | continue-immediately honored' : ''}`;
         this.council.registerVote('YOLO', strategy, reason, confidence);
-        this.council.recordYoloDecision({
+
+        // Create telemetry for the decision
+        const telemetry = {
             profile: decision.profile,
             strategy,
             confidence,
@@ -257,7 +372,22 @@ export class MarieAgentSwarm {
             blockedBy: decision.blockedBy,
             stopCondition: decision.stopCondition,
             timestamp: Date.now()
-        });
+        };
+
+        this.council.recordYoloDecision(telemetry);
+
+        // ENHANCED: Process YOLO decision with full council integration
+        const influenceMetrics = this.council.processYOLODecision(telemetry);
+
+        // Log influence metrics for debugging
+        if (influenceMetrics.overrideAuthority) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `YOLO Override Authority Active: ${influenceMetrics.boostedAgents.join(', ')} boosted`,
+                elapsedMs: tracker.elapsedMs()
+            });
+        }
 
         if (decision.requiredActions.length > 0) {
             this.council.blackboard.write('yolo:requiredActions', decision.requiredActions);
