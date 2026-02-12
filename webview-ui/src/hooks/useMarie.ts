@@ -20,10 +20,10 @@ import { vscode } from '../utils/vscode';
  */
 export function useMarie() {
     // --- State hooks ---
+    const ui = useUIState();
     const chat = useChatState();
     const garden = useGardenState();
     const stream = useStreamState();
-    const ui = useUIState();
 
     // --- Actions (depends on state values) ---
     const actions = useMarieActions({
@@ -65,19 +65,60 @@ export function useMarie() {
     useEffect(() => {
         if (persistenceTimerRef.current) clearTimeout(persistenceTimerRef.current);
         persistenceTimerRef.current = setTimeout(() => {
-            vscode.setState({
+            // STABILITY: Deep-clean state to ensure JSON-serializable for VS Code bridge
+            const stateToPersist = {
                 messages: chat.state.messages,
                 settings: chat.state.settings,
                 sessions: chat.state.sessions,
-                currentSessionId: chat.state.currentSessionId
-            });
+                currentSessionId: chat.state.currentSessionId,
+                stream: stream.state // Consolidated persistence to prevent race conditions
+            };
+
+            const sanitizeForPersistence = (obj: any): any => {
+                const seen = new WeakSet();
+                const MAX_DEPTH = 6;
+
+                const internalSanitize = (val: any, depth: number): any => {
+                    if (depth > MAX_DEPTH) return undefined;
+                    if (val === null || val === undefined) return val;
+
+                    const type = typeof val;
+                    if (type === "string" || type === "number" || type === "boolean") return val;
+                    if (type !== "object") return undefined;
+
+                    if (seen.has(val)) return undefined;
+                    seen.add(val);
+
+                    if (Array.isArray(val)) {
+                        return val.slice(0, 100).map(item => internalSanitize(item, depth + 1));
+                    }
+
+                    const sanitized: any = {};
+                    for (const key in val) {
+                        if (Object.prototype.hasOwnProperty.call(val, key)) {
+                            if (key.startsWith('$$') || (key.startsWith('_') && key !== '_id')) continue;
+                            sanitized[key] = internalSanitize(val[key], depth + 1);
+                        }
+                    }
+                    return sanitized;
+                };
+
+                try {
+                    return internalSanitize(obj, 0);
+                } catch (e) {
+                    console.warn("[useMarie] Persistence sanitization failed", e);
+                    return {};
+                }
+            };
+
+            vscode.setState(sanitizeForPersistence(stateToPersist));
             persistenceTimerRef.current = null;
         }, 500);
 
         return () => {
             if (persistenceTimerRef.current) clearTimeout(persistenceTimerRef.current);
         };
-    }, [chat.state.messages, chat.state.settings, chat.state.sessions, chat.state.currentSessionId]);
+    }, [chat.state.messages, chat.state.settings, chat.state.sessions, chat.state.currentSessionId, stream.state]);
 
     // Message effects (VS Code integration)
     useMarieEffects(

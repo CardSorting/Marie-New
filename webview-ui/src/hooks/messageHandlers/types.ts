@@ -89,8 +89,16 @@ export type MessageHandler<T = unknown> = (value: T, ctx: HandlerContext) => voi
  * Type for throttled handlers that need to manage their own buffering/timing.
  */
 export interface ThrottledHandlerConfig {
+    /** Ref for progress updates buffering */
     bufferRef: MutableRefObject<ProgressUpdatePayload | null>;
+    /** Ref for progress update throttling timer */
     timerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
+    /** Ref for chat content chunks buffering */
+    chatBufferRef: MutableRefObject<string[]>;
+    /** Ref for tool delta buffering */
+    toolDeltaBufferRef: MutableRefObject<{ name?: string; inputDelta: string }[]>;
+    /** Ref for chat/tool update throttling timer */
+    chatTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | null>;
 }
 
 /**

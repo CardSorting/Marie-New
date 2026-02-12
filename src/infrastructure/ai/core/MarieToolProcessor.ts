@@ -103,12 +103,26 @@ export class MarieToolProcessor {
                 }
             }
 
-            const result = await withRetry(
+            let result = await withRetry(
                 () => tool.execute(input, undefined, signal),
                 MarieToolProcessor.RETRY_CONFIG,
                 `Tool: ${toolCall.name}`,
                 signal
             );
+
+            // PROACTIVE TRUNCATION: Source-level safety cap (512KB)
+            if (typeof result === 'string' && result.length > 512 * 1024) {
+                console.warn(`[MarieStability] Tool ${toolCall.name} output exceeded 512KB. Truncating at source.`);
+                result = result.substring(0, 512 * 1024) + "\n\n🚨 STABILITY ALERT: Output truncated at 512KB to prevent Extension Host lag.";
+            } else if (result && typeof result === 'object') {
+                const json = JSON.stringify(result);
+                if (json.length > 512 * 1024) {
+                    console.warn(`[MarieStability] Tool ${toolCall.name} JSON output exceeded 512KB. Truncating at source.`);
+                    // We can't easily truncate an object without potentially breaking downstream logic, 
+                    // so we convert to a truncated string if it's too massive.
+                    result = json.substring(0, 512 * 1024) + "\n\n🚨 STABILITY ALERT: JSON output truncated at 512KB.";
+                }
+            }
 
             // TRANSACTIONAL SUCCESS: Clear backups for this tool/turn
             clearBackups();

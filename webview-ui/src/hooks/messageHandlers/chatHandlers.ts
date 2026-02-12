@@ -1,5 +1,5 @@
 import type { MessageType } from '../../types';
-import type { HandlerContext } from './types';
+import type { HandlerContext, ThrottledHandlerContext } from './types';
 
 interface ResponseMessage {
     value: string;
@@ -71,33 +71,43 @@ export function handleOnResponse(
 }
 
 /**
- * Handles streaming updates from the extension.
+ * Handles streaming updates from the extension with throttling.
  * Appends chunks to existing streaming messages or creates new ones.
  */
 export function handleOnStreamUpdate(
     message: StreamUpdateMessage,
-    ctx: HandlerContext
+    ctx: ThrottledHandlerContext
 ): void {
-    const { setMarieStatus, setMessages, getCurrentTime } = ctx;
+    const { setMarieStatus, setMessages, getCurrentTime, throttled } = ctx;
     const { value: chunk } = message;
+    const { chatBufferRef, chatTimerRef } = throttled;
 
     setMarieStatus('responding');
+    chatBufferRef.current.push(chunk);
 
-    setMessages((prev: MessageType[]) => {
-        const lastMsg = prev[prev.length - 1];
-        if (lastMsg && lastMsg.role === 'marie') {
-            return [
-                ...prev.slice(0, -1),
-                { ...lastMsg, text: lastMsg.text + chunk }
-            ];
-        } else {
-            return [...prev, {
-                role: 'marie',
-                text: chunk,
-                timestamp: getCurrentTime()
-            }];
-        }
-    });
+    if (!chatTimerRef.current) {
+        chatTimerRef.current = setTimeout(() => {
+            const combinedChunk = chatBufferRef.current.join('');
+            chatBufferRef.current = [];
+            chatTimerRef.current = null;
+
+            setMessages((prev: MessageType[]) => {
+                const lastMsg = prev[prev.length - 1];
+                if (lastMsg && lastMsg.role === 'marie' && lastMsg.variant !== 'tool-call') {
+                    return [
+                        ...prev.slice(0, -1),
+                        { ...lastMsg, text: lastMsg.text + combinedChunk }
+                    ];
+                } else {
+                    return [...prev, {
+                        role: 'marie',
+                        text: combinedChunk,
+                        timestamp: getCurrentTime()
+                    }];
+                }
+            });
+        }, 100); // 100ms throttle for smooth text streaming
+    }
 }
 
 /**
@@ -184,49 +194,61 @@ export function handleOnToolCall(
 }
 
 /**
- * Handles tool delta (streaming tool input) updates.
+ * Handles tool delta (streaming tool input) updates with throttling.
  * Updates existing tool-call messages or creates new ones.
  */
 export function handleOnToolDelta(
     message: { value: ToolDeltaMessage },
-    ctx: HandlerContext
+    ctx: ThrottledHandlerContext
 ): void {
-    const { setMessages, getCurrentTime } = ctx;
+    const { setMessages, getCurrentTime, throttled } = ctx;
     const delta = message.value;
+    const { toolDeltaBufferRef, chatTimerRef } = throttled;
 
-    setMessages((prev: MessageType[]) => {
-        const lastMsg = prev[prev.length - 1];
+    toolDeltaBufferRef.current.push(delta);
 
-        // If the last message is marie's, update it. If not, create a placeholder.
-        if (lastMsg && lastMsg.role === 'marie') {
-            // Update existing tool-call or transition thinking bubble
-            const isTargetMsg = lastMsg.variant === 'tool-call' &&
-                (lastMsg.toolName === delta.name || !lastMsg.toolName);
+    if (!chatTimerRef.current) {
+        chatTimerRef.current = setTimeout(() => {
+            const deltas = [...toolDeltaBufferRef.current];
+            toolDeltaBufferRef.current = [];
+            chatTimerRef.current = null;
 
-            if (isTargetMsg) {
-                return [
-                    ...prev.slice(0, -1),
-                    {
-                        ...lastMsg,
-                        variant: 'tool-call',
-                        toolName: delta.name || lastMsg.toolName,
-                        toolInput: (lastMsg.toolInput || '') + delta.inputDelta
+            setMessages((prev: MessageType[]) => {
+                let currentPrev = [...prev];
+
+                // Process all buffered deltas in one go to minimize re-renders
+                for (const d of deltas) {
+                    const lastMsg = currentPrev[currentPrev.length - 1];
+                    const isTargetMsg = lastMsg && lastMsg.role === 'marie' &&
+                        lastMsg.variant === 'tool-call' &&
+                        (lastMsg.toolName === d.name || !lastMsg.toolName);
+
+                    if (isTargetMsg) {
+                        currentPrev = [
+                            ...currentPrev.slice(0, -1),
+                            {
+                                ...lastMsg,
+                                variant: 'tool-call',
+                                toolName: d.name || lastMsg.toolName,
+                                toolInput: (lastMsg.toolInput || '') + d.inputDelta
+                            }
+                        ];
+                    } else {
+                        currentPrev = [
+                            ...currentPrev,
+                            {
+                                role: 'marie',
+                                variant: 'tool-call',
+                                toolName: d.name,
+                                toolInput: d.inputDelta,
+                                text: '',
+                                timestamp: getCurrentTime()
+                            }
+                        ];
                     }
-                ];
-            }
-        }
-
-        // If we fall through, this is the very first delta of a new tool call sequence
-        return [
-            ...prev,
-            {
-                role: 'marie',
-                variant: 'tool-call',
-                toolName: delta.name,
-                toolInput: delta.inputDelta,
-                text: '',
-                timestamp: getCurrentTime()
-            }
-        ];
-    });
+                }
+                return currentPrev;
+            });
+        }, 100);
+    }
 }

@@ -82,17 +82,19 @@ function App() {
           </div>
         )}
 
-        <MessageList
-          messages={state.messages}
-          marieStatus={state.marieStatus}
-          stream={stream}
-          messagesListRef={messagesListRef}
-          messagesEndRef={messagesEndRef}
-          handleScroll={handleScroll}
-          hasUnreadMessages={hasUnreadMessages}
-          onSendMessage={actions.sendMessage}
-          onNewSession={actions.createNewSession}
-        />
+        <ErrorBoundary>
+          <MessageList
+            messages={state.messages}
+            marieStatus={state.marieStatus}
+            stream={stream}
+            messagesListRef={messagesListRef}
+            messagesEndRef={messagesEndRef}
+            handleScroll={handleScroll}
+            hasUnreadMessages={hasUnreadMessages}
+            onSendMessage={actions.sendMessage}
+            onNewSession={actions.createNewSession}
+          />
+        </ErrorBoundary>
 
         <ErrorBoundary>
           <LiveActivityArea

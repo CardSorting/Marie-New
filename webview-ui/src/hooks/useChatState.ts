@@ -63,13 +63,42 @@ export function useChatState() {
     // Approval request stored separately for UI/modal handling
     const [approvalRequest, setApprovalRequestState] = useState<ApprovalRequestPayload | null>(null);
 
+    // --- Constants ---
+    const MAX_MESSAGES = 100;
+    const MAX_TOTAL_CHAR_COUNT = 1000000; // ~1MB of text
+
     // --- Chat state setters ---
     const setMessages = useCallback((val: SetStateAction<MessageType[]>) => {
         setChat(prev => {
             const next = resolveSetStateAction(val, prev.messages);
-            return { ...prev, messages: Array.isArray(next) ? next : [] };
+            let result = Array.isArray(next) ? next : [];
+
+            // Prune history if it exceeds limit to prevent memory bloat and bridge congestion
+            if (result.length > MAX_MESSAGES) {
+                result = result.slice(-MAX_MESSAGES);
+            }
+
+            // Secondary Prune: Total char count limit (prevent vscode.setState crash)
+            let totalChars = 0;
+            let pruneIndex = -1;
+            for (let i = result.length - 1; i >= 0; i--) {
+                const msg = result[i];
+                const msgSize = (msg.text?.length || 0) + (typeof msg.toolInput === 'string' ? msg.toolInput.length : 0);
+                totalChars += msgSize;
+                if (totalChars > MAX_TOTAL_CHAR_COUNT && i > 0) {
+                    pruneIndex = i;
+                    break;
+                }
+            }
+
+            if (pruneIndex !== -1) {
+                console.warn(`[useChatState] Pruning ${pruneIndex} messages due to size limits (${totalChars} chars)`);
+                result = result.slice(pruneIndex);
+            }
+
+            return { ...prev, messages: result };
         });
-    }, []);
+    }, [MAX_MESSAGES, MAX_TOTAL_CHAR_COUNT]);
 
     const setMarieStatus = useCallback((val: SetStateAction<MarieStatus>) => {
         setChat(prev => ({ ...prev, marieStatus: resolveSetStateAction(val, prev.marieStatus) }));

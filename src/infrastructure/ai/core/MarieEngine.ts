@@ -365,14 +365,27 @@ export class MarieEngine {
 
                         const target = input.path || input.targetFile || input.file || 'GLOBAL';
                         const contextId = tracker.getRun().runId;
-                        (async () => {
+
+                        // HARDWARE THROTTLING: If under high pressure, force sequential execution or add pause
+                        const executeWithPressureAwareness = async () => {
+                            if (MarieStabilityMonitor.isHighPressure()) {
+                                tracker.emitEvent({
+                                    type: 'reasoning',
+                                    runId: tracker.getRun().runId,
+                                    text: `🐢 HIGH PRESSURE DETECTED: Sequentializing tool ${tb.name} to preserve stability...`,
+                                    elapsedMs: tracker.elapsedMs()
+                                });
+                                await this.lockManager.waitForAll(); // Force sequentialization
+                                await new Promise(resolve => setTimeout(resolve, 200)); // Small breather
+                            }
+
                             const isWrite = ['write_to_file', 'replace_file_content', 'multi_replace_file_content', 'run_command', 'delete_file'].includes(tb.name);
                             await this.lockManager.acquireLock(target, isWrite, signal, contextId);
                             const selfPromise = executeTool({ id: tb.id, name: tb.name, input })
                                 .then(res => {
                                     const resultString = typeof res === 'string' ? res : JSON.stringify(res);
                                     // Extreme Stability: Early truncation to prevent memory spikes
-                                    if (resultString.length > 2 * 1024 * 1024) {
+                                    if (resultString.length > 512 * 1024) {
                                         return {
                                             ... (typeof res === 'object' ? res : { content: resultString }),
                                             content: resultString.substring(0, 512 * 1024) + "\n\n🚨 STABILITY ALERT: Massive tool output truncated early (512KB limit)."
@@ -382,7 +395,9 @@ export class MarieEngine {
                                     return res;
                                 });
                             this.lockManager.registerExecution(target, isWrite, selfPromise, contextId);
-                        })();
+                        };
+
+                        executeWithPressureAwareness();
                     }
                 } else if (event.type === 'usage') {
                     tracker.getRun().usage = event.usage;

@@ -50,11 +50,11 @@ export class OpenRouterStreamParser {
 
                 // --- 2b. Tool Transitions ---
                 // Tightened: Avoid matching loose word-tags like <Plan> or <Thought>
-                const isExplicitToolTag = tag === '<tool>' || tag === '<|tool_call_begin|>' || tag === '<function_calls>' || tag === '<invoke' || tag === '<tool_code>' || tag === '<tool_call>';
+                const isExplicitToolTag = tag === '<tool>' || tag === '<|tool_call_begin|>' || tag === '<|tool_calls_section_begin|>' || tag === '<function_calls>' || tag === '<invoke' || tag === '<tool_code>' || tag === '<tool_call>';
                 const isDynamicToolTag = /<\|(?!.*_end)[\w_]{3,}\|>/.test(tag) || /^call:\d+>$/.test(tag);
                 const isStartTag = isExplicitToolTag || isDynamicToolTag;
 
-                const isEndTag = tag === '</tool>' || tag === '<|tool_call_end|>' || tag === '</invoke>' || tag === '</function_calls>' || tag === '</tool_code>' || tag === '</tool_call>' || tag === '</call>';
+                const isEndTag = tag === '</tool>' || tag === '<|tool_call_end|>' || tag === '<|tool_calls_section_end|>' || tag === '</invoke>' || tag === '</function_calls>' || tag === '</tool_code>' || tag === '</tool_call>' || tag === '</call>';
 
                 if (isEndTag) {
                     this.llamaBufferParts.push(tag);

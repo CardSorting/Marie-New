@@ -52,16 +52,16 @@ export function useMarieEffects(
     setters: MarieSetters,
     actions: MarieActions
 ): void {
-    // Manage throttling state for progress updates
-    const { progressBufferRef, progressTimerRef } = useThrottling();
+    // Manage throttling state for progress and chat updates
+    const throttled = useThrottling();
 
     // Compose handler context with memoization
     const handlerContext = useHandlerContext(setters, actions);
 
     // Create handler registry with throttling support
     const handlerRegistry = useMemo(() =>
-        createHandlerRegistry(progressBufferRef, progressTimerRef),
-        [progressBufferRef, progressTimerRef]
+        createHandlerRegistry(throttled),
+        [throttled]
     );
 
     // Set up message event listener

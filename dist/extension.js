@@ -13445,7 +13445,7 @@ var JsonUtils = class {
     let isLlama = false;
     let toolName = "";
     contentToParse = contentToParse.replace(/<thought>[\s\S]*?<\/thought>/g, "");
-    const llamaMatch = contentToParse.match(/<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?(?:\s*<\|tool_call_arguments?_begin\|>)?\s*([\s\S]*?)(?:\s*<\|tool_call_end\|>|$)/);
+    const llamaMatch = contentToParse.match(/<(?:\|tool_call_begin\|>|\|tool_calls_section_begin\|>)\s*([\w\.]+)(?::\d+)?(?:\s*<\|tool_call_arguments?_begin\|>)?\s*([\s\S]*?)(?:\s*(?:<\|tool_call_end\|>|<\|tool_calls_section_end\|>)|$)/);
     if (llamaMatch && llamaMatch[2].trim()) {
       toolName = llamaMatch[1].replace(/^functions\./, "");
       contentToParse = llamaMatch[2];
@@ -14065,10 +14065,10 @@ var OpenRouterStreamParser = class {
           events.push({ type: "stage_change", stage: "responding", label: "Generating response..." });
           continue;
         }
-        const isExplicitToolTag = tag === "<tool>" || tag === "<|tool_call_begin|>" || tag === "<function_calls>" || tag === "<invoke" || tag === "<tool_code>" || tag === "<tool_call>";
+        const isExplicitToolTag = tag === "<tool>" || tag === "<|tool_call_begin|>" || tag === "<|tool_calls_section_begin|>" || tag === "<function_calls>" || tag === "<invoke" || tag === "<tool_code>" || tag === "<tool_call>";
         const isDynamicToolTag = /<\|(?!.*_end)[\w_]{3,}\|>/.test(tag) || /^call:\d+>$/.test(tag);
         const isStartTag = isExplicitToolTag || isDynamicToolTag;
-        const isEndTag = tag === "</tool>" || tag === "<|tool_call_end|>" || tag === "</invoke>" || tag === "</function_calls>" || tag === "</tool_code>" || tag === "</tool_call>" || tag === "</call>";
+        const isEndTag = tag === "</tool>" || tag === "<|tool_call_end|>" || tag === "<|tool_calls_section_end|>" || tag === "</invoke>" || tag === "</function_calls>" || tag === "</tool_code>" || tag === "</tool_call>" || tag === "</call>";
         if (isEndTag) {
           this.llamaBufferParts.push(tag);
           const extracted = JsonUtils.extractToolCall(this.llamaBufferParts.join(""));
@@ -19864,6 +19864,389 @@ var YOLOCouncilIntegration = class {
   }
 };
 
+// src/infrastructure/ai/council/AdvancedYOLOIntegration.ts
+var AdvancedYOLOIntegration = class {
+  constructor(council) {
+    this.council = council;
+    this.baseIntegration = new YOLOCouncilIntegration(council);
+  }
+  vetoOutcomes = [];
+  convictionHistory = [];
+  alignmentHistory = [];
+  MAX_HISTORY = 30;
+  // Mood influence intensity based on conviction
+  moodInfluenceIntensity = 0.5;
+  // 0-1
+  // Base integration for delegation
+  baseIntegration;
+  /**
+   * Process YOLO decision with advanced analytics
+   */
+  processYOLODecision(decision, tracker) {
+    this.updateConvictionHistory(decision);
+    const momentum = this.calculateConvictionMomentum();
+    const alignment = this.calculateStrategicAlignment(decision);
+    const moodImpact = this.applyMoodInfluence(decision, momentum);
+    const baseMetrics = this.baseIntegration.processYOLODecision(decision, tracker);
+    this.alignmentHistory.push(alignment);
+    if (this.alignmentHistory.length > this.MAX_HISTORY) {
+      this.alignmentHistory.shift();
+    }
+    return {
+      ...baseMetrics,
+      momentum,
+      alignment,
+      moodImpact
+    };
+  }
+  /**
+   * Record the outcome of a veto for learning
+   */
+  recordVetoOutcome(originalStrategy, yoloStrategy, success, context) {
+    const yoloDecision = this.council.getLastYoloDecision();
+    if (!yoloDecision)
+      return;
+    const outcome = {
+      timestamp: Date.now(),
+      originalStrategy,
+      yoloStrategy,
+      vetoSuccessful: success,
+      councilAlignmentBefore: this.calculateCurrentAlignment(),
+      yoloConviction: yoloDecision.confidence,
+      context
+    };
+    this.vetoOutcomes.push(outcome);
+    if (this.vetoOutcomes.length > this.MAX_HISTORY) {
+      this.vetoOutcomes.shift();
+    }
+    this.updateMoodInfluenceIntensity();
+  }
+  /**
+   * Get veto analytics for strategic improvement
+   */
+  getVetoAnalytics() {
+    const totalVetoes = this.vetoOutcomes.length;
+    if (totalVetoes === 0) {
+      return {
+        totalVetoes: 0,
+        successRate: 0,
+        avgConvictionAtVeto: 0,
+        bestVetoContext: "N/A",
+        recommendation: "No veto history available"
+      };
+    }
+    const successfulVetoes = this.vetoOutcomes.filter((v2) => v2.vetoSuccessful);
+    const successRate = successfulVetoes.length / totalVetoes;
+    const avgConviction = this.vetoOutcomes.reduce((sum, v2) => sum + v2.yoloConviction, 0) / totalVetoes;
+    const contextSuccess = /* @__PURE__ */ new Map();
+    this.vetoOutcomes.forEach((v2) => {
+      const stats = contextSuccess.get(v2.context) || { attempts: 0, successes: 0 };
+      stats.attempts++;
+      if (v2.vetoSuccessful)
+        stats.successes++;
+      contextSuccess.set(v2.context, stats);
+    });
+    let bestContext = "N/A";
+    let bestContextRate = 0;
+    contextSuccess.forEach((stats, context) => {
+      const rate = stats.successes / stats.attempts;
+      if (rate > bestContextRate) {
+        bestContextRate = rate;
+        bestContext = context;
+      }
+    });
+    const recommendation = successRate > 0.7 ? "YOLO vetoes are highly effective - maintain current thresholds" : successRate > 0.4 ? "YOLO vetoes are moderately effective - consider context adjustments" : "YOLO vetoes need review - may indicate misalignment";
+    return {
+      totalVetoes,
+      successRate,
+      avgConvictionAtVeto: avgConviction,
+      bestVetoContext: bestContext,
+      recommendation
+    };
+  }
+  /**
+   * Check if YOLO should veto with enhanced context awareness
+   */
+  shouldVetoWithContext(proposedStrategy, yoloDecision, contextFactors) {
+    const baseResult = this.baseIntegration.shouldVetoCouncilDecision(proposedStrategy, yoloDecision);
+    let confidence = yoloDecision.confidence;
+    if (contextFactors.recentSuccessRate < 0.3) {
+      confidence *= 0.9;
+    }
+    if (contextFactors.currentEntropy > 80) {
+      confidence *= 1.1;
+    }
+    if (contextFactors.councilAlignment < 0.3) {
+      confidence *= 1.15;
+    }
+    confidence = Math.min(3, Math.max(0, confidence));
+    const vetoThreshold = contextFactors.recentSuccessRate < 0.3 ? 2.8 : 2.7;
+    if (baseResult.veto && confidence >= vetoThreshold) {
+      return {
+        veto: true,
+        reason: baseResult.reason,
+        confidence
+      };
+    }
+    return { veto: false, confidence };
+  }
+  /**
+   * Detect if a strategic rollback is needed based on conviction momentum
+   */
+  detectRollbackNeeded(currentStrategy) {
+    const momentum = this.calculateConvictionMomentum();
+    if (momentum.momentumScore < -0.5 && (currentStrategy === "HYPE" || currentStrategy === "EXECUTE")) {
+      return {
+        rollbackNeeded: true,
+        reason: `Conviction decelerating (${momentum.momentumScore.toFixed(2)}) - rolling back from ${currentStrategy}`,
+        suggestedStrategy: "DEBUG"
+      };
+    }
+    if (momentum.momentumScore > 0.5 && currentStrategy === "RESEARCH") {
+      return {
+        rollbackNeeded: true,
+        reason: `Conviction accelerating (${momentum.momentumScore.toFixed(2)}) - moving from RESEARCH to EXECUTE`,
+        suggestedStrategy: "EXECUTE"
+      };
+    }
+    return { rollbackNeeded: false, suggestedStrategy: currentStrategy };
+  }
+  /**
+   * Get comprehensive YOLO analytics
+   */
+  getAdvancedAnalytics() {
+    const momentum = this.calculateConvictionMomentum();
+    const alignment = this.getLatestAlignment();
+    const vetoAnalytics = this.getVetoAnalytics();
+    const recommendations = [];
+    if (momentum.trend === "DECELERATING" && momentum.momentumScore < -0.3) {
+      recommendations.push("YOLO confidence declining - consider more conservative strategies");
+    }
+    if (alignment.overallAlignment < 0.4) {
+      recommendations.push("Low council alignment - YOLO should communicate vision more clearly");
+    }
+    if (vetoAnalytics.successRate < 0.5 && vetoAnalytics.totalVetoes > 3) {
+      recommendations.push("YOLO vetoes underperforming - review override criteria");
+    }
+    if (momentum.volatility > 0.5) {
+      recommendations.push("High conviction volatility - consider smoothing strategies");
+    }
+    return {
+      convictionMomentum: momentum,
+      strategicAlignment: alignment,
+      vetoAnalytics,
+      moodInfluenceIntensity: this.moodInfluenceIntensity,
+      recommendations
+    };
+  }
+  // Private helper methods
+  updateConvictionHistory(decision) {
+    this.convictionHistory.push({
+      timestamp: Date.now(),
+      conviction: decision.confidence,
+      strategy: decision.strategy
+    });
+    if (this.convictionHistory.length > this.MAX_HISTORY) {
+      this.convictionHistory.shift();
+    }
+  }
+  calculateConvictionMomentum() {
+    if (this.convictionHistory.length < 3) {
+      return {
+        current: this.convictionHistory[this.convictionHistory.length - 1]?.conviction || 1.5,
+        trend: "STABLE",
+        volatility: 0,
+        momentumScore: 0
+      };
+    }
+    const recent = this.convictionHistory.slice(-5);
+    const convictions = recent.map((h2) => h2.conviction);
+    const n2 = convictions.length;
+    const sumX = convictions.reduce((sum, _2, i2) => sum + i2, 0);
+    const sumY = convictions.reduce((sum, c2) => sum + c2, 0);
+    const sumXY = convictions.reduce((sum, c2, i2) => sum + i2 * c2, 0);
+    const sumXX = convictions.reduce((sum, _2, i2) => sum + i2 * i2, 0);
+    const slope = (n2 * sumXY - sumX * sumY) / (n2 * sumXX - sumX * sumX);
+    const mean = sumY / n2;
+    const variance = convictions.reduce((sum, c2) => sum + Math.pow(c2 - mean, 2), 0) / n2;
+    const volatility = Math.sqrt(variance);
+    let trend;
+    if (slope > 0.1)
+      trend = "ACCELERATING";
+    else if (slope < -0.1)
+      trend = "DECELERATING";
+    else
+      trend = "STABLE";
+    const momentumScore = Math.max(-1, Math.min(1, slope * 2));
+    return {
+      current: convictions[convictions.length - 1],
+      trend,
+      volatility,
+      momentumScore
+    };
+  }
+  calculateStrategicAlignment(yoloDecision) {
+    const council = this.council;
+    const recentVotes = council.state?.getRecentVotes(20) || [];
+    const agentVotes = {};
+    for (let i2 = 0; i2 < recentVotes.length; i2++) {
+      const vote = recentVotes[i2];
+      if (!vote)
+        continue;
+      const agent = vote.agent;
+      if (!agentVotes[agent]) {
+        agentVotes[agent] = { total: 0, matches: 0 };
+      }
+      agentVotes[agent].total++;
+      if (agent === "YOLO") {
+        agentVotes[agent].matches++;
+      } else {
+        for (let j2 = i2 + 1; j2 < recentVotes.length; j2++) {
+          const yoloVote = recentVotes[j2];
+          if (yoloVote?.agent === "YOLO") {
+            if (vote.strategy === yoloVote.strategy) {
+              agentVotes[agent].matches++;
+            }
+            break;
+          }
+        }
+      }
+    }
+    const agentAlignments = {
+      "YOLO": 1
+      // YOLO is always perfectly aligned with itself
+    };
+    for (const [agent, stats] of Object.entries(agentVotes)) {
+      if (agent !== "YOLO" && stats.total > 0) {
+        const matchRate = stats.matches / stats.total;
+        const confidenceBoost = Math.min(0.1, stats.total / 50);
+        agentAlignments[agent] = Math.min(1, matchRate + confidenceBoost);
+      }
+    }
+    const allAgents = ["Strategist", "Auditor", "QASRE", "ISO9001"];
+    for (const agent of allAgents) {
+      if (!(agent in agentAlignments)) {
+        agentAlignments[agent] = 0.5;
+      }
+    }
+    const alignmentValues = Object.values(agentAlignments);
+    const overallAlignment = alignmentValues.reduce((a2, b2) => a2 + b2, 0) / alignmentValues.length;
+    const mean = overallAlignment;
+    const variance = alignmentValues.reduce((sum, v2) => sum + Math.pow(v2 - mean, 2), 0) / alignmentValues.length;
+    const consensusStrength = 1 - Math.min(1, variance * 4);
+    let alignmentTrend = "STABLE";
+    if (this.alignmentHistory.length > 0) {
+      const previous = this.alignmentHistory[this.alignmentHistory.length - 1];
+      const delta = overallAlignment - previous.overallAlignment;
+      if (delta > 0.1)
+        alignmentTrend = "IMPROVING";
+      else if (delta < -0.1)
+        alignmentTrend = "DECLINING";
+    }
+    return {
+      overallAlignment,
+      agentAlignments,
+      alignmentTrend,
+      consensusStrength
+    };
+  }
+  getLatestAlignment() {
+    if (this.alignmentHistory.length > 0) {
+      return this.alignmentHistory[this.alignmentHistory.length - 1];
+    }
+    const yoloDecision = this.council.getLastYoloDecision();
+    return this.calculateStrategicAlignment(yoloDecision || {
+      profile: "balanced",
+      strategy: "EXECUTE",
+      confidence: 1.5,
+      urgency: "MEDIUM",
+      dampened: false,
+      structuralUncertainty: false,
+      requiredActions: [],
+      blockedBy: [],
+      stopCondition: "landed",
+      timestamp: Date.now()
+    });
+  }
+  calculateCurrentAlignment() {
+    const latest = this.getLatestAlignment();
+    return latest.overallAlignment;
+  }
+  applyMoodInfluence(decision, momentum) {
+    let influenceIntensity = decision.confidence / 3;
+    if (momentum.trend === "ACCELERATING") {
+      influenceIntensity *= 1.2;
+    }
+    if (momentum.trend === "DECELERATING") {
+      influenceIntensity *= 0.8;
+    }
+    this.moodInfluenceIntensity = Math.min(1, influenceIntensity);
+    let targetMood;
+    switch (decision.strategy) {
+      case "HYPE":
+        targetMood = decision.confidence > 2.5 ? "EUPHORIA" : "AGGRESSIVE";
+        break;
+      case "DEBUG":
+        targetMood = decision.confidence > 2.5 ? "CAUTIOUS" : "DOUBT";
+        break;
+      case "RESEARCH":
+        targetMood = "INQUISITIVE";
+        break;
+      case "EXECUTE":
+        targetMood = decision.confidence > 2 ? "AGGRESSIVE" : "STABLE";
+        break;
+      case "PANIC":
+        targetMood = "FRICTION";
+        break;
+      default:
+        targetMood = "STABLE";
+    }
+    if (this.moodInfluenceIntensity > 0.6) {
+      this.council.setMood(targetMood);
+      return `Applied ${targetMood} mood with ${(this.moodInfluenceIntensity * 100).toFixed(0)}% intensity`;
+    }
+    return `Mood influence at ${(this.moodInfluenceIntensity * 100).toFixed(0)}% - below threshold`;
+  }
+  updateMoodInfluenceIntensity() {
+    const analytics = this.getVetoAnalytics();
+    if (analytics.successRate > 0.7) {
+      this.moodInfluenceIntensity = Math.min(1, this.moodInfluenceIntensity + 0.1);
+    } else if (analytics.successRate < 0.4 && analytics.totalVetoes > 3) {
+      this.moodInfluenceIntensity = Math.max(0.3, this.moodInfluenceIntensity - 0.1);
+    }
+  }
+  /**
+   * Get coordination system (delegates to base)
+   */
+  getCoordination() {
+    return this.baseIntegration.getCoordination();
+  }
+  /**
+   * Get swarm guidance (delegates to base)
+   */
+  getSwarmGuidance() {
+    return this.baseIntegration.getSwarmGuidance();
+  }
+  /**
+   * Check if YOLO should veto (delegates to base)
+   */
+  shouldVetoCouncilDecision(proposedStrategy, yoloDecision) {
+    return this.baseIntegration.shouldVetoCouncilDecision(proposedStrategy, yoloDecision);
+  }
+  /**
+   * Get YOLO influence analytics (delegates to base)
+   */
+  getInfluenceAnalytics() {
+    return this.baseIntegration.getInfluenceAnalytics();
+  }
+  /**
+   * Clear turn state (delegates to base)
+   */
+  clearTurnState() {
+    this.baseIntegration.clearTurnState();
+  }
+};
+
 // src/infrastructure/ai/council/AgentSpecialization.ts
 var AgentSpecialization = class {
   constructor(council) {
@@ -20203,7 +20586,7 @@ var MarieCouncil = class {
     this.consensus = new CouncilConsensus(this.state);
     this.brain = new CouncilBrain(this.state);
     this.moods = new CouncilMoods(this.state);
-    this.yoloIntegration = new YOLOCouncilIntegration(this);
+    this.yoloIntegration = new AdvancedYOLOIntegration(this);
     this.specialization = new AgentSpecialization(this);
     this.state.loadPersistent();
     this.loadPersistentPerformance();
@@ -22492,47 +22875,66 @@ You MUST call \`perform_strategic_planning\`.` });
 
 // src/infrastructure/ai/core/MarieSanitizer.ts
 var MarieSanitizer = class {
+  static MAX_DEPTH = 10;
+  static STRING_LIMIT = 5e3;
+  static BREADTH_LIMIT = 100;
+  // Prevent massive objects with thousands of keys
   /**
    * Sanitizes an object for safe JSON serialization and bridge transport.
+   * @param obj The object to sanitize.
    */
-  static sanitize(obj, maxDepth = 10) {
+  static sanitize(obj) {
     const seen = /* @__PURE__ */ new WeakSet();
-    const process2 = (value, depth) => {
-      if (value === null || typeof value !== "object") {
-        if (typeof value === "string" && value.length > 51200) {
-          return value.substring(0, 51200) + "... [TRUNCATED BY MARIE-SANITIZER]";
-        }
-        return value;
+    return this.internalSanitize(obj, 0, seen);
+  }
+  static internalSanitize(obj, depth, seen) {
+    if (depth > this.MAX_DEPTH)
+      return "[Max Depth Reached]";
+    if (obj === null || obj === void 0)
+      return obj;
+    const type = typeof obj;
+    if (type === "string") {
+      if (obj.length > this.STRING_LIMIT) {
+        return obj.substring(0, this.STRING_LIMIT) + "... [Truncated]";
       }
-      if (seen.has(value)) {
-        return "[Circular Reference Detected]";
-      }
-      if (depth > maxDepth) {
-        return "[Depth Limit Exceeded]";
-      }
-      if (Array.isArray(value)) {
-        seen.add(value);
-        const result = value.map((item) => process2(item, depth + 1));
-        return result;
-      }
-      seen.add(value);
-      const sanitizedObj = {};
-      for (const key in value) {
-        if (Object.prototype.hasOwnProperty.call(value, key)) {
-          if (key.startsWith("_") || key === "extensionContext" || key === "provider") {
-            continue;
-          }
-          sanitizedObj[key] = process2(value[key], depth + 1);
-        }
-      }
-      return sanitizedObj;
-    };
-    try {
-      return process2(obj, 0);
-    } catch (e2) {
-      console.error("[MarieSanitizer] Critical failure during sanitation:", e2);
-      return "[Sanitization Failure]";
+      return obj;
     }
+    if (type === "number" || type === "boolean")
+      return obj;
+    if (type === "function")
+      return "[Function]";
+    if (type === "symbol")
+      return "[Symbol]";
+    if (type === "object") {
+      if (seen.has(obj))
+        return "[Circular Reference]";
+      seen.add(obj);
+      if (Array.isArray(obj)) {
+        const arr = obj.slice(0, this.BREADTH_LIMIT).map((item) => this.internalSanitize(item, depth + 1, seen));
+        if (obj.length > this.BREADTH_LIMIT) {
+          arr.push(`... [${obj.length - this.BREADTH_LIMIT} items truncated]`);
+        }
+        return arr;
+      }
+      const sanitized = {};
+      const keys = Object.keys(obj);
+      const limitedKeys = keys.slice(0, this.BREADTH_LIMIT);
+      for (const key of limitedKeys) {
+        if (key.startsWith("_") || key === "extensionContext" || key === "provider") {
+          continue;
+        }
+        try {
+          sanitized[key] = this.internalSanitize(obj[key], depth + 1, seen);
+        } catch (e2) {
+          sanitized[key] = "[Unreadable Property]";
+        }
+      }
+      if (keys.length > this.BREADTH_LIMIT) {
+        sanitized["_truncated"] = `${keys.length - this.BREADTH_LIMIT} properties truncated`;
+      }
+      return sanitized;
+    }
+    return String(obj);
   }
 };
 
@@ -25202,6 +25604,11 @@ var SidebarProvider = class {
     this.refreshSessionList();
     this._messageListener?.dispose();
     this._messageListener = webviewView.webview.onDidReceiveMessage(async (data) => {
+      if (!data || typeof data.type !== "string") {
+        console.error("[SidebarProvider] Received malformed message from webview:", data);
+        return;
+      }
+      console.log(`[SidebarProvider] Message received: ${data.type}`);
       try {
         switch (data.type) {
           case "stop": {
@@ -25210,41 +25617,54 @@ var SidebarProvider = class {
           }
           case "confirmDelete": {
             try {
+              if (typeof data.value !== "string")
+                throw new Error("Delete path must be a string");
               const fileUriToDelete = vscode16.Uri.file(data.value);
               await vscode16.workspace.fs.delete(fileUriToDelete);
               vscode16.window.showInformationMessage(`Let go of ${path11.basename(data.value)} with gratitude. \u{1F342}`);
             } catch (e2) {
-              vscode16.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e2)}`);
+              console.error("[SidebarProvider] confirmDelete error:", e2);
+              vscode16.window.showErrorMessage(`Could not delete: ${getErrorMessage(e2)}`);
             }
             break;
           }
           case "showDiff": {
-            const { modified } = data.value;
-            const editor = vscode16.window.activeTextEditor;
-            if (editor) {
-              const original = editor.document.getText();
-              const fileName = vscode16.workspace.asRelativePath(editor.document.fileName);
-              const doc = await vscode16.workspace.openTextDocument({
-                content: original,
-                language: editor.document.languageId
-              });
-              const newDoc = await vscode16.workspace.openTextDocument({
-                content: modified,
-                language: editor.document.languageId
-              });
-              vscode16.commands.executeCommand("vscode.diff", doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
-            } else {
-              vscode16.window.showWarningMessage("Please open a file to preview changes against.");
+            try {
+              if (!data.value)
+                throw new Error("Missing diff data");
+              const { modified } = data.value;
+              const editor = vscode16.window.activeTextEditor;
+              if (editor) {
+                const original = editor.document.getText();
+                const fileName = vscode16.workspace.asRelativePath(editor.document.fileName);
+                const doc = await vscode16.workspace.openTextDocument({
+                  content: original,
+                  language: editor.document.languageId
+                });
+                const newDoc = await vscode16.workspace.openTextDocument({
+                  content: modified,
+                  language: editor.document.languageId
+                });
+                vscode16.commands.executeCommand("vscode.diff", doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
+              } else {
+                vscode16.window.showWarningMessage("Please open a file to preview changes against.");
+              }
+            } catch (e2) {
+              console.error("[SidebarProvider] showDiff error:", e2);
             }
             break;
           }
           case "insertAtCursor": {
-            const editor = vscode16.window.activeTextEditor;
-            if (editor) {
-              editor.edit((editBuilder) => {
-                editBuilder.insert(editor.selection.active, data.value);
-              });
-              vscode16.window.showInformationMessage("Code inserted at cursor. \u2728");
+            try {
+              const editor = vscode16.window.activeTextEditor;
+              if (editor) {
+                editor.edit((editBuilder) => {
+                  editBuilder.insert(editor.selection.active, String(data.value));
+                });
+                vscode16.window.showInformationMessage("Code inserted at cursor. \u2728");
+              }
+            } catch (e2) {
+              console.error("[SidebarProvider] insertAtCursor error:", e2);
             }
             break;
           }
@@ -25271,116 +25691,139 @@ var SidebarProvider = class {
               vscode16.window.showWarningMessage("Marie is already reasoning about a request. Please wait... \u2728");
               return;
             }
-            const response = await this._marie.handleMessage(data.value, {
-              onStream: (chunk) => {
-                webviewView.webview.postMessage({
-                  type: "onStreamUpdate",
-                  value: chunk
-                });
-              },
-              onTool: (tool) => {
-                webviewView.webview.postMessage({
-                  type: "onToolCall",
-                  value: tool
-                });
-              },
-              onEvent: (event) => {
-                if (event.type === "run_started") {
+            try {
+              const response = await this._marie.handleMessage(String(data.value), {
+                onStream: (chunk) => {
                   webviewView.webview.postMessage({
-                    type: "onRunStart",
-                    value: { runId: event.runId, timestamp: event.startedAt }
+                    type: "onStreamUpdate",
+                    value: chunk
                   });
-                } else if (event.type === "run_completed") {
+                },
+                onTool: (tool) => {
                   webviewView.webview.postMessage({
-                    type: "onRunComplete",
-                    value: {
-                      runId: event.runId,
-                      elapsedMs: event.elapsedMs,
-                      steps: event.steps,
-                      tools: event.tools,
-                      usage: event.usage
+                    type: "onToolCall",
+                    value: MarieSanitizer.sanitize(tool)
+                  });
+                },
+                onEvent: (event) => {
+                  try {
+                    const sanitizedEvent = MarieSanitizer.sanitize(event);
+                    if (event.type === "run_started") {
+                      webviewView.webview.postMessage({
+                        type: "onRunStart",
+                        value: { runId: event.runId, timestamp: event.startedAt }
+                      });
+                    } else if (event.type === "run_completed") {
+                      webviewView.webview.postMessage({
+                        type: "onRunComplete",
+                        value: {
+                          runId: event.runId,
+                          elapsedMs: event.elapsedMs,
+                          steps: event.steps,
+                          tools: event.tools,
+                          usage: event.usage
+                        }
+                      });
+                    } else if (event.type === "stage") {
+                      webviewView.webview.postMessage({
+                        type: "onStageChange",
+                        value: { stage: event.stage, label: event.label }
+                      });
+                    } else if (event.type === "step") {
+                      webviewView.webview.postMessage({
+                        type: "onStepUpdate",
+                        value: { step: event.step, label: event.label }
+                      });
+                    } else if (event.type === "reasoning") {
+                      webviewView.webview.postMessage({
+                        type: "onReasoningUpdate",
+                        value: event.text
+                      });
+                    } else if (event.type === "usage") {
+                      webviewView.webview.postMessage({
+                        type: "onUsageUpdate",
+                        value: event.usage
+                      });
+                    } else if (event.type === "progress_update") {
+                      webviewView.webview.postMessage({
+                        type: "onProgressUpdate",
+                        value: sanitizedEvent
+                      });
+                    } else if (event.type === "checkpoint") {
+                      webviewView.webview.postMessage({
+                        type: "onCheckpointState",
+                        value: sanitizedEvent
+                      });
+                    } else if (event.type === "tool_delta") {
+                      webviewView.webview.postMessage({
+                        type: "onToolDelta",
+                        value: { name: event.name, inputDelta: event.inputDelta }
+                      });
+                    } else if (event.type === "run_error") {
+                      webviewView.webview.postMessage({
+                        type: "onRunError",
+                        value: sanitizedEvent
+                      });
+                    } else if (event.type === "approval_request") {
+                      webviewView.webview.postMessage({
+                        type: "onApprovalRequest",
+                        value: sanitizedEvent
+                      });
                     }
-                  });
-                } else if (event.type === "stage") {
-                  webviewView.webview.postMessage({
-                    type: "onStageChange",
-                    value: { stage: event.stage, label: event.label }
-                  });
-                } else if (event.type === "step") {
-                  webviewView.webview.postMessage({
-                    type: "onStepUpdate",
-                    value: { step: event.step, label: event.label }
-                  });
-                } else if (event.type === "reasoning") {
-                  webviewView.webview.postMessage({
-                    type: "onReasoningUpdate",
-                    value: event.text
-                  });
-                } else if (event.type === "usage") {
-                  webviewView.webview.postMessage({
-                    type: "onUsageUpdate",
-                    value: event.usage
-                  });
-                } else if (event.type === "progress_update") {
-                  webviewView.webview.postMessage({
-                    type: "onProgressUpdate",
-                    value: event
-                  });
-                } else if (event.type === "checkpoint") {
-                  webviewView.webview.postMessage({
-                    type: "onCheckpointState",
-                    value: event
-                  });
-                } else if (event.type === "tool_delta") {
-                  webviewView.webview.postMessage({
-                    type: "onToolDelta",
-                    value: { name: event.name, inputDelta: event.inputDelta }
-                  });
-                } else if (event.type === "run_error") {
-                  webviewView.webview.postMessage({
-                    type: "onRunError",
-                    value: event
-                  });
-                } else if (event.type === "approval_request") {
-                  webviewView.webview.postMessage({
-                    type: "onApprovalRequest",
-                    value: event
-                  });
+                  } catch (eventErr) {
+                    console.error("[SidebarProvider] Error in onEvent callback:", eventErr);
+                  }
                 }
-              }
-            });
-            webviewView.webview.postMessage({
-              type: "onResponse",
-              value: response
-            });
+              });
+              webviewView.webview.postMessage({
+                type: "onResponse",
+                value: typeof response === "string" ? response : MarieSanitizer.sanitize(response)
+              });
+            } catch (msgErr) {
+              console.error("[SidebarProvider] Error in handleMessage:", msgErr);
+              vscode16.window.showErrorMessage(`Marie failed to process message: ${getErrorMessage(msgErr)}`);
+            }
             break;
           }
           case "updateSettings": {
-            await Promise.all([
-              this.context.globalState.update("marie.apiKey", data.value.apiKey),
-              this.context.globalState.update("marie.openrouterApiKey", data.value.openrouterApiKey),
-              this.context.globalState.update("marie.cerebrasApiKey", data.value.cerebrasApiKey),
-              vscode16.workspace.getConfiguration("marie").update("aiProvider", data.value.aiProvider, vscode16.ConfigurationTarget.Global),
-              vscode16.workspace.getConfiguration("marie").update("model", data.value.model, vscode16.ConfigurationTarget.Global)
-            ]);
-            this._marie.updateSettings();
+            try {
+              const settings = data.value;
+              await Promise.all([
+                this.context.globalState.update("marie.apiKey", settings.apiKey),
+                this.context.globalState.update("marie.openrouterApiKey", settings.openrouterApiKey),
+                this.context.globalState.update("marie.cerebrasApiKey", settings.cerebrasApiKey),
+                vscode16.workspace.getConfiguration("marie").update("aiProvider", settings?.aiProvider, vscode16.ConfigurationTarget.Global),
+                vscode16.workspace.getConfiguration("marie").update("model", settings?.model, vscode16.ConfigurationTarget.Global)
+              ]);
+              this._marie.updateSettings();
+            } catch (e2) {
+              console.error("[SidebarProvider] updateSettings error:", e2);
+            }
             break;
           }
           case "openFile": {
-            const fileName = data.value;
-            const workspaceFolders = vscode16.workspace.workspaceFolders;
-            if (workspaceFolders) {
-              const uri = vscode16.Uri.joinPath(workspaceFolders[0].uri, fileName);
-              vscode16.commands.executeCommand("vscode.open", uri);
+            try {
+              const fileName = data.value;
+              const workspaceFolders = vscode16.workspace.workspaceFolders;
+              if (workspaceFolders) {
+                const uri = vscode16.Uri.joinPath(workspaceFolders[0].uri, fileName);
+                vscode16.commands.executeCommand("vscode.open", uri);
+              }
+            } catch (e2) {
+              console.error("[SidebarProvider] openFile error:", e2);
             }
             break;
           }
           case "getProjectHealth": {
-            const health = await this._marie.joyService.getProjectHealth();
-            webviewView.webview.postMessage({
-              type: "onProjectHealth",
-              value: health
-            });
+            try {
+              const health = await this._marie.joyService.getProjectHealth();
+              webviewView.webview.postMessage({
+                type: "onProjectHealth",
+                value: MarieSanitizer.sanitize(health)
+              });
+            } catch (e2) {
+              console.error("[SidebarProvider] getProjectHealth error:", e2);
+            }
             break;
           }
           case "foldCode": {
@@ -25395,37 +25838,51 @@ var SidebarProvider = class {
             break;
           }
           case "plantIntent": {
-            const { fileName, intent, finalPath } = data.value;
-            const root = vscode16.workspace.workspaceFolders?.[0].uri.fsPath;
-            if (root && finalPath && finalPath !== fileName) {
-              try {
-                const oldPath = path11.join(root, fileName);
-                const newPath = path11.join(root, finalPath);
-                await vscode16.workspace.fs.rename(
-                  vscode16.Uri.file(oldPath),
-                  vscode16.Uri.file(newPath),
-                  { overwrite: true }
-                );
-                vscode16.window.showInformationMessage(`Planted ${path11.basename(finalPath)} in the ${finalPath.split("/")[1] || "proper"} zone. \u{1F331}`);
-              } catch (e2) {
-                console.error("Failed to relocate file:", e2);
+            try {
+              const { fileName, intent, finalPath } = data.value;
+              const root = vscode16.workspace.workspaceFolders?.[0].uri.fsPath;
+              if (root && finalPath && finalPath !== fileName) {
+                try {
+                  const oldPath = path11.join(root, fileName);
+                  const newPath = path11.join(root, finalPath);
+                  await vscode16.workspace.fs.rename(
+                    vscode16.Uri.file(oldPath),
+                    vscode16.Uri.file(newPath),
+                    { overwrite: true }
+                  );
+                  vscode16.window.showInformationMessage(`Planted ${path11.basename(finalPath)} in the ${finalPath.split("/")[1] || "proper"} zone. \u{1F331}`);
+                } catch (e2) {
+                  console.error("Failed to relocate file:", e2);
+                }
               }
+              await this._marie.joyService.addAchievement(`Planted intent for ${path11.basename(finalPath || fileName)}: "${intent}" \u2728`, 15);
+            } catch (e2) {
+              console.error("[SidebarProvider] plantIntent error:", e2);
             }
-            await this._marie.joyService.addAchievement(`Planted intent for ${path11.basename(finalPath || fileName)}: "${intent}" \u2728`, 15);
             break;
           }
           case "insertCode": {
-            const editor = vscode16.window.activeTextEditor;
-            if (editor) {
-              editor.edit((editBuilder) => {
-                editBuilder.insert(editor.selection.active, data.value);
-              });
+            try {
+              const editor = vscode16.window.activeTextEditor;
+              if (editor) {
+                editor.edit((editBuilder) => {
+                  editBuilder.insert(editor.selection.active, String(data.value));
+                });
+              }
+            } catch (e2) {
+              console.error("[SidebarProvider] insertCode error:", e2);
             }
             break;
           }
           case "toolApprovalResponse": {
-            const { requestId, approved } = data.value;
-            this._marie.handleToolApproval(requestId, approved);
+            try {
+              const { requestId, approved } = data.value || {};
+              if (!requestId)
+                throw new Error("Missing requestId for tool approval");
+              this._marie.handleToolApproval(requestId, approved);
+            } catch (e2) {
+              console.error("[SidebarProvider] toolApprovalResponse error:", e2);
+            }
             break;
           }
           case "listSessions": {
@@ -25433,47 +25890,73 @@ var SidebarProvider = class {
             break;
           }
           case "loadSession": {
-            await this._marie.loadSession(data.value);
-            await this.refreshSessionList();
-            this._view?.webview.postMessage({
-              type: "onSessionLoaded",
-              value: this._marie.getMessages()
-            });
+            try {
+              await this._marie.loadSession(String(data.value));
+              await this.refreshSessionList();
+              this._view?.webview.postMessage({
+                type: "onSessionLoaded",
+                value: this._marie.getMessages()
+              });
+            } catch (e2) {
+              console.error("[SidebarProvider] loadSession error:", e2);
+            }
             break;
           }
           case "newSession": {
-            await this._marie.createSession();
-            await this.refreshSessionList();
-            this._view?.webview.postMessage({ type: "onSessionLoaded", value: [] });
+            try {
+              await this._marie.createSession();
+              await this.refreshSessionList();
+              this._view?.webview.postMessage({ type: "onSessionLoaded", value: [] });
+            } catch (e2) {
+              console.error("[SidebarProvider] newSession error:", e2);
+            }
             break;
           }
           case "deleteSession": {
-            await this._marie.deleteSession(data.value);
-            await this.refreshSessionList();
-            this._view?.webview.postMessage({
-              type: "onSessionLoaded",
-              value: this._marie.getMessages()
-            });
+            try {
+              await this._marie.deleteSession(String(data.value));
+              await this.refreshSessionList();
+              this._view?.webview.postMessage({
+                type: "onSessionLoaded",
+                value: this._marie.getMessages()
+              });
+            } catch (e2) {
+              console.error("[SidebarProvider] deleteSession error:", e2);
+            }
             break;
           }
           case "renameSession": {
-            const { id, title } = data.value;
-            await this._marie.renameSession(id, title);
-            await this.refreshSessionList();
+            try {
+              const { id, title } = data.value || {};
+              if (id && title) {
+                await this._marie.renameSession(id, title);
+                await this.refreshSessionList();
+              }
+            } catch (e2) {
+              console.error("[SidebarProvider] renameSession error:", e2);
+            }
             break;
           }
           case "togglePinSession": {
-            await this._marie.togglePinSession(data.value);
-            await this.refreshSessionList();
+            try {
+              await this._marie.togglePinSession(String(data.value));
+              await this.refreshSessionList();
+            } catch (e2) {
+              console.error("[SidebarProvider] togglePinSession error:", e2);
+            }
             break;
           }
           case "requestRunState": {
-            const run = this._marie.getCurrentRun();
-            if (run) {
-              this._view?.webview.postMessage({
-                type: "onRunState",
-                value: run
-              });
+            try {
+              const run = this._marie.getCurrentRun();
+              if (run) {
+                this._view?.webview.postMessage({
+                  type: "onRunState",
+                  value: MarieSanitizer.sanitize(run)
+                });
+              }
+            } catch (e2) {
+              console.error("[SidebarProvider] requestRunState error:", e2);
             }
             break;
           }

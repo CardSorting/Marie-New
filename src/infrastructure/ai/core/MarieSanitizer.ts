@@ -1,61 +1,81 @@
 /**
  * QUANTUM RESILIENCE: MarieSanitizer
- * Purges circular references, enforces depth limits, and truncates massive strings.
+ * Purges circular references, enforces depth and breadth limits, and truncates massive strings.
  * Ensures the telemetry stream never crashes the VS Code bridge.
  */
 export class MarieSanitizer {
+    private static readonly MAX_DEPTH = 10;
+    private static readonly STRING_LIMIT = 5000;
+    private static readonly BREADTH_LIMIT = 100;
+    private static readonly GLOBAL_MAX_SIZE = 512 * 1024; // 512KB total safety cap
+
     /**
      * Sanitizes an object for safe JSON serialization and bridge transport.
+     * @param obj The object to sanitize.
      */
-    public static sanitize(obj: any, maxDepth: number = 10): any {
+    public static sanitize(obj: any): any {
         const seen = new WeakSet();
+        let totalSize = 0;
 
-        const process = (value: any, depth: number): any => {
-            // Primitive types are safe
-            if (value === null || typeof value !== 'object') {
-                if (typeof value === 'string' && value.length > 51200) {
-                    return value.substring(0, 51200) + "... [TRUNCATED BY MARIE-SANITIZER]";
+        const sanitizer = (val: any, depth: number): any => {
+            if (totalSize > this.GLOBAL_MAX_SIZE) return "[Global Size Limit Reached]";
+            if (depth > this.MAX_DEPTH) return "[Max Depth Reached]";
+            if (val === null || val === undefined) return val;
+
+            const type = typeof val;
+            if (type === "string") {
+                const effectiveLength = Math.min(val.length, this.STRING_LIMIT);
+                totalSize += effectiveLength;
+                if (val.length > this.STRING_LIMIT) {
+                    return val.substring(0, this.STRING_LIMIT) + "... [Truncated]";
                 }
-                return value;
+                return val;
             }
-
-            // Guard against recursion
-            if (seen.has(value)) {
-                return "[Circular Reference Detected]";
+            if (type === "number") {
+                totalSize += 8;
+                return val;
             }
-
-            // Depth Limit
-            if (depth > maxDepth) {
-                return "[Depth Limit Exceeded]";
+            if (type === "boolean") {
+                totalSize += 4;
+                return val;
             }
+            if (type === "function") return "[Function]";
+            if (type === "symbol") return "[Symbol]";
 
-            // Handle Arrays
-            if (Array.isArray(value)) {
-                seen.add(value);
-                const result = value.map(item => process(item, depth + 1));
-                return result;
-            }
+            if (type === "object") {
+                if (seen.has(val)) return "[Circular Reference]";
+                seen.add(val);
 
-            // Handle Objects
-            seen.add(value);
-            const sanitizedObj: any = {};
-            for (const key in value) {
-                if (Object.prototype.hasOwnProperty.call(value, key)) {
-                    // Skip potentially massive or internal VS Code objects if they leaked in
-                    if (key.startsWith('_') || key === 'extensionContext' || key === 'provider') {
-                        continue;
+                if (Array.isArray(val)) {
+                    const arr = val.slice(0, this.BREADTH_LIMIT).map(item => sanitizer(item, depth + 1));
+                    if (val.length > this.BREADTH_LIMIT) {
+                        (arr as any).push(`... [${val.length - this.BREADTH_LIMIT} items truncated]`);
                     }
-                    sanitizedObj[key] = process(value[key], depth + 1);
+                    return arr;
                 }
+
+                const sanitized: any = {};
+                const keys = Object.keys(val);
+                const limitedKeys = keys.slice(0, this.BREADTH_LIMIT);
+
+                for (const key of limitedKeys) {
+                    if (key.startsWith('_') || key === 'extensionContext' || key === 'provider') continue;
+                    try {
+                        totalSize += key.length;
+                        sanitized[key] = sanitizer(val[key], depth + 1);
+                    } catch {
+                        sanitized[key] = "[Unreadable]";
+                    }
+                }
+
+                if (keys.length > this.BREADTH_LIMIT) {
+                    sanitized["_truncated"] = `${keys.length - this.BREADTH_LIMIT} properties truncated`;
+                }
+                return sanitized;
             }
-            return sanitizedObj;
+            return String(val);
         };
 
-        try {
-            return process(obj, 0);
-        } catch (e) {
-            console.error("[MarieSanitizer] Critical failure during sanitation:", e);
-            return "[Sanitization Failure]";
-        }
+        return sanitizer(obj, 0);
     }
 }

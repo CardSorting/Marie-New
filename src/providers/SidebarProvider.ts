@@ -81,6 +81,12 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
         this._messageListener?.dispose();
         this._messageListener = webviewView.webview.onDidReceiveMessage(async (data) => {
+            if (!data || typeof data.type !== 'string') {
+                console.error("[SidebarProvider] Received malformed message from webview:", data);
+                return;
+            }
+
+            console.log(`[SidebarProvider] Message received: ${data.type}`);
             try {
                 switch (data.type) {
                     case "stop": {
@@ -89,43 +95,54 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                     }
                     case "confirmDelete": {
                         try {
+                            if (typeof data.value !== 'string') throw new Error("Delete path must be a string");
                             const fileUriToDelete = vscode.Uri.file(data.value);
                             await vscode.workspace.fs.delete(fileUriToDelete);
                             vscode.window.showInformationMessage(`Let go of ${path.basename(data.value)} with gratitude. 🍂`);
                         } catch (e: unknown) {
-                            vscode.window.showErrorMessage(`Could not delete ${data.value}: ${getErrorMessage(e)}`);
+                            console.error("[SidebarProvider] confirmDelete error:", e);
+                            vscode.window.showErrorMessage(`Could not delete: ${getErrorMessage(e)}`);
                         }
                         break;
                     }
                     case "showDiff": {
-                        const { modified } = data.value;
-                        const editor = vscode.window.activeTextEditor;
-                        if (editor) {
-                            const original = editor.document.getText();
-                            const fileName = vscode.workspace.asRelativePath(editor.document.fileName);
+                        try {
+                            if (!data.value) throw new Error("Missing diff data");
+                            const { modified } = data.value as any;
+                            const editor = vscode.window.activeTextEditor;
+                            if (editor) {
+                                const original = editor.document.getText();
+                                const fileName = vscode.workspace.asRelativePath(editor.document.fileName);
 
-                            const doc = await vscode.workspace.openTextDocument({
-                                content: original,
-                                language: editor.document.languageId
-                            });
-                            const newDoc = await vscode.workspace.openTextDocument({
-                                content: modified,
-                                language: editor.document.languageId
-                            });
+                                const doc = await vscode.workspace.openTextDocument({
+                                    content: original,
+                                    language: editor.document.languageId
+                                });
+                                const newDoc = await vscode.workspace.openTextDocument({
+                                    content: modified,
+                                    language: editor.document.languageId
+                                });
 
-                            vscode.commands.executeCommand('vscode.diff', doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
-                        } else {
-                            vscode.window.showWarningMessage("Please open a file to preview changes against.");
+                                vscode.commands.executeCommand('vscode.diff', doc.uri, newDoc.uri, `${fileName} (Suggested Changes)`);
+                            } else {
+                                vscode.window.showWarningMessage("Please open a file to preview changes against.");
+                            }
+                        } catch (e) {
+                            console.error("[SidebarProvider] showDiff error:", e);
                         }
                         break;
                     }
                     case "insertAtCursor": {
-                        const editor = vscode.window.activeTextEditor;
-                        if (editor) {
-                            editor.edit(editBuilder => {
-                                editBuilder.insert(editor.selection.active, data.value);
-                            });
-                            vscode.window.showInformationMessage("Code inserted at cursor. ✨");
+                        try {
+                            const editor = vscode.window.activeTextEditor;
+                            if (editor) {
+                                editor.edit(editBuilder => {
+                                    editBuilder.insert(editor.selection.active, String(data.value));
+                                });
+                                vscode.window.showInformationMessage("Code inserted at cursor. ✨");
+                            }
+                        } catch (e) {
+                            console.error("[SidebarProvider] insertAtCursor error:", e);
                         }
                         break;
                     }
@@ -153,118 +170,141 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                             return;
                         }
 
-                        const response = await this._marie.handleMessage(data.value, {
-                            onStream: (chunk) => {
-                                webviewView.webview.postMessage({
-                                    type: 'onStreamUpdate',
-                                    value: chunk
-                                });
-                            },
-                            onTool: (tool) => {
-                                webviewView.webview.postMessage({
-                                    type: 'onToolCall',
-                                    value: tool
-                                });
-                            },
-                            onEvent: (event) => {
-                                // Forward structured runtime events to the webview
-                                if (event.type === 'run_started') {
+                        try {
+                            const response = await this._marie.handleMessage(String(data.value), {
+                                onStream: (chunk) => {
                                     webviewView.webview.postMessage({
-                                        type: 'onRunStart',
-                                        value: { runId: event.runId, timestamp: event.startedAt }
+                                        type: 'onStreamUpdate',
+                                        value: chunk
                                     });
-                                } else if (event.type === 'run_completed') {
+                                },
+                                onTool: (tool) => {
                                     webviewView.webview.postMessage({
-                                        type: 'onRunComplete',
-                                        value: {
-                                            runId: event.runId,
-                                            elapsedMs: event.elapsedMs,
-                                            steps: event.steps,
-                                            tools: event.tools,
-                                            usage: event.usage,
+                                        type: 'onToolCall',
+                                        value: MarieSanitizer.sanitize(tool)
+                                    });
+                                },
+                                onEvent: (event) => {
+                                    // Forward structured runtime events to the webview
+                                    try {
+                                        const sanitizedEvent = MarieSanitizer.sanitize(event);
+                                        if (event.type === 'run_started') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onRunStart',
+                                                value: { runId: event.runId, timestamp: event.startedAt }
+                                            });
+                                        } else if (event.type === 'run_completed') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onRunComplete',
+                                                value: {
+                                                    runId: event.runId,
+                                                    elapsedMs: event.elapsedMs,
+                                                    steps: event.steps,
+                                                    tools: event.tools,
+                                                    usage: event.usage,
+                                                }
+                                            });
+                                        } else if (event.type === 'stage') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onStageChange',
+                                                value: { stage: event.stage, label: event.label }
+                                            });
+                                        } else if (event.type === 'step') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onStepUpdate',
+                                                value: { step: event.step, label: event.label }
+                                            });
+                                        } else if (event.type === 'reasoning') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onReasoningUpdate',
+                                                value: event.text
+                                            });
+                                        } else if (event.type === 'usage') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onUsageUpdate',
+                                                value: event.usage
+                                            });
+                                        } else if (event.type === 'progress_update') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onProgressUpdate',
+                                                value: sanitizedEvent
+                                            });
+                                        } else if (event.type === 'checkpoint') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onCheckpointState',
+                                                value: sanitizedEvent
+                                            });
+                                        } else if (event.type === 'tool_delta') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onToolDelta',
+                                                value: { name: event.name, inputDelta: event.inputDelta }
+                                            });
+                                        } else if (event.type === 'run_error') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onRunError',
+                                                value: sanitizedEvent
+                                            });
+                                        } else if (event.type === 'approval_request') {
+                                            webviewView.webview.postMessage({
+                                                type: 'onApprovalRequest',
+                                                value: sanitizedEvent
+                                            });
                                         }
-                                    });
-                                } else if (event.type === 'stage') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onStageChange',
-                                        value: { stage: event.stage, label: event.label }
-                                    });
-                                } else if (event.type === 'step') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onStepUpdate',
-                                        value: { step: event.step, label: event.label }
-                                    });
-                                } else if (event.type === 'reasoning') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onReasoningUpdate',
-                                        value: event.text
-                                    });
-                                } else if (event.type === 'usage') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onUsageUpdate',
-                                        value: event.usage
-                                    });
-                                } else if (event.type === 'progress_update') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onProgressUpdate',
-                                        value: event
-                                    });
-                                } else if (event.type === 'checkpoint') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onCheckpointState',
-                                        value: event
-                                    });
-                                } else if (event.type === 'tool_delta') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onToolDelta',
-                                        value: { name: event.name, inputDelta: event.inputDelta }
-                                    });
-                                } else if (event.type === 'run_error') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onRunError',
-                                        value: event
-                                    });
-                                } else if (event.type === 'approval_request') {
-                                    webviewView.webview.postMessage({
-                                        type: 'onApprovalRequest',
-                                        value: event
-                                    });
+                                    } catch (eventErr) {
+                                        console.error("[SidebarProvider] Error in onEvent callback:", eventErr);
+                                    }
                                 }
-                            }
-                        })
-                        webviewView.webview.postMessage({
-                            type: 'onResponse',
-                            value: response
-                        })
+                            })
+                            webviewView.webview.postMessage({
+                                type: 'onResponse',
+                                value: typeof response === 'string' ? response : MarieSanitizer.sanitize(response)
+                            })
+                        } catch (msgErr) {
+                            console.error("[SidebarProvider] Error in handleMessage:", msgErr);
+                            vscode.window.showErrorMessage(`Marie failed to process message: ${getErrorMessage(msgErr)}`);
+                        }
                         break;
                     }
                     case "updateSettings": {
-                        await Promise.all([
-                            this.context.globalState.update("marie.apiKey", data.value.apiKey),
-                            this.context.globalState.update("marie.openrouterApiKey", data.value.openrouterApiKey),
-                            this.context.globalState.update("marie.cerebrasApiKey", data.value.cerebrasApiKey),
-                            vscode.workspace.getConfiguration("marie").update("aiProvider", data.value.aiProvider, vscode.ConfigurationTarget.Global),
-                            vscode.workspace.getConfiguration("marie").update("model", data.value.model, vscode.ConfigurationTarget.Global)
-                        ]);
-                        // Re-initialize Marie with new settings
-                        this._marie.updateSettings();
+                        try {
+                            const settings = data.value as any;
+                            await Promise.all([
+                                this.context.globalState.update("marie.apiKey", settings.apiKey),
+                                this.context.globalState.update("marie.openrouterApiKey", settings.openrouterApiKey),
+                                this.context.globalState.update("marie.cerebrasApiKey", settings.cerebrasApiKey),
+                                vscode.workspace.getConfiguration("marie").update("aiProvider", settings?.aiProvider, vscode.ConfigurationTarget.Global),
+                                vscode.workspace.getConfiguration("marie").update("model", settings?.model, vscode.ConfigurationTarget.Global)
+                            ]);
+                            // Re-initialize Marie with new settings
+                            this._marie.updateSettings();
+                        } catch (e) {
+                            console.error("[SidebarProvider] updateSettings error:", e);
+                        }
                         break;
                     }
                     case "openFile": {
-                        const fileName = data.value;
-                        const workspaceFolders = vscode.workspace.workspaceFolders;
-                        if (workspaceFolders) {
-                            const uri = vscode.Uri.joinPath(workspaceFolders[0].uri, fileName);
-                            vscode.commands.executeCommand('vscode.open', uri);
+                        try {
+                            const fileName = data.value as string;
+                            const workspaceFolders = vscode.workspace.workspaceFolders;
+                            if (workspaceFolders) {
+                                const uri = vscode.Uri.joinPath(workspaceFolders[0].uri, fileName);
+                                vscode.commands.executeCommand('vscode.open', uri);
+                            }
+                        } catch (e) {
+                            console.error("[SidebarProvider] openFile error:", e);
                         }
                         break;
                     }
                     case "getProjectHealth": {
-                        const health = await this._marie.joyService.getProjectHealth();
-                        webviewView.webview.postMessage({
-                            type: 'onProjectHealth',
-                            value: health
-                        });
+                        try {
+                            const health = await this._marie.joyService.getProjectHealth();
+                            webviewView.webview.postMessage({
+                                type: 'onProjectHealth',
+                                value: MarieSanitizer.sanitize(health)
+                            });
+                        } catch (e) {
+                            console.error("[SidebarProvider] getProjectHealth error:", e);
+                        }
                         break;
                     }
                     case "foldCode": {
@@ -279,41 +319,54 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                         break;
                     }
                     case "plantIntent": {
-                        const { fileName, intent, finalPath } = data.value;
-                        const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+                        try {
+                            const { fileName, intent, finalPath } = data.value as any;
+                            const root = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
 
-                        if (root && finalPath && finalPath !== fileName) {
-                            try {
-                                const oldPath = path.join(root, fileName);
-                                const newPath = path.join(root, finalPath);
+                            if (root && finalPath && finalPath !== fileName) {
+                                try {
+                                    const oldPath = path.join(root, fileName);
+                                    const newPath = path.join(root, finalPath);
 
-                                // Atomically relocate the file to its proper JOY zone
-                                await vscode.workspace.fs.rename(
-                                    vscode.Uri.file(oldPath),
-                                    vscode.Uri.file(newPath),
-                                    { overwrite: true }
-                                );
-                                vscode.window.showInformationMessage(`Planted ${path.basename(finalPath)} in the ${finalPath.split('/')[1] || 'proper'} zone. 🌱`);
-                            } catch (e: unknown) {
-                                console.error("Failed to relocate file:", e);
+                                    // Atomically relocate the file to its proper JOY zone
+                                    await vscode.workspace.fs.rename(
+                                        vscode.Uri.file(oldPath),
+                                        vscode.Uri.file(newPath),
+                                        { overwrite: true }
+                                    );
+                                    vscode.window.showInformationMessage(`Planted ${path.basename(finalPath)} in the ${finalPath.split('/')[1] || 'proper'} zone. 🌱`);
+                                } catch (e: unknown) {
+                                    console.error("Failed to relocate file:", e);
+                                }
                             }
-                        }
 
-                        await this._marie.joyService.addAchievement(`Planted intent for ${path.basename(finalPath || fileName)}: "${intent}" ✨`, 15);
+                            await this._marie.joyService.addAchievement(`Planted intent for ${path.basename(finalPath || fileName)}: "${intent}" ✨`, 15);
+                        } catch (e) {
+                            console.error("[SidebarProvider] plantIntent error:", e);
+                        }
                         break;
                     }
                     case "insertCode": {
-                        const editor = vscode.window.activeTextEditor;
-                        if (editor) {
-                            editor.edit(editBuilder => {
-                                editBuilder.insert(editor.selection.active, data.value);
-                            });
+                        try {
+                            const editor = vscode.window.activeTextEditor;
+                            if (editor) {
+                                editor.edit(editBuilder => {
+                                    editBuilder.insert(editor.selection.active, String(data.value));
+                                });
+                            }
+                        } catch (e) {
+                            console.error("[SidebarProvider] insertCode error:", e);
                         }
                         break;
                     }
                     case "toolApprovalResponse": {
-                        const { requestId, approved } = data.value;
-                        this._marie.handleToolApproval(requestId, approved);
+                        try {
+                            const { requestId, approved } = (data.value || {}) as any;
+                            if (!requestId) throw new Error("Missing requestId for tool approval");
+                            this._marie.handleToolApproval(requestId, approved);
+                        } catch (e) {
+                            console.error("[SidebarProvider] toolApprovalResponse error:", e);
+                        }
                         break;
                     }
                     case "listSessions": {
@@ -321,47 +374,73 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                         break;
                     }
                     case "loadSession": {
-                        await this._marie.loadSession(data.value);
-                        await this.refreshSessionList();
-                        this._view?.webview.postMessage({
-                            type: 'onSessionLoaded',
-                            value: this._marie.getMessages()
-                        });
+                        try {
+                            await this._marie.loadSession(String(data.value));
+                            await this.refreshSessionList();
+                            this._view?.webview.postMessage({
+                                type: 'onSessionLoaded',
+                                value: this._marie.getMessages()
+                            });
+                        } catch (e) {
+                            console.error("[SidebarProvider] loadSession error:", e);
+                        }
                         break;
                     }
                     case "newSession": {
-                        await this._marie.createSession();
-                        await this.refreshSessionList();
-                        this._view?.webview.postMessage({ type: 'onSessionLoaded', value: [] });
+                        try {
+                            await this._marie.createSession();
+                            await this.refreshSessionList();
+                            this._view?.webview.postMessage({ type: 'onSessionLoaded', value: [] });
+                        } catch (e) {
+                            console.error("[SidebarProvider] newSession error:", e);
+                        }
                         break;
                     }
                     case "deleteSession": {
-                        await this._marie.deleteSession(data.value);
-                        await this.refreshSessionList();
-                        this._view?.webview.postMessage({
-                            type: 'onSessionLoaded',
-                            value: this._marie.getMessages()
-                        });
+                        try {
+                            await this._marie.deleteSession(String(data.value));
+                            await this.refreshSessionList();
+                            this._view?.webview.postMessage({
+                                type: 'onSessionLoaded',
+                                value: this._marie.getMessages()
+                            });
+                        } catch (e) {
+                            console.error("[SidebarProvider] deleteSession error:", e);
+                        }
                         break;
                     }
                     case "renameSession": {
-                        const { id, title } = data.value;
-                        await this._marie.renameSession(id, title);
-                        await this.refreshSessionList();
+                        try {
+                            const { id, title } = (data.value || {}) as any;
+                            if (id && title) {
+                                await this._marie.renameSession(id, title);
+                                await this.refreshSessionList();
+                            }
+                        } catch (e) {
+                            console.error("[SidebarProvider] renameSession error:", e);
+                        }
                         break;
                     }
                     case "togglePinSession": {
-                        await this._marie.togglePinSession(data.value);
-                        await this.refreshSessionList();
+                        try {
+                            await this._marie.togglePinSession(String(data.value));
+                            await this.refreshSessionList();
+                        } catch (e) {
+                            console.error("[SidebarProvider] togglePinSession error:", e);
+                        }
                         break;
                     }
                     case "requestRunState": {
-                        const run = this._marie.getCurrentRun();
-                        if (run) {
-                            this._view?.webview.postMessage({
-                                type: 'onRunState',
-                                value: run
-                            });
+                        try {
+                            const run = this._marie.getCurrentRun();
+                            if (run) {
+                                this._view?.webview.postMessage({
+                                    type: 'onRunState',
+                                    value: MarieSanitizer.sanitize(run)
+                                });
+                            }
+                        } catch (e) {
+                            console.error("[SidebarProvider] requestRunState error:", e);
                         }
                         break;
                     }

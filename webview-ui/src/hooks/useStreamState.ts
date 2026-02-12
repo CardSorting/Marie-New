@@ -40,10 +40,7 @@ export function useStreamState() {
     const [stream, setStream] = useState<StreamState>(createInitialStreamState());
 
     // --- Persistence ---
-    useEffect(() => {
-        const existing = vscode.getState<any>() || {};
-        vscode.setState({ ...existing, stream });
-    }, [stream]);
+    // MOVED to useMarie.ts to prevent competing setState calls and state erasure
 
     // --- Re-sync with Extension Host ---
     useEffect(() => {

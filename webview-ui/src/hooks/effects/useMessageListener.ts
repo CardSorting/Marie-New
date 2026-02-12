@@ -27,13 +27,14 @@ export interface MessageListenerProps {
  * @param props - Listener configuration
  */
 export function useMessageListener({ registry, context }: MessageListenerProps): void {
-    // Use a ref to always have access to the latest registry
+    // Use refs to avoid re-mounting the listener when context or registry changes
     const registryRef = useRef<HandlerRegistry>(registry);
+    const contextRef = useRef<HandlerContext>(context);
 
-    // Update ref when registry changes
     useEffect(() => {
         registryRef.current = registry;
-    }, [registry]);
+        contextRef.current = context;
+    }, [registry, context]);
 
     useEffect(() => {
         const handleMessage = (event: MessageEvent) => {
@@ -46,14 +47,15 @@ export function useMessageListener({ registry, context }: MessageListenerProps):
             const handler = registryRef.current[messageType];
 
             if (handler) {
-                handler(message, context);
-            } else {
-                // Unknown message type - could log for debugging
-                // console.warn(`Unknown message type received: ${messageType}`);
+                try {
+                    handler(message, contextRef.current);
+                } catch (err) {
+                    console.error(`[useMessageListener] Handler crashed for type "${messageType}":`, err);
+                }
             }
         };
 
         window.addEventListener('message', handleMessage);
         return () => window.removeEventListener('message', handleMessage);
-    }, [context]);
+    }, []); // Empty deps ensures listener is stable for the entire lifecycle
 }

@@ -57,21 +57,21 @@ export interface HandlerRegistry {
 
 /**
  * Creates a handler registry with all message handlers configured.
- * Progress update handler is created with refs for throttling.
+ * Handlers are provided with throttling refs where necessary.
  */
 export function createHandlerRegistry(
-    progressBufferRef: React.MutableRefObject<import('../../types').ProgressUpdatePayload | null>,
-    progressTimerRef: React.MutableRefObject<ReturnType<typeof setTimeout> | null>
+    throttled: import('./types').ThrottledHandlerConfig
 ): HandlerRegistry {
-    const handleOnProgressUpdate = createProgressUpdateHandler(progressBufferRef, progressTimerRef);
+    const handleOnProgressUpdate = createProgressUpdateHandler(throttled.bufferRef, throttled.timerRef);
 
     return {
         // Chat message handlers
+        // Throttled handlers receive the full throttled config via context
         onResponse: handleOnResponse as MessageHandlerFn,
-        onStreamUpdate: handleOnStreamUpdate as MessageHandlerFn,
+        onStreamUpdate: (val: any, ctx: HandlerContext) => handleOnStreamUpdate(val, { ...ctx, throttled }),
         onSessionLoaded: handleOnSessionLoaded as MessageHandlerFn,
         onToolCall: handleOnToolCall as MessageHandlerFn,
-        onToolDelta: handleOnToolDelta as MessageHandlerFn,
+        onToolDelta: (val: any, ctx: HandlerContext) => handleOnToolDelta(val, { ...ctx, throttled }),
 
         // Session/settings handlers
         onSettings: handleOnSettings as MessageHandlerFn,

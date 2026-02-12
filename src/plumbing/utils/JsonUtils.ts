@@ -139,8 +139,8 @@ export class JsonUtils {
         // We strip them to avoid regex confusion if they contain XML-like text
         contentToParse = contentToParse.replace(/<thought>[\s\S]*?<\/thought>/g, '');
 
-        // 1. Check for Llama 3 style tags first (more specific)
-        const llamaMatch = contentToParse.match(/<\|tool_call_begin\|>\s*([\w\.]+)(?::\d+)?(?:\s*<\|tool_call_arguments?_begin\|>)?\s*([\s\S]*?)(?:\s*<\|tool_call_end\|>|$)/);
+        // 1. Check for Llama 3 / DeepSeek style tags first (more specific)
+        const llamaMatch = contentToParse.match(/<(?:\|tool_call_begin\|>|\|tool_calls_section_begin\|>)\s*([\w\.]+)(?::\d+)?(?:\s*<\|tool_call_arguments?_begin\|>)?\s*([\s\S]*?)(?:\s*(?:<\|tool_call_end\|>|<\|tool_calls_section_end\|>)|$)/);
 
         if (llamaMatch && llamaMatch[2].trim()) {
             toolName = llamaMatch[1].replace(/^functions\./, '');

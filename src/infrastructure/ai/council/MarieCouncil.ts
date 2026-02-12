@@ -13,6 +13,7 @@ import { CouncilState } from "./CouncilState.js";
 import { CouncilConsensus } from "./CouncilConsensus.js";
 import { CouncilBrain } from "./CouncilBrain.js";
 import { CouncilMoods } from "./CouncilMoods.js";
+import { MarieStabilityMonitor } from "../core/MarieStabilityMonitor.js";
 import { AdvancedYOLOIntegration, ConvictionMomentum, StrategicAlignment } from "./AdvancedYOLOIntegration.js";
 import { EnhancedAgentCoordination } from "./EnhancedAgentCoordination.js";
 import { AgentSpecialization, TaskType } from "./AgentSpecialization.js";
@@ -247,6 +248,15 @@ export class MarieCouncil {
 
     public decayFlowIfStale() {
         const elapsed = Date.now() - this.state.lastToolTimestamp;
+
+        // HARDWARE STRESS DECAY
+        if (MarieStabilityMonitor.isHighPressure()) {
+            this.updateFlowState(-1); // Slow bleed of flow under pressure
+            if (this.moods.currentMood !== 'CAUTIOUS' && this.moods.currentMood !== 'FRICTION') {
+                this.moods.setMood('CAUTIOUS'); // Force caution when host is lagging
+            }
+        }
+
         if (elapsed > 120000) { // 2 mins
             this.updateFlowState(-1);
             this.state.lastToolTimestamp = Date.now();

@@ -17,6 +17,7 @@ export function activate(context: vscode.ExtensionContext) {
 
     // PLANETARY STABILITY: Pre-flight checks
     HealthService.checkDependencies().catch(e => console.error('Health Check failed', e));
+    MarieStabilityMonitor.start();
 
     const joyLogService = new JoyLogService(context);
     ContextArchiveService.init(context);
