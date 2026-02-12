@@ -93,8 +93,14 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
 
                         const isLast = globalIndex === safeMessages.length - 1;
                         const prevMsg = globalIndex > 0 ? safeMessages[globalIndex - 1] : null;
-                        const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && prevMsg.variant !== 'tool-call' && msg.variant !== 'tool-call');
+
+                        // Type narrowing for variant checking
+                        const isToolCall = (m: MessageType) => m.role === 'marie' && 'variant' in m && m.variant === 'tool-call';
+                        const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && !isToolCall(prevMsg) && !isToolCall(msg));
                         const activeStream = getActiveStream(isLast, msg.role);
+
+                        // Type narrowing for tool-call messages
+                        const isToolCallMsg = msg.role === 'marie' && 'variant' in msg && msg.variant === 'tool-call';
 
                         return (
                             <ErrorBoundary key={messageKey}>
@@ -102,10 +108,10 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
                                     role={msg.role}
                                     text={msg.text}
                                     timestamp={msg.timestamp}
-                                    variant={msg.variant}
-                                    toolName={msg.toolName}
-                                    toolInput={msg.toolInput}
-                                    diff={msg.diff}
+                                    variant={msg.role === 'marie' && 'variant' in msg ? msg.variant : undefined}
+                                    toolName={isToolCallMsg ? (msg as any).toolName : undefined}
+                                    toolInput={isToolCallMsg ? (msg as any).toolInput : undefined}
+                                    diff={isToolCallMsg ? (msg as any).diff : undefined}
                                     hideMetadata={hideMetadata}
                                     stream={activeStream}
                                 />

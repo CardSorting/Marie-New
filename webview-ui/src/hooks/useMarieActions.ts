@@ -241,6 +241,7 @@ export function useMarieActions(deps: ActionDeps) {
         fetchModels,
         handleApprovalRespond,
         showToast,
+        triggerSparkles,
     }), [
         sendMessage,
         handleStop,
@@ -256,6 +257,7 @@ export function useMarieActions(deps: ActionDeps) {
         fetchModels,
         handleApprovalRespond,
         showToast,
+        triggerSparkles,
     ]);
 
     return actions;

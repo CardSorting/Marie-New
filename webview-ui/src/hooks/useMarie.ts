@@ -170,8 +170,14 @@ export function useMarie() {
         };
     }, [chat.state.messages, chat.state.settings, chat.state.sessions, chat.state.currentSessionId, stream.state]);
 
-    // Compose handler context
-    const context = useHandlerContext(chat.setters, actions, chat.state.currentSessionId);
+    // Compose handler context - combine all setters to match MarieSetters type
+    const allSetters = {
+        ...chat.setters,
+        ...garden.setters,
+        ...stream.setters,
+        ...ui.setters,
+    };
+    const context = useHandlerContext(allSetters as any, actions, chat.state.currentSessionId);
 
     // Message effects (VS Code integration)
     // Cast to MarieSetters to help TypeScript with type inference from spread operators
