@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import type { MarieStatus, MessageType } from '../types';
 
 /**
- * Simplified scroll hook focused on smoothness and performance.
- * No visual progress indicators - just smooth message scrolling.
+ * Smooth scroll strategy - respects user position, no forced snap.
+ * Only auto-scrolls if user is already at bottom.
  */
 export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
     const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -13,72 +13,64 @@ export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
     const [showScrollButton, setShowScrollButton] = useState(false);
     const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
 
-    // IntersectionObserver for bottom tracking
-    useEffect(() => {
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                isAtBottomRef.current = entry.isIntersecting;
-                if (entry.isIntersecting) {
-                    setHasUnreadMessages(false);
-                    setShowScrollButton(false);
-                }
-            },
-            { root: messagesListRef.current, threshold: 0.1, rootMargin: '0px 0px 50px 0px' }
-        );
-
-        if (messagesEndRef.current) {
-            observer.observe(messagesEndRef.current);
-        }
-
-        return () => observer.disconnect();
+    // Check if user is at bottom (within 20px tolerance)
+    const checkIsAtBottom = useCallback(() => {
+        if (!messagesListRef.current) return true;
+        const { scrollTop, scrollHeight, clientHeight } = messagesListRef.current;
+        return scrollHeight - scrollTop - clientHeight < 20;
     }, []);
 
+    // Scroll to bottom with smooth animation
     const scrollToBottom = useCallback((smooth = true) => {
         if (!messagesEndRef.current) return;
 
-        requestAnimationFrame(() => {
-            messagesEndRef.current?.scrollIntoView({
-                behavior: smooth ? 'smooth' : 'auto',
-                block: 'end'
-            });
-            setHasUnreadMessages(false);
-            isAtBottomRef.current = true;
+        messagesEndRef.current.scrollIntoView({
+            behavior: smooth ? 'smooth' : 'auto',
+            block: 'end'
         });
+        setHasUnreadMessages(false);
+        isAtBottomRef.current = true;
+        setShowScrollButton(false);
     }, []);
 
+    // Handle scroll events - update button visibility
     const handleScroll = useCallback(() => {
-        if (!messagesListRef.current) return;
-        const { scrollTop, scrollHeight, clientHeight } = messagesListRef.current;
-        const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+        const atBottom = checkIsAtBottom();
+        isAtBottomRef.current = atBottom;
+        setShowScrollButton(!atBottom);
 
-        // Show button when scrolled up (100px threshold)
-        const isNearBottom = distanceFromBottom < 100;
-        setShowScrollButton(!isNearBottom && !isAtBottomRef.current);
-    }, []);
+        if (atBottom) {
+            setHasUnreadMessages(false);
+        }
+    }, [checkIsAtBottom]);
 
-    // Auto-scroll on new messages
+    // Auto-scroll logic - only if user is at bottom
     useEffect(() => {
         const messageCountChanged = messages.length !== lastMessageCountRef.current;
         lastMessageCountRef.current = messages.length;
 
-        let shouldScroll = isAtBottomRef.current;
-
-        // Magnetic Snap: within 150px of bottom
-        if (!shouldScroll && messagesListRef.current) {
-            const { scrollTop, scrollHeight, clientHeight } = messagesListRef.current;
-            if (scrollHeight - scrollTop - clientHeight < 150) {
-                shouldScroll = true;
-            }
+        // Only auto-scroll if user is already at bottom
+        if (isAtBottomRef.current) {
+            // Small delay to let content render, then smooth scroll
+            const timeout = setTimeout(() => {
+                scrollToBottom(true);
+            }, 50);
+            return () => clearTimeout(timeout);
         }
 
-        if (shouldScroll) {
-            // Instant during streaming, smooth after
-            const useSmooth = marieStatus === 'idle' && !messageCountChanged;
-            scrollToBottom(useSmooth);
-        } else if (messageCountChanged) {
+        // User is scrolled up and new message arrived
+        if (messageCountChanged) {
             setHasUnreadMessages(true);
+            setShowScrollButton(true);
         }
-    }, [messages, marieStatus, scrollToBottom]);
+    }, [messages, scrollToBottom]);
+
+    // Update bottom status when marie status changes (streaming complete)
+    useEffect(() => {
+        if (marieStatus === 'idle' && isAtBottomRef.current) {
+            scrollToBottom(true);
+        }
+    }, [marieStatus, scrollToBottom]);
 
     return {
         messagesEndRef,
