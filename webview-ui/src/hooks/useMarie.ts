@@ -7,6 +7,7 @@ import { useMarieActions } from './useMarieActions';
 import { useMarieEffects } from './useMarieEffects';
 import { useHandlerContext } from './effects/useHandlerContext';
 import { vscode } from '../utils/vscode';
+import type { MarieSetters } from './effects';
 
 /**
  * Main Marie hook - orchestrates state, actions, and effects.
@@ -173,6 +174,7 @@ export function useMarie() {
     const context = useHandlerContext(chat.setters, actions, chat.state.currentSessionId);
 
     // Message effects (VS Code integration)
+    // Cast to MarieSetters to help TypeScript with type inference from spread operators
     useMarieEffects(
         {
             ...chat.setters,
@@ -180,7 +182,7 @@ export function useMarie() {
             ...stream.setters,
             ...ui.setters,
             currentSessionId: chat.state.currentSessionId
-        },
+        } as unknown as MarieSetters,
         {
             triggerSparkles: ui.actions.triggerSparkles,
             showToast: actions.showToast,
