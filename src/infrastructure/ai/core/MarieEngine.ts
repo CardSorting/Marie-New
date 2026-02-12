@@ -18,6 +18,7 @@ import { MarieToolMender } from "./MarieToolMender.js";
 import { MarieDirectiveService } from "./MarieDirectiveService.js";
 import { MariePulseService } from "./MariePulseService.js";
 import { MarieStabilityMonitor } from "./MarieStabilityMonitor.js";
+import { ReasoningBudget, SchemaValidators } from "./ReasoningBudget.js";
 
 /**
  * Entry point for the AI Engine. Thin orchestrator of modular units.
@@ -32,6 +33,7 @@ export class MarieEngine {
     private toolMender: MarieToolMender;
     private directiveService: MarieDirectiveService;
     private pulseService: MariePulseService | undefined;
+    private reasoningBudget: ReasoningBudget;
     private toolCallCounter: number = 0;
     private lastFailedFile: string | undefined;
     private contentBuffer: string = "";
@@ -64,6 +66,7 @@ export class MarieEngine {
             iso9001,
             yolo
         );
+        this.reasoningBudget = new ReasoningBudget();
     }
 
     public async chatLoop(
@@ -127,6 +130,10 @@ export class MarieEngine {
         if (depth > 15) {
             throw new Error("Extreme Stability Alert: Maximum chatLoop depth reached. Possible infinite reasoning loop detected.");
         }
+
+        // REASONING BUDGET: Reset at start of each turn to prevent infinite growth
+        tracker.resetReasoningBudget();
+
         this.lockManager = new MarieLockManager(tracker);
         const dispatcher = new MarieEventDispatcher(tracker);
         MarieStabilityMonitor.start();

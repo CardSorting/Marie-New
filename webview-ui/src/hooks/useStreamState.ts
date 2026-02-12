@@ -69,8 +69,20 @@ export function useStreamState() {
         setStream(prev => ({ ...prev, toolCount: resolveSetStateAction(val, prev.toolCount) }));
     }, []);
 
+    // REASONING BUFFER CAP: Circular buffer to prevent infinite growth
     const setReasoning = useCallback((val: SetStateAction<string>) => {
-        setStream(prev => ({ ...prev, reasoning: resolveSetStateAction(val, prev.reasoning) }));
+        setStream(prev => {
+            const newValue = resolveSetStateAction(val, prev.reasoning);
+            // Cap at 10,000 characters - keep last portion with indicator
+            const MAX_REASONING_LENGTH = 10000;
+            if (newValue.length > MAX_REASONING_LENGTH) {
+                return {
+                    ...prev,
+                    reasoning: '... [buffer truncated] ...\n' + newValue.slice(-MAX_REASONING_LENGTH + 30)
+                };
+            }
+            return { ...prev, reasoning: newValue };
+        });
     }, []);
 
     const setCurrentStepLabel = useCallback((val: SetStateAction<string>) => {

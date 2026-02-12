@@ -2,10 +2,33 @@ import { MarieCallbacks, MarieStreamEvent, RunTelemetry, ObjectiveStatus, Progre
 import { MarieSanitizer } from "./MarieSanitizer.js";
 
 export class MarieProgressTracker {
+    // REASONING BUDGET: Prevent infinite reasoning growth
+    private reasoningEventCount: number = 0;
+    private reasoningCharCount: number = 0;
+    private static readonly MAX_REASONING_EVENTS_PER_TURN = 10;
+    private static readonly MAX_REASONING_CHARS_PER_TURN = 5000;
+
     constructor(
         private callbacks: MarieCallbacks | undefined,
         private run: RunTelemetry
     ) { }
+
+    /**
+     * Resets reasoning budget for new engine turn.
+     * Call this at the start of each chatLoop iteration.
+     */
+    public resetReasoningBudget(): void {
+        this.reasoningEventCount = 0;
+        this.reasoningCharCount = 0;
+    }
+
+    /**
+     * Checks if reasoning budget is exhausted.
+     */
+    public isReasoningBudgetExhausted(): boolean {
+        return this.reasoningEventCount >= MarieProgressTracker.MAX_REASONING_EVENTS_PER_TURN ||
+            this.reasoningCharCount >= MarieProgressTracker.MAX_REASONING_CHARS_PER_TURN;
+    }
 
     public getRun(): RunTelemetry {
         return this.run;
@@ -13,6 +36,28 @@ export class MarieProgressTracker {
 
     public emitEvent(event: MarieStreamEvent) {
         if (this.shouldDropEvent(event)) return;
+
+        // REASONING BUDGET ENFORCEMENT
+        if (event.type === 'reasoning') {
+            // Check if budget is exhausted
+            if (this.isReasoningBudgetExhausted()) {
+                // Silently drop excess reasoning events
+                return;
+            }
+
+            // Track reasoning consumption
+            this.reasoningEventCount++;
+            const textLength = (event as any).text?.length || 0;
+            this.reasoningCharCount += textLength;
+
+            // If this event would exceed char limit, truncate it
+            const remainingChars = MarieProgressTracker.MAX_REASONING_CHARS_PER_TURN - this.reasoningCharCount;
+            if (remainingChars < 0 && (event as any).text) {
+                (event as any).text = (event as any).text.substring(0, Math.max(0, (event as any).text.length + remainingChars)) + '... [truncated]';
+                this.reasoningCharCount = MarieProgressTracker.MAX_REASONING_CHARS_PER_TURN;
+            }
+        }
+
         const sanitizedEvent = MarieSanitizer.sanitize(event);
         this.callbacks?.onEvent?.(sanitizedEvent);
     }

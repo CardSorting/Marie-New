@@ -71,7 +71,6 @@ export const LiveActivityArea = React.memo<LiveActivityAreaProps>(function LiveA
     achievements,
     passHistory,
     gardenMetrics,
-    onToggleDetails,
     onApprovalRespond
 }: LiveActivityAreaProps) {
     const { activityAreaRef } = useActivityResize();
@@ -123,16 +122,7 @@ export const LiveActivityArea = React.memo<LiveActivityAreaProps>(function LiveA
                         )}
                     </div>
 
-                    <div className="status-actions">
-                        {(progressObjectives.length > 0 || reasoning) && (
-                            <button
-                                className="details-toggle-btn"
-                                onClick={onToggleDetails}
-                            >
-                                {showProgressDetails ? 'Close Details' : 'View Details'}
-                            </button>
-                        )}
-                    </div>
+                    {/* View Details button removed - was causing UI issues with large reasoning content */}
                 </div>
             )}
 
