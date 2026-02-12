@@ -133,6 +133,70 @@ export function useStreamState() {
         setStream(prev => ({ ...prev, passFocus: resolveSetStateAction(val, prev.passFocus) }));
     }, []);
 
+    const resetStreamState = useCallback(() => {
+        setStream({
+            streamStage: 'idle',
+            streamStartedAt: null,
+            stepCount: 0,
+            toolCount: 0,
+            reasoning: '',
+            currentStepLabel: '',
+            tokenUsage: null,
+            progressObjectives: [],
+            activeObjectiveId: undefined,
+            completionPercent: 0,
+            progressContext: '',
+            checkpoint: null,
+            runError: null,
+            activeFilePath: undefined,
+            currentPass: undefined,
+            totalPasses: undefined,
+            passFocus: undefined,
+        });
+    }, []);
+
+    // PHASE 6: Atomic Webview Reset - Specialized reset for session transitions
+    // Clears reasoning, progress rails, and checkpoints instantly on switch
+    const atomicResetStream = useCallback(() => {
+        // Immediately clear all volatile stream state
+        setStream({
+            streamStage: 'idle',
+            streamStartedAt: null,
+            stepCount: 0,
+            toolCount: 0,
+            reasoning: '',
+            currentStepLabel: '',
+            tokenUsage: null,
+            progressObjectives: [],
+            activeObjectiveId: undefined,
+            completionPercent: 0,
+            progressContext: '',
+            checkpoint: null,
+            runError: null,
+            activeFilePath: undefined,
+            currentPass: undefined,
+            totalPasses: undefined,
+            passFocus: undefined,
+        });
+
+        // PHASE 6: Also clear persisted VS Code state to prevent stale data on reload
+        // This ensures a clean slate when switching sessions
+        try {
+            const vscode = (window as any).acquireVsCodeApi?.();
+            if (vscode?.setState) {
+                // Clear only stream-related persisted state, preserve other settings
+                const current = vscode.getState?.() || {};
+                vscode.setState({
+                    ...current,
+                    stream: undefined,
+                    _lastSessionReset: Date.now()
+                });
+            }
+        } catch (e) {
+            console.warn('[useStreamState] Failed to clear persisted state:', e);
+        }
+    }, []);
+
     // --- Computed setters object for effects ---
     const setters = useMemo(() => ({
         setStreamStage,
@@ -152,6 +216,8 @@ export function useStreamState() {
         setCurrentPass,
         setTotalPasses,
         setPassFocus,
+        resetStreamState,
+        atomicResetStream,
     }), [
         setStreamStage,
         setStreamStartedAt,
@@ -170,6 +236,8 @@ export function useStreamState() {
         setCurrentPass,
         setTotalPasses,
         setPassFocus,
+        resetStreamState,
+        atomicResetStream,
     ]);
 
     // --- State output for components ---

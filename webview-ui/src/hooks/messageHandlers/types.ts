@@ -70,6 +70,14 @@ export interface HandlerContext {
     setAvailableModels: StateSetter<{ id: string; name: string }[]>;
     setIsLoadingModels: StateSetter<boolean>;
 
+    // UI state setters
+    setIsClearModalOpen: StateSetter<boolean>;
+    setIsSettingsOpen: StateSetter<boolean>;
+    setIsSessionListOpen: StateSetter<boolean>;
+    setIsVitalityOpen: StateSetter<boolean>;
+    setShowSparkles: StateSetter<boolean>;
+    setShowProgressDetails: StateSetter<boolean>;
+
     // Actions
     triggerSparkles: () => void;
     showToast: (message: string) => void;
@@ -77,6 +85,8 @@ export interface HandlerContext {
 
     // Utilities
     getCurrentTime: () => string;
+    currentSessionId: string | null;
+    resetStreamState: () => void;
 }
 
 /**

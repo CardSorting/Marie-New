@@ -156,6 +156,8 @@ export interface RunTelemetry {
     passHistory?: Array<{ pass: number, summary: string, reflection: string }>;
     metrics?: { cherishedFiles: string[], releasedDebtCount: number };
     heuristicFixes?: string[];
+    // PHASE 6: Store originating session ID for deep session fencing
+    originatingSessionId?: string;
     councilSnapshot?: {
         strategy: string;
         mood: string;
@@ -173,9 +175,10 @@ export interface RunTelemetry {
 }
 
 export interface MarieCallbacks {
-    onStream?: (chunk: string) => void;
-    onTool?: (tool: { name: string, input: any, diff?: { old: string, new: string } }) => void;
-    onToolDelta?: (delta: { name: string, inputDelta: string }) => void;
+    // PHASE 6: Added originatingSessionId for deep session fencing
+    onStream?: (chunk: string, runId?: string, originatingSessionId?: string) => void;
+    onTool?: (tool: { name: string, input: any, diff?: { old: string, new: string } }, runId?: string, originatingSessionId?: string) => void;
+    onToolDelta?: (delta: { name: string, inputDelta: string }, runId?: string, originatingSessionId?: string) => void;
     onEvent?: (event: MarieStreamEvent) => void;
 }
 

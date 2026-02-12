@@ -34,7 +34,8 @@ export type CompleteHandlerContext = HandlerContext;
  */
 export function useHandlerContext(
     setters: MarieSetters,
-    actions: MarieActions
+    actions: MarieActions,
+    currentSessionId: string | null
 ): CompleteHandlerContext {
     // Utility function for timestamps - stable reference
     const getCurrentTime = useCallback(() => {
@@ -45,8 +46,9 @@ export function useHandlerContext(
     const handlerContext: HandlerContext = useMemo(() => ({
         ...setters,
         ...actions,
-        getCurrentTime
-    }), [setters, actions, getCurrentTime]);
+        getCurrentTime,
+        currentSessionId
+    }), [setters, actions, getCurrentTime, currentSessionId]);
 
     return handlerContext;
 }

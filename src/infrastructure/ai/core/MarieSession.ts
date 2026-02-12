@@ -27,118 +27,149 @@ export class MarieSession {
         comboPeak?: number;
         moodHistory?: string[];
     }): AsyncGenerator<AIStreamEvent> {
-        const managedMessages = await ContextManager.manage(messages, this.provider, councilSnapshot);
-
-        if (managedMessages !== messages) {
-            messages.length = 0;
-            for (const msg of managedMessages) {
-                messages.push(msg);
-            }
-        }
-
-        const params = {
-            model: ConfigService.getModel(),
-            max_tokens: 2048,
-            messages: managedMessages,
-            system: SYSTEM_PROMPT,
-        } as any;
-
-        const eventQueue: AIStreamEvent[] = [];
-        let resolver: ((value: any) => void) | null = null;
-
-        const onAbort = () => {
-            if (resolver) {
-                resolver({ done: true, value: undefined });
-                resolver = null;
-            }
-        };
-        signal?.addEventListener('abort', onAbort);
-
-        let streamPromise: Promise<any> | null = null;
-        let attempts = 0;
-        const maxAttempts = 3;
-
-        while (attempts < maxAttempts) {
-            try {
-                streamPromise = this.provider.createMessageStream(params, (event) => {
-                    eventQueue.push(event);
-                    if (resolver) {
-                        resolver({ value: eventQueue.shift(), done: false });
-                        resolver = null;
-                    }
-                }, signal);
-                break;
-            } catch (e: any) {
-                attempts++;
-                const isRetryable = e.status === 429 || e.status >= 500 || e.message?.includes('rate limit');
-
-                if (isRetryable && attempts < maxAttempts && this.providerFactory) {
-                    const currentType = ConfigService.getAiProvider();
-                    const failoverType = currentType === 'anthropic' ? 'openrouter' : (currentType === 'openrouter' ? 'cerebras' : 'anthropic');
-
-                    console.warn(`[SpectralFailover] Attempt ${attempts} failed for ${currentType}. Switching to ${failoverType}.`);
-                    this.tracker?.emitEvent({
-                        type: 'reasoning',
-                        runId: this.tracker.getRun().runId,
-                        text: `🔄 SPECTRAL FAILOVER: ${currentType} is struggling. Switching to ${failoverType} mid-turn...`,
-                        elapsedMs: this.tracker.elapsedMs()
-                    } as any);
-
-                    this.provider = this.providerFactory(failoverType);
-                    continue;
-                }
-                throw e;
-            }
-        }
-
-        if (!streamPromise) throw new Error("Failed to initialize AI stream.");
+        // PHASE 6: Generator Disposal Grace - Snapshot messages before modification
+        // This ensures we can restore to a consistent state if aborted mid-run
+        const messagesSnapshot = messages.map(m => ({ ...m }));
+        let messagesModified = false;
 
         try {
-            while (true) {
-                if (signal?.aborted) break;
+            const managedMessages = await ContextManager.manage(messages, this.provider, councilSnapshot);
 
-                if (eventQueue.length > 0) {
-                    const event = eventQueue.shift()!;
-                    yield event;
-                } else {
-                    const result: any = await Promise.race([
-                        streamPromise.then(() => ({ done: true })),
-                        new Promise(r => resolver = r)
-                    ]);
+            if (managedMessages !== messages) {
+                messages.length = 0;
+                for (const msg of managedMessages) {
+                    messages.push(msg);
+                }
+                messagesModified = true;
+            }
 
-                    if (result.done) {
-                        while (eventQueue.length > 0) {
-                            const event = eventQueue.shift()!;
-                            yield event;
+            const params = {
+                model: ConfigService.getModel(),
+                max_tokens: 2048,
+                messages: managedMessages,
+                system: SYSTEM_PROMPT,
+            } as any;
+
+            const eventQueue: AIStreamEvent[] = [];
+            let resolver: ((value: any) => void) | null = null;
+
+            const onAbort = () => {
+                if (resolver) {
+                    resolver({ done: true, value: undefined });
+                    resolver = null;
+                }
+            };
+            signal?.addEventListener('abort', onAbort);
+
+            let streamPromise: Promise<any> | null = null;
+            let attempts = 0;
+            const maxAttempts = 3;
+
+            while (attempts < maxAttempts) {
+                try {
+                    streamPromise = this.provider.createMessageStream(params, (event) => {
+                        eventQueue.push(event);
+                        if (resolver) {
+                            resolver({ value: eventQueue.shift(), done: false });
+                            resolver = null;
                         }
-                        break;
-                    }
+                    }, signal);
+                    break;
+                } catch (e: any) {
+                    attempts++;
+                    const isRetryable = e.status === 429 || e.status >= 500 || e.message?.includes('rate limit');
 
-                    yield result.value;
+                    if (isRetryable && attempts < maxAttempts && this.providerFactory) {
+                        const currentType = ConfigService.getAiProvider();
+                        const failoverType = currentType === 'anthropic' ? 'openrouter' : (currentType === 'openrouter' ? 'cerebras' : 'anthropic');
+
+                        console.warn(`[SpectralFailover] Attempt ${attempts} failed for ${currentType}. Switching to ${failoverType}.`);
+                        this.tracker?.emitEvent({
+                            type: 'reasoning',
+                            runId: this.tracker.getRun().runId,
+                            text: `🔄 SPECTRAL FAILOVER: ${currentType} is struggling. Switching to ${failoverType} mid-turn...`,
+                            elapsedMs: this.tracker.elapsedMs()
+                        } as any);
+
+                        this.provider = this.providerFactory(failoverType);
+                        continue;
+                    }
+                    throw e;
                 }
             }
-        } finally {
-            signal?.removeEventListener('abort', onAbort);
-        }
 
-        const response = await streamPromise;
-        let finalContent: any = response.content;
+            if (!streamPromise) throw new Error("Failed to initialize AI stream.");
 
-        if (response.tool_uses && response.tool_uses.length > 0) {
-            const blocks: any[] = [];
-            if (Array.isArray(response.content)) {
-                blocks.push(...response.content);
-            } else if (response.content) {
-                blocks.push({ type: 'text', text: response.content });
+            try {
+                while (true) {
+                    if (signal?.aborted) break;
+
+                    if (eventQueue.length > 0) {
+                        const event = eventQueue.shift()!;
+                        yield event;
+                    } else {
+                        const result: any = await Promise.race([
+                            streamPromise.then(() => ({ done: true })),
+                            new Promise(r => resolver = r)
+                        ]);
+
+                        if (result.done) {
+                            while (eventQueue.length > 0) {
+                                const event = eventQueue.shift()!;
+                                yield event;
+                            }
+                            break;
+                        }
+
+                        yield result.value;
+                    }
+                }
+            } finally {
+                signal?.removeEventListener('abort', onAbort);
             }
-            for (const tool of response.tool_uses) {
-                blocks.push({ type: 'tool_use', ...tool });
-            }
-            finalContent = blocks;
-        }
 
-        messages.push({ role: "assistant", content: finalContent });
-        await this.saveHistory(this.tracker?.getRun());
+            const response = await streamPromise;
+            let finalContent: any = response.content;
+
+            if (response.tool_uses && response.tool_uses.length > 0) {
+                const blocks: any[] = [];
+                if (Array.isArray(response.content)) {
+                    blocks.push(...response.content);
+                } else if (response.content) {
+                    blocks.push({ type: 'text', text: response.content });
+                }
+                for (const tool of response.tool_uses) {
+                    blocks.push({ type: 'tool_use', ...tool });
+                }
+                finalContent = blocks;
+            }
+
+            if (signal?.aborted) {
+                console.warn("[MarieSession] Execution aborted. History will NOT be updated for this turn.");
+                // PHASE 6: Generator Disposal Grace - Restore messages to consistent state
+                if (messagesModified) {
+                    console.warn("[MarieSession] Restoring messages array to pre-run state due to abort.");
+                    messages.length = 0;
+                    for (const msg of messagesSnapshot) {
+                        messages.push(msg);
+                    }
+                }
+                return;
+            }
+
+            messages.push({ role: "assistant", content: finalContent });
+            await this.saveHistory(this.tracker?.getRun());
+        } catch (error) {
+            // PHASE 6: Generator Disposal Grace - Restore messages on any error
+            if (messagesModified) {
+                console.warn("[MarieSession] Restoring messages array to pre-run state due to error:", error);
+                messages.length = 0;
+                for (const msg of messagesSnapshot) {
+                    messages.push(msg);
+                }
+            }
+            throw error;
+        }
     }
 
     /**

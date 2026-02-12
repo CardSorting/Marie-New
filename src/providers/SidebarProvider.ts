@@ -171,27 +171,41 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                         }
 
                         try {
+                            // PHASE 6: Deep Session Fencing - Capture session context for all callbacks
+                            const activeSessionIdAtStart = this._marie.getCurrentSessionId();
+                            const currentRunRef = { runId: '' };
+
                             const response = await this._marie.handleMessage(String(data.value), {
-                                onStream: (chunk) => {
+                                onStream: (chunk, runId, originatingSessionId) => {
                                     webviewView.webview.postMessage({
                                         type: 'onStreamUpdate',
-                                        value: chunk
+                                        value: chunk,
+                                        sessionId: originatingSessionId || activeSessionIdAtStart,
+                                        runId: runId
                                     });
                                 },
-                                onTool: (tool) => {
+                                onTool: (tool, runId, originatingSessionId) => {
                                     webviewView.webview.postMessage({
                                         type: 'onToolCall',
-                                        value: MarieSanitizer.sanitize(tool)
+                                        value: MarieSanitizer.sanitize(tool),
+                                        sessionId: originatingSessionId || activeSessionIdAtStart,
+                                        runId: runId
                                     });
                                 },
                                 onEvent: (event) => {
                                     // Forward structured runtime events to the webview
                                     try {
                                         const sanitizedEvent = MarieSanitizer.sanitize(event);
+                                        // PHASE 6: Deep Session Fencing - Attach session context to all events
+                                        const sessionId = (event as any).originatingSessionId || activeSessionIdAtStart;
+
                                         if (event.type === 'run_started') {
+                                            currentRunRef.runId = event.runId;
                                             webviewView.webview.postMessage({
                                                 type: 'onRunStart',
-                                                value: { runId: event.runId, timestamp: event.startedAt }
+                                                value: { runId: event.runId, timestamp: event.startedAt },
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'run_completed') {
                                             webviewView.webview.postMessage({
@@ -202,52 +216,72 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                                                     steps: event.steps,
                                                     tools: event.tools,
                                                     usage: event.usage,
-                                                }
+                                                },
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'stage') {
                                             webviewView.webview.postMessage({
                                                 type: 'onStageChange',
-                                                value: { stage: event.stage, label: event.label }
+                                                value: { stage: event.stage, label: event.label },
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'step') {
                                             webviewView.webview.postMessage({
                                                 type: 'onStepUpdate',
-                                                value: { step: event.step, label: event.label }
+                                                value: { step: event.step, label: event.label },
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'reasoning') {
                                             webviewView.webview.postMessage({
                                                 type: 'onReasoningUpdate',
-                                                value: event.text
+                                                value: event.text,
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'usage') {
                                             webviewView.webview.postMessage({
                                                 type: 'onUsageUpdate',
-                                                value: event.usage
+                                                value: event.usage,
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'progress_update') {
                                             webviewView.webview.postMessage({
                                                 type: 'onProgressUpdate',
-                                                value: sanitizedEvent
+                                                value: sanitizedEvent,
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'checkpoint') {
                                             webviewView.webview.postMessage({
                                                 type: 'onCheckpointState',
-                                                value: sanitizedEvent
+                                                value: sanitizedEvent,
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'tool_delta') {
                                             webviewView.webview.postMessage({
                                                 type: 'onToolDelta',
-                                                value: { name: event.name, inputDelta: event.inputDelta }
+                                                value: { name: event.name, inputDelta: event.inputDelta },
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'run_error') {
                                             webviewView.webview.postMessage({
                                                 type: 'onRunError',
-                                                value: sanitizedEvent
+                                                value: sanitizedEvent,
+                                                sessionId: sessionId,
+                                                runId: event.runId
                                             });
                                         } else if (event.type === 'approval_request') {
                                             webviewView.webview.postMessage({
                                                 type: 'onApprovalRequest',
-                                                value: sanitizedEvent
+                                                value: sanitizedEvent,
+                                                sessionId: sessionId,
+                                                runId: currentRunRef.runId
                                             });
                                         }
                                     } catch (eventErr) {
@@ -257,7 +291,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                             })
                             webviewView.webview.postMessage({
                                 type: 'onResponse',
-                                value: typeof response === 'string' ? response : MarieSanitizer.sanitize(response)
+                                value: typeof response === 'string' ? response : MarieSanitizer.sanitize(response),
+                                sessionId: activeSessionIdAtStart
                             })
                         } catch (msgErr) {
                             console.error("[SidebarProvider] Error in handleMessage:", msgErr);
@@ -375,11 +410,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                     }
                     case "loadSession": {
                         try {
-                            await this._marie.loadSession(String(data.value));
+                            const newSessionId = String(data.value);
+                            await this._marie.loadSession(newSessionId);
                             await this.refreshSessionList();
                             this._view?.webview.postMessage({
                                 type: 'onSessionLoaded',
-                                value: this._marie.getMessages()
+                                value: this._marie.getMessages(),
+                                sessionId: newSessionId
                             });
                         } catch (e) {
                             console.error("[SidebarProvider] loadSession error:", e);
@@ -388,9 +425,13 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                     }
                     case "newSession": {
                         try {
-                            await this._marie.createSession();
+                            const newSessionId = await this._marie.createSession();
                             await this.refreshSessionList();
-                            this._view?.webview.postMessage({ type: 'onSessionLoaded', value: [] });
+                            this._view?.webview.postMessage({
+                                type: 'onSessionLoaded',
+                                value: [],
+                                sessionId: newSessionId
+                            });
                         } catch (e) {
                             console.error("[SidebarProvider] newSession error:", e);
                         }
@@ -402,7 +443,8 @@ export class SidebarProvider implements vscode.WebviewViewProvider, vscode.Dispo
                             await this.refreshSessionList();
                             this._view?.webview.postMessage({
                                 type: 'onSessionLoaded',
-                                value: this._marie.getMessages()
+                                value: this._marie.getMessages(),
+                                sessionId: this._marie.getCurrentSessionId()
                             });
                         } catch (e) {
                             console.error("[SidebarProvider] deleteSession error:", e);

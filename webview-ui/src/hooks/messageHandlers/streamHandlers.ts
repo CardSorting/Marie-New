@@ -56,9 +56,18 @@ interface CheckpointStateMessage {
  * Resets all stream-related state for a new run.
  */
 export function handleOnRunStart(
-    message: RunStartMessage,
+    message: RunStartMessage & { sessionId?: string },
     ctx: HandlerContext
 ): void {
+    // PHASE 6: Deep Session Investigation - Session guard for stream handlers
+    const { currentSessionId } = ctx;
+    const messageSessionId = message.sessionId;
+
+    if (messageSessionId && messageSessionId !== currentSessionId) {
+        console.warn(`[streamHandlers] Ignored run start from stale session: ${messageSessionId}`);
+        return;
+    }
+
     const {
         setStreamStartedAt,
         setStreamStage,
@@ -113,9 +122,18 @@ export function handleOnRunStart(
  * Finalizes stream state with final metrics.
  */
 export function handleOnRunComplete(
-    message: RunCompleteMessage,
+    message: RunCompleteMessage & { sessionId?: string },
     ctx: HandlerContext
 ): void {
+    // PHASE 6: Deep Session Investigation - Session guard for stream handlers
+    const { currentSessionId } = ctx;
+    const messageSessionId = message.sessionId;
+
+    if (messageSessionId && messageSessionId !== currentSessionId) {
+        console.warn(`[streamHandlers] Ignored run complete from stale session: ${messageSessionId}`);
+        return;
+    }
+
     const { setStreamStage, setCurrentStepLabel, setStepCount, setToolCount, setTokenUsage } = ctx;
 
     setStreamStage('done');
@@ -137,9 +155,18 @@ export function handleOnRunComplete(
  * Updates the current stream stage and optional label.
  */
 export function handleOnStageChange(
-    message: StageChangeMessage,
+    message: StageChangeMessage & { sessionId?: string },
     ctx: HandlerContext
 ): void {
+    // PHASE 6: Deep Session Investigation - Session guard for stream handlers
+    const { currentSessionId } = ctx;
+    const messageSessionId = message.sessionId;
+
+    if (messageSessionId && messageSessionId !== currentSessionId) {
+        console.warn(`[streamHandlers] Ignored stage change from stale session: ${messageSessionId}`);
+        return;
+    }
+
     const { setStreamStage, setCurrentStepLabel } = ctx;
 
     setStreamStage(message.value.stage as StreamStage);
@@ -167,9 +194,18 @@ export function handleOnStepUpdate(
  * Appends reasoning text to the current reasoning buffer.
  */
 export function handleOnReasoningUpdate(
-    message: ReasoningUpdateMessage,
+    message: ReasoningUpdateMessage & { sessionId?: string },
     ctx: HandlerContext
 ): void {
+    // PHASE 6: Deep Session Investigation - Session guard for stream handlers
+    const { currentSessionId } = ctx;
+    const messageSessionId = message.sessionId;
+
+    if (messageSessionId && messageSessionId !== currentSessionId) {
+        console.warn(`[streamHandlers] Ignored reasoning from stale session: ${messageSessionId}`);
+        return;
+    }
+
     const { setReasoning } = ctx;
 
     setReasoning((prev: string) => prev + message.value);
@@ -193,9 +229,18 @@ export function handleOnUsageUpdate(
  * Sets error state and cleans up any dangling tool call messages.
  */
 export function handleOnRunError(
-    message: RunErrorMessage,
+    message: RunErrorMessage & { sessionId?: string },
     ctx: HandlerContext
 ): void {
+    // PHASE 6: Deep Session Investigation - Session guard for stream handlers
+    const { currentSessionId } = ctx;
+    const messageSessionId = message.sessionId;
+
+    if (messageSessionId && messageSessionId !== currentSessionId) {
+        console.warn(`[streamHandlers] Ignored run error from stale session: ${messageSessionId}`);
+        return;
+    }
+
     const { setRunError, setStreamStage, setMessages } = ctx;
 
     setRunError(message.value?.message || 'Unknown run error');

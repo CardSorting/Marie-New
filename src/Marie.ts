@@ -73,36 +73,61 @@ export class Marie implements vscode.Disposable {
         this.messages = historyMap[this.currentSessionId] || [];
     }
 
-    private async saveHistory(telemetry?: any) {
+    private async saveHistory(telemetry?: any, specificSessionId?: string, runStartTime?: number) {
         if (this.messages.length > 50) {
             this.messages = this.messages.slice(this.messages.length - 50);
         }
 
+        const sid = specificSessionId || this.currentSessionId;
         const historyMap = this.context.workspaceState.get<Record<string, any[]>>('marie.sessions') || {};
-        historyMap[this.currentSessionId] = this.messages;
+
+        // PHASE 6: Fenced History Saving - Enhanced fencing logic
+        // This prevents a finishing run from session A from accidentally overwriting session B's history
+        const currentSessionMatches = sid === this.currentSessionId;
+        const isSessionStillValid = runStartTime ? true : currentSessionMatches;
+
+        // FENCING: Only save if we are targeting the intended session and the session hasn't changed since run started
+        if (sid === this.currentSessionId && isSessionStillValid) {
+            historyMap[sid] = this.messages;
+        } else {
+            console.warn(`[Marie] FENCING VIOLATION: Session switched mid-run. ` +
+                `Originating: ${sid}, Current: ${this.currentSessionId}. ` +
+                `History will NOT be overwritten. Run telemetry preserved separately.`);
+            // Don't update historyMap for the wrong session - prevents cross-session pollution
+            // But preserve the existing history for the original session if it exists
+            if (!historyMap[sid]) {
+                historyMap[sid] = []; // Ensure session entry exists
+            }
+        }
+
         await this.context.workspaceState.update('marie.sessions', historyMap);
 
         const sessionMetadata = this.context.workspaceState.get<any[]>('marie.sessionMetadata') || [];
-        const index = sessionMetadata.findIndex(s => s.id === this.currentSessionId);
-        const firstMsg = this.messages.length > 0 ? this.messages[0].content : '';
-        const title = this.messages.length > 0 ? this.generateSessionTitle(firstMsg) : 'New Session';
+        const index = sessionMetadata.findIndex(s => s.id === sid);
+
+        // Helper to get messages for titling correctly
+        const targetMessages = sid === this.currentSessionId ? this.messages : historyMap[sid];
+        const firstMsg = targetMessages && targetMessages.length > 0 ? targetMessages[0].content : '';
+        const title = targetMessages && targetMessages.length > 0 ? this.generateSessionTitle(firstMsg) : 'New Session';
 
         if (index >= 0) {
             sessionMetadata[index].lastModified = Date.now();
-            // Only auto-title if it's still 'New Session'
             if (sessionMetadata[index].title === 'New Session') {
                 sessionMetadata[index].title = title;
             }
-        } else {
+        } else if (sid !== 'default') {
             sessionMetadata.unshift({
-                id: this.currentSessionId,
+                id: sid,
                 title: title,
                 lastModified: Date.now(),
                 isPinned: false
             });
         }
         await this.context.workspaceState.update('marie.sessionMetadata', sessionMetadata);
-        await this.context.workspaceState.update('marie.currentSessionId', this.currentSessionId);
+
+        if (sid === this.currentSessionId) {
+            await this.context.workspaceState.update('marie.currentSessionId', sid);
+        }
 
         if (telemetry !== undefined) {
             await this.context.workspaceState.update('marie.lastTelemetry', telemetry === null ? undefined : telemetry);
@@ -204,6 +229,8 @@ export class Marie implements vscode.Disposable {
 
         const lastTelemetry = this.context.workspaceState.get<RunTelemetry>('marie.lastTelemetry');
 
+        // PHASE 6: Deep Session Fencing - Capture session context at run creation
+        const originatingSessionId = this.currentSessionId;
         const run: RunTelemetry = {
             runId: `run_${Date.now()}`,
             startedAt: Date.now(),
@@ -220,10 +247,23 @@ export class Marie implements vscode.Disposable {
             currentPass: lastTelemetry?.currentPass,
             totalPasses: lastTelemetry?.totalPasses,
             passFocus: lastTelemetry?.passFocus,
-            isResuming: !!lastTelemetry
+            isResuming: !!lastTelemetry,
+            // PHASE 6: Store originating session ID for fencing
+            originatingSessionId
         };
 
-        const tracker = new MarieProgressTracker(callbacks, run);
+        const tracker = new MarieProgressTracker({
+            ...callbacks,
+            // PHASE 6: Include originatingSessionId in all callbacks for fencing
+            onStream: (chunk) => callbacks?.onStream?.(chunk, run.runId, originatingSessionId),
+            onTool: (tool) => callbacks?.onTool?.(tool, run.runId, originatingSessionId),
+            onToolDelta: (delta) => callbacks?.onToolDelta?.(delta, run.runId, originatingSessionId),
+            onEvent: (event) => {
+                // PHASE 6: Attach originating session ID to all events
+                (event as any).originatingSessionId = originatingSessionId;
+                callbacks?.onEvent?.(event);
+            }
+        }, run);
         this.currentRun = run;
         this.automationService.setCurrentRun(run);
 
@@ -278,8 +318,16 @@ export class Marie implements vscode.Disposable {
         }
         this.abortController = new AbortController();
 
+        const runStartTime = Date.now();
+
         try {
-            const response = await engine.chatLoop(this.messages, tracker, (t: any) => this.saveHistory(t), this.abortController.signal);
+            const response = await engine.chatLoop(
+                this.messages,
+                tracker,
+                // PHASE 6: Pass the originating sessionId to ensure history is saved to the correct session
+                (t: any) => this.saveHistory(t, originatingSessionId, runStartTime),
+                this.abortController.signal
+            );
 
             // Phase 3: AI-driven title summarization
             // After 3-5 messages, if title is still "New Chat", try to summarize

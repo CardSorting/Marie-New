@@ -5,6 +5,7 @@ import { useStreamState } from './useStreamState';
 import { useUIState } from './useUIState';
 import { useMarieActions } from './useMarieActions';
 import { useMarieEffects } from './useMarieEffects';
+import { useHandlerContext } from './effects/useHandlerContext';
 import { vscode } from '../utils/vscode';
 
 /**
@@ -48,13 +49,38 @@ export function useMarie() {
 
     // --- Effects ---
 
-    // Initial array validation - defer state update to avoid sync setState in effect
+    // STABILITY: Atomic reset on session switch
     useEffect(() => {
-        if (!Array.isArray(chat.state.messages)) {
-            requestAnimationFrame(() => chat.setters.setMessages([]));
+        if (chat.state.currentSessionId) {
+            // PHASE 6: Persistence Protection - Cancel any pending persistence from the PREVIOUS session
+            if (persistenceTimerRef.current) {
+                clearTimeout(persistenceTimerRef.current);
+                persistenceTimerRef.current = null;
+            }
+
+            // PHASE 6: Persistence Protection - Explicitly flush/clear VS Code state to prevent pollution
+            // This ensures old state is not saved under a new session ID
+            try {
+                // Clear any pending state and immediately set minimal clean state
+                const minimalState = {
+                    messages: [],
+                    settings: chat.state.settings,
+                    sessions: chat.state.sessions,
+                    currentSessionId: chat.state.currentSessionId,
+                    stream: undefined,
+                    _sessionSwitchedAt: Date.now()
+                };
+                vscode.setState(minimalState);
+            } catch (e) {
+                console.warn('[useMarie] Failed to clear state on session switch:', e);
+            }
+
+            // PHASE 6: Atomic Webview Reset - Wipe volatile stream state using atomic reset
+            stream.setters.atomicResetStream();
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chat.state.messages]);
+    }, [chat.state.currentSessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // Initial array validation - defer state update to avoid sync setState in effect
 
     // Check project health on wake up
     useEffect(() => {
@@ -143,56 +169,24 @@ export function useMarie() {
         };
     }, [chat.state.messages, chat.state.settings, chat.state.sessions, chat.state.currentSessionId, stream.state]);
 
+    // Compose handler context
+    const context = useHandlerContext(chat.setters, actions, chat.state.currentSessionId);
+
     // Message effects (VS Code integration)
     useMarieEffects(
         {
-            // Chat setters
-            setMessages: chat.setters.setMessages,
-            setMarieStatus: chat.setters.setMarieStatus,
-            setSettings: chat.setters.setSettings,
-            setSessions: chat.setters.setSessions,
-            setCurrentSessionId: chat.setters.setCurrentSessionId,
-            setActiveFile: chat.setters.setActiveFile,
-            setLettingGoFile: chat.setters.setLettingGoFile,
-            setSproutingFile: chat.setters.setSproutingFile,
-            setAvailableModels: chat.setters.setAvailableModels,
-            setIsLoadingModels: chat.setters.setIsLoadingModels,
-            setApprovalRequest: chat.setters.setApprovalRequest,
-
-            // Garden setters
-            setCurrentZone: garden.setters.setCurrentZone,
-            setJoyScore: garden.setters.setJoyScore,
-            setProjectHealth: garden.setters.setProjectHealth,
-            setAchievements: garden.setters.setAchievements,
-            setLifecycleStage: garden.setters.setLifecycleStage,
-            setRitualComplete: garden.setters.setRitualComplete,
-            setPassHistory: garden.setters.setPassHistory,
-            setGardenMetrics: garden.setters.setGardenMetrics,
-
-            // Stream setters
-            setStreamStage: stream.setters.setStreamStage,
-            setCurrentStepLabel: stream.setters.setCurrentStepLabel,
-            setStreamStartedAt: stream.setters.setStreamStartedAt,
-            setStepCount: stream.setters.setStepCount,
-            setToolCount: stream.setters.setToolCount,
-            setReasoning: stream.setters.setReasoning,
-            setTokenUsage: stream.setters.setTokenUsage,
-            setProgressObjectives: stream.setters.setProgressObjectives,
-            setActiveObjectiveId: stream.setters.setActiveObjectiveId,
-            setCompletionPercent: stream.setters.setCompletionPercent,
-            setProgressContext: stream.setters.setProgressContext,
-            setCheckpoint: stream.setters.setCheckpoint,
-            setRunError: stream.setters.setRunError,
-            setActiveFilePath: stream.setters.setActiveFilePath,
-            setCurrentPass: stream.setters.setCurrentPass,
-            setTotalPasses: stream.setters.setTotalPasses,
-            setPassFocus: stream.setters.setPassFocus,
+            ...chat.setters,
+            ...garden.setters,
+            ...stream.setters,
+            ...ui.setters,
+            currentSessionId: chat.state.currentSessionId
         },
         {
             triggerSparkles: ui.actions.triggerSparkles,
             showToast: actions.showToast,
             confirmClearSession: actions.confirmClearSession,
-        }
+        },
+        context
     );
 
     // --- Output objects for components ---

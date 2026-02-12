@@ -137,7 +137,7 @@ export class MarieProgressTracker {
     private pendingUpdate: boolean = false;
 
     public emitStream(chunk: string) {
-        this.callbacks?.onStream?.(chunk);
+        this.callbacks?.onStream?.(chunk, this.run.runId);
     }
 
     public emitProgressUpdate(context?: string) {

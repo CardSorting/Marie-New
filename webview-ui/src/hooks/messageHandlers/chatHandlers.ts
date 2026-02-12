@@ -135,7 +135,7 @@ export function handleOnSessionLoaded(
 
     const loadedMessages: MessageType[] = message.value.map((m) => {
         let text = '';
-        let variant: 'tool-call' | undefined = undefined;
+        let variant: 'tool-call' | 'thinking' | 'default' | undefined = undefined;
         let toolName = m.toolName;
         let toolInput = m.toolInput;
         const diff = m.diff;
@@ -161,14 +161,27 @@ export function handleOnSessionLoaded(
             }
         }
 
+        if (m.role === 'user') {
+            return { role: 'user', text, timestamp: getCurrentTime() };
+        }
+
+        if (variant === 'tool-call') {
+            return {
+                role: 'marie',
+                text,
+                timestamp: getCurrentTime(),
+                variant: 'tool-call',
+                toolName: toolName || 'unknown_tool',
+                toolInput: toolInput ?? {},
+                diff
+            };
+        }
+
         return {
-            role: m.role,
+            role: 'marie',
             text,
             timestamp: getCurrentTime(),
-            variant,
-            toolName,
-            toolInput,
-            diff
+            variant: variant as 'thinking' | 'default' | undefined
         };
     });
 
@@ -182,11 +195,17 @@ export function handleOnSessionLoaded(
  * Creates tool-call message entries.
  */
 export function handleOnToolCall(
-    message: { value: ToolCallMessage },
+    message: { value: ToolCallMessage & { sessionId?: string } },
     ctx: HandlerContext
 ): void {
-    const { setToolCount, setMessages, getCurrentTime } = ctx;
-    const tool = message.value;
+    const { setToolCount, setMessages, getCurrentTime, currentSessionId } = ctx;
+    const { name, input, diff, sessionId } = message.value;
+
+    // SESSION GUARD
+    if (sessionId && currentSessionId && sessionId !== currentSessionId) {
+        console.warn(`[chatHandlers] Ignored tool call from stale session: ${sessionId}`);
+        return;
+    }
 
     setToolCount((prev: number) => prev + 1);
     setMessages((prev: MessageType[]) => [...prev, {
@@ -194,9 +213,9 @@ export function handleOnToolCall(
         text: '', // Tool calls don't need text
         timestamp: getCurrentTime(),
         variant: 'tool-call',
-        toolName: tool.name,
-        toolInput: tool.input,
-        diff: tool.diff
+        toolName: name,
+        toolInput: input,
+        diff: diff
     }]);
 }
 
@@ -205,14 +224,20 @@ export function handleOnToolCall(
  * Updates existing tool-call messages or creates new ones.
  */
 export function handleOnToolDelta(
-    message: { value: ToolDeltaMessage },
+    message: { value: ToolDeltaMessage & { sessionId?: string } },
     ctx: ThrottledHandlerContext
 ): void {
-    const { setMessages, getCurrentTime, throttled } = ctx;
-    const delta = message.value;
+    const { setMessages, getCurrentTime, throttled, currentSessionId } = ctx;
+    const { name, inputDelta, sessionId } = message.value;
     const { toolDeltaBufferRef, chatTimerRef } = throttled;
 
-    toolDeltaBufferRef.current.push(delta);
+    // SESSION GUARD
+    if (sessionId && currentSessionId && sessionId !== currentSessionId) {
+        console.warn(`[chatHandlers] Ignored tool delta from stale session: ${sessionId}`);
+        return;
+    }
+
+    toolDeltaBufferRef.current.push({ name, inputDelta });
 
     if (!chatTimerRef.current) {
         chatTimerRef.current = setTimeout(() => {
@@ -227,7 +252,7 @@ export function handleOnToolDelta(
                 for (const d of deltas) {
                     const lastMsg = currentPrev[currentPrev.length - 1];
                     const isTargetMsg = lastMsg && lastMsg.role === 'marie' &&
-                        lastMsg.variant === 'tool-call' &&
+                        'variant' in lastMsg && lastMsg.variant === 'tool-call' &&
                         (lastMsg.toolName === d.name || !lastMsg.toolName);
 
                     if (isTargetMsg) {
@@ -246,7 +271,7 @@ export function handleOnToolDelta(
                             {
                                 role: 'marie',
                                 variant: 'tool-call',
-                                toolName: d.name,
+                                toolName: d.name || 'unknown_tool',
                                 toolInput: d.inputDelta,
                                 text: '',
                                 timestamp: getCurrentTime()
@@ -254,7 +279,7 @@ export function handleOnToolDelta(
                         ];
                     }
                 }
-                return currentPrev;
+                return currentPrev as MessageType[];
             });
         }, 100);
     }

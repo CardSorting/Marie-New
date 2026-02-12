@@ -40,6 +40,9 @@ export function useMessageListener({ registry, context }: MessageListenerProps):
         const messageQueue: MessageEvent[] = [];
         let isProcessing = false;
 
+        // PHASE 6: Enhanced SESSION GUARD - Track active run for fencing
+        let activeRunId: string | null = null;
+
         const processQueue = () => {
             if (messageQueue.length === 0) {
                 isProcessing = false;
@@ -56,7 +59,49 @@ export function useMessageListener({ registry, context }: MessageListenerProps):
                 const message = event.data;
                 const messageType = message?.type as string;
 
+                // PHASE 6: Deep Session Fencing - Extract session context
+                const messageSessionId = (message as any)?.sessionId;
+                const messageRunId = (message as any)?.runId;
+                const currentSessionId = contextRef.current.currentSessionId;
+
                 if (!messageType) continue;
+
+                // PHASE 6: Enhanced SESSION GUARD - Multi-layer fencing
+                if (messageSessionId && currentSessionId) {
+                    // Layer 1: Session ID mismatch - always reject
+                    if (messageSessionId !== currentSessionId) {
+                        // Log fencing violation for debugging
+                        console.warn(`[SESSION GUARD] Blocked message from stale session. ` +
+                            `Message: ${messageSessionId}, Current: ${currentSessionId}, Type: ${messageType}`);
+
+                        // Specific ignore list for streaming/progress events that are high frequency
+                        const isVolatile = ['onStreamUpdate', 'onToolDelta', 'onProgressUpdate', 'onEvent', 'onToolCall'].includes(messageType);
+                        if (isVolatile) {
+                            continue;
+                        }
+
+                        // For non-volatile messages, still process but log warning
+                        // (they might be important like sessionLoaded)
+                    }
+
+                    // Layer 2: Run ID tracking - detect run context switches
+                    if (messageRunId) {
+                        if (messageType === 'onRunStart') {
+                            // New run started - track it
+                            activeRunId = messageRunId;
+                        } else if (activeRunId && messageRunId !== activeRunId) {
+                            // Message from a different run than the active one
+                            console.warn(`[SESSION GUARD] Message from stale run. ` +
+                                `Run: ${messageRunId}, Active: ${activeRunId}, Type: ${messageType}`);
+                            continue;
+                        }
+                    }
+                }
+
+                // PHASE 6: Session transition detection - clear run tracking on session change
+                if (messageType === 'onSessionLoaded') {
+                    activeRunId = null;
+                }
 
                 const handler = registryRef.current[messageType];
                 if (handler) {
