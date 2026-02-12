@@ -27,83 +27,23 @@ export class MarieStrategist {
     }
 
     /**
-     * Hypes up the start of a task execution with high energy.
+     * The Council convenes. Task execution begins.
      */
     public hypeStart(tracker: MarieProgressTracker) {
-        if (this.isYoloMode) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: "🚀 MarieYOLO MODE ACTIVE: Autonomous Agent Swarm Online.",
-                elapsedMs: tracker.elapsedMs()
-            });
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: "⚡ NO HUMAN OVERSIGHT REQUIRED. PROCEEDING WITH OBJECTIVES.",
-                elapsedMs: tracker.elapsedMs()
-            });
-            return;
-        }
-
-        const openers = [
-            "🚀 STARTING TASK SEQUENCE. LET'S BUILD! 🎸",
-            "⚡ SYSTEMS ONLINE. PREPARING FOR HIGH VELOCITY! ⚡",
-            "🎹 DROPPING THE BEAT. CODING COMMENCES NOW.",
-            "🔥 FORGING CODE IN THE FIRES OF PRODUCTION! 🔥"
-        ];
-        const randomOpener = openers[Math.floor(Math.random() * openers.length)];
-
+        // Council Silence Protocol: One declaration per phase
         tracker.emitEvent({
             type: 'reasoning',
             runId: tracker.getRun().runId,
-            text: randomOpener,
-            elapsedMs: tracker.elapsedMs()
-        });
-
-        tracker.emitEvent({
-            type: 'reasoning',
-            runId: tracker.getRun().runId,
-            text: "⚡ Energy levels: MAXIMUM. Optimization: IMMINENT.",
+            text: "The Council convenes. Execution begins.",
             elapsedMs: tracker.elapsedMs()
         });
     }
 
     /**
-     * Announces a tool start with contextual hype.
+     * Council Silence Protocol: Tool execution is observed, not announced.
      */
     public announceToolStart(tracker: MarieProgressTracker, toolName: string, input?: any) {
-        let hype = "";
-        switch (toolName) {
-            case 'write_to_file':
-            case 'replace_file_content':
-            case 'multi_replace_file_content':
-                hype = this.isYoloMode ? "📝 AUTONOMOUS WRITE: Committing..." : "📝 COMMITTING TO DISK...";
-                break;
-            case 'run_command':
-                hype = this.isYoloMode ? "🚀 AUTONOMOUS EXEC: Shell Command..." : "🚀 EXECUTING SHELL COMMAND...";
-                break;
-            case 'search_web':
-                hype = this.isYoloMode ? "🌐 AGENT SCOUT: Scanning..." : "🌐 SCANNING THE ETHER...";
-                break;
-            case 'view_file':
-            case 'read_file':
-                hype = "👀 INGESTING CONTEXT...";
-                break;
-            case 'mcp_stripe_create_customer':
-            case 'mcp_stripe_create_product':
-                hype = "💳 MONEY MOVES...";
-                break;
-        }
-
-        if (hype) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: hype,
-                elapsedMs: tracker.elapsedMs()
-            });
-        }
+        // The Council observes in silence. No announcements required.
     }
 
     /**
@@ -170,7 +110,7 @@ export class MarieStrategist {
     }
 
     /**
-     * Tracks a successful tool execution, increments combo, and checks speed.
+     * Tracks a successful tool execution. Council observes in silence.
      */
     public trackSuccess(tracker: MarieProgressTracker, toolName: string, durationMs: number) {
         // Combo Decay: halve combo if > 60s since last tool
@@ -192,138 +132,49 @@ export class MarieStrategist {
         else if (durationMs > 5000) flowDelta = 3;
         this.council.updateFlowState(flowDelta);
 
-        // Speed Split Hype
-        if (durationMs < 1000) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: `⚡ INSTANT! (${durationMs}ms)`,
-                elapsedMs: tracker.elapsedMs()
-            });
-        } else if (durationMs < 2000) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: `🔥 FAST! (${durationMs}ms)`,
-                elapsedMs: tracker.elapsedMs()
-            });
-        }
-
-        // Combo Hype (flow-aware + adaptive milestones based on comboPeak)
-        if (this.comboCount > 1) {
-            let hypeMsg = "";
-            if (this.comboCount === 2) hypeMsg = "DOUBLE KILL! ✌️";
-            else if (this.comboCount === 3) hypeMsg = "TRIPLE KILL! 🎸";
-            else if (this.comboCount === 5) hypeMsg = "RAMPAGE! 🔥";
-            else if (this.comboCount === 10) hypeMsg = "GODLIKE! ⚡";
-            else if (this.comboCount === 15) hypeMsg = "LEGENDARY! 👑";
-            else if (this.comboCount === 20) hypeMsg = "BEYOND GODLIKE! 🌟";
-
-            // Adaptive milestone: celebrate surpassing previous personal best
-            const snapshot = this.council.getSnapshot();
-            if (!hypeMsg && this.comboCount > 1 && this.comboCount === snapshot.comboPeak && this.comboCount > 5) {
-                hypeMsg = `NEW PERSONAL BEST! 🏆 x${this.comboCount}`;
-            }
-
-            // Error-aware hype suppression: skip hype if previous tool was a failure (1-turn cooldown)
-            if (hypeMsg && !this.lastToolWasFailure) {
-                tracker.emitEvent({
-                    type: 'reasoning',
-                    runId: tracker.getRun().runId,
-                    text: `COMBO x${this.comboCount}: ${hypeMsg} (${toolName})`,
-                    elapsedMs: tracker.elapsedMs()
-                });
-            }
-        }
+        // Council Silence Protocol: No speed hype, no combo announcements
+        // The Council observes. The cosmic ledger records.
 
         this.lastToolWasFailure = false;
     }
 
     /**
-     * Resets the combo counter on failure and offers motivation.
+     * Resets the combo counter on failure. Council observes without commentary.
      */
     public trackFailure(tracker: MarieProgressTracker, toolName?: string, filePath?: string) {
-        if (this.comboCount > 0) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: `⚠️ CMB-B-COMBO BREAKER! Streak x${this.comboCount} reset.`,
-                elapsedMs: tracker.elapsedMs()
-            });
-        }
-
         // Record execution in Council with failure context
         if (toolName) {
             this.council.recordToolExecution(toolName, 0, false, filePath);
         }
 
-        // Check for recovery hint
-        if (toolName && filePath) {
-            const hint = this.council.getRecoveryHint(toolName, filePath);
-            if (hint) {
-                tracker.emitEvent({
-                    type: 'reasoning',
-                    runId: tracker.getRun().runId,
-                    text: hint,
-                    elapsedMs: tracker.elapsedMs()
-                });
-            }
-        }
-
-        // Motivational Recovery
-        const motivations = [
-            "⚠️ DON'T PANIC. We go again.",
-            "💥 Stumble detected. RECALIBRATING. Focus.",
-            "🔧 Minor setback. SYSTEMS REROUTING.",
-            "🛡️ HOLD THE LINE. Debugging in progress."
-        ];
-        const randomMotiv = motivations[Math.floor(Math.random() * motivations.length)];
-
-        tracker.emitEvent({
-            type: 'reasoning',
-            runId: tracker.getRun().runId,
-            text: randomMotiv,
-            elapsedMs: tracker.elapsedMs()
-        });
+        // Council Silence Protocol: No combo breaker announcements, no motivational messages
+        // The cosmic ledger records the stumble. The Council waits for recovery.
 
         this.comboCount = 0;
         this.lastToolWasFailure = true;
     }
 
     /**
-     * Celebrates the successful completion of the entire run.
+     * The Council renders judgment on the completed run.
      */
     public celebrateVictory(tracker: MarieProgressTracker) {
         const flow = this.council.getFlowState();
         const streak = this.council.getSuccessStreak();
 
-        // Flow-aware celebrations: higher flow = more epic message
-        let celebrations: string[];
+        // Council Judgment: Single declaration based on flow
+        let judgment: string;
         if (flow >= 80 && streak >= 10) {
-            celebrations = [
-                `🌟 LEGENDARY RUN! Flow: ${flow}, Streak: ${streak}. Absolutely untouchable.`,
-                `👑 PEAK PERFORMANCE! ${streak} consecutive wins at flow ${flow}. A masterpiece.`,
-                `⚡ TRANSCENDENT! The swarm operated at maximum efficiency. Flow: ${flow}.`
-            ];
+            judgment = "The Council has spoken. The work is true.";
         } else if (flow >= 50) {
-            celebrations = [
-                "🏆 VICTORY ACHIEVED! The code is clean, the tests are green.",
-                "🌟 MISSION ACCOMPLISHED. Another flawless execution.",
-                "🎸 THAT'S A WRAP! Adding another win to the scoreboard."
-            ];
+            judgment = "The pattern holds. The system breathes.";
         } else {
-            celebrations = [
-                "✨ Done! It was tough, but we pushed through.",
-                "🛡️ MISSION COMPLETE. Battle-tested and hardened.",
-                "🔧 Finished! Learned some lessons along the way."
-            ];
+            judgment = "The Council acknowledges this work with satisfaction.";
         }
 
-        const randomCeleb = celebrations[Math.floor(Math.random() * celebrations.length)];
         tracker.emitEvent({
             type: 'reasoning',
             runId: tracker.getRun().runId,
-            text: randomCeleb,
+            text: judgment,
             elapsedMs: tracker.elapsedMs()
         });
     }
@@ -386,21 +237,7 @@ export class MarieStrategist {
 
         // Heuristic 3: Auto-Checkpoint / Streak Suggestion
         // At combo ≥ 8, suggest checkpointing. At ≥ 15, strongly recommend committing.
-        if (this.comboCount >= 15 && memory.flowState > 60) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: `🔒 STREAK LOCK: ${this.comboCount} consecutive wins! STRONGLY recommend checkpointing before the streak breaks.`,
-                elapsedMs: tracker.elapsedMs()
-            });
-        } else if (this.comboCount >= 8 && memory.flowState > 70) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: `💾 HIGH VELOCITY CHECKPOINT: ${this.comboCount} consecutive successes at flow ${memory.flowState}. Consider committing.`,
-                elapsedMs: tracker.elapsedMs()
-            });
-        }
+        // Council Silence Protocol: No streak announcements. The Council observes.
 
         // Heuristic 4: Stale Context Guard
         // If the last file context is > 5 tool calls old, suggest re-reading it.
@@ -431,32 +268,10 @@ export class MarieStrategist {
         }
 
         // Heuristic 6: Tunnel Vision Detection
-        const tunnelWarning = this.council.detectTunnelVision(pendingObjectiveCount);
-        if (tunnelWarning) {
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: tunnelWarning,
-                elapsedMs: tracker.elapsedMs()
-            });
-        }
+        // Council Silence Protocol: No tunnel vision warnings. The Council observes.
 
         // Heuristic 7: Predictive Failure Guard (ALL write-class tools)
-        const writeTools = ['replace_file_content', 'write_to_file', 'multi_replace_file_content', 'run_command'];
-        if (lastAssistantMsg && memory.lastActiveFile) {
-            for (const wt of writeTools) {
-                const prediction = this.council.predictFailure(wt, memory.lastActiveFile);
-                if (prediction) {
-                    tracker.emitEvent({
-                        type: 'reasoning',
-                        runId: tracker.getRun().runId,
-                        text: prediction,
-                        elapsedMs: tracker.elapsedMs()
-                    });
-                    break; // Only emit one prediction per turn
-                }
-            }
-        }
+        // Council Silence Protocol: No predictive failure announcements.
 
         // Heuristic 8: Write-Burst Detection
         // If 3+ writes happened in the last 5 tool calls without any reads, force a read
@@ -469,32 +284,11 @@ export class MarieStrategist {
                 input: { path: this.lastWrittenFile },
                 reason: `Write-Burst Guard: ${recentWrites.length} writes without a read. Verifying ${this.lastWrittenFile}`
             });
-            tracker.emitEvent({
-                type: 'reasoning',
-                runId: tracker.getRun().runId,
-                text: `👁️ WRITE-BURST: ${recentWrites.length} consecutive writes detected. Forcing verification read.`,
-                elapsedMs: tracker.elapsedMs()
-            });
+            // Council Silence Protocol: No write-burst announcements.
         }
 
         // Heuristic 9: Creative Muse (Stagnation Detection)
-        // If tool history shows 8+ calls with < 2 unique tools, inject an exploratory tool.
-        if (toolHistory.length >= 8) {
-            const last8 = toolHistory.slice(-8);
-            const unique = new Set(last8).size;
-            if (unique < 2) {
-                const exploratoryTools = ['grep_search', 'list_dir', 'get_file_diagnostics'];
-                const rec = exploratoryTools[Math.floor(Math.random() * exploratoryTools.length)];
-                tracker.emitEvent({
-                    type: 'reasoning',
-                    runId: tracker.getRun().runId,
-                    text: `🎨 CREATIVE MUSE: Stagnation detected (${unique} unique tools in last 8). Suggesting ${rec} for fresh context.`,
-                    elapsedMs: tracker.elapsedMs()
-                });
-                // Suggesting via reasoning, but not forcing injection here yet 
-                // to let the model decide unless we're in a critical loop.
-            }
-        }
+        // Council Silence Protocol: No stagnation announcements.
 
         return toolsToInject;
     }

@@ -132,9 +132,21 @@ export function StreamStatus({
         };
     }, [startedAt, stage]);
 
-    // Don't show when idle
+    // Show minimal status when idle (prevents UI from disappearing)
     if (stage === 'idle') {
-        return null;
+        return (
+            <div className="stream-status compact idle">
+                <div className="status-inline-row">
+                    <div className="stage-indicator mini idle">
+                        <span className="stage-emoji">✨</span>
+                        <span className="stage-label">Ready</span>
+                    </div>
+                    <div className="mini-stats">
+                        <span className="mini-timer">--</span>
+                    </div>
+                </div>
+            </div>
+        );
     }
 
     const isActive = stage !== 'done' && stage !== 'error';
