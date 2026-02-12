@@ -1,14 +1,19 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import type { MarieStatus, MessageType } from '../types';
 
+/**
+ * Simplified scroll hook focused on smoothness and performance.
+ * No visual progress indicators - just smooth message scrolling.
+ */
 export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const messagesListRef = useRef<HTMLDivElement>(null);
     const isAtBottomRef = useRef(true);
+    const lastMessageCountRef = useRef(messages.length);
     const [showScrollButton, setShowScrollButton] = useState(false);
     const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
 
-    // IntersectionObserver for robust bottom tracking
+    // IntersectionObserver for bottom tracking
     useEffect(() => {
         const observer = new IntersectionObserver(
             ([entry]) => {
@@ -18,22 +23,19 @@ export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
                     setShowScrollButton(false);
                 }
             },
-            { root: messagesListRef.current, threshold: 0.1 }
+            { root: messagesListRef.current, threshold: 0.1, rootMargin: '0px 0px 50px 0px' }
         );
 
         if (messagesEndRef.current) {
             observer.observe(messagesEndRef.current);
         }
 
-        return () => {
-            observer.disconnect();
-        };
+        return () => observer.disconnect();
     }, []);
 
-    const scrollToBottom = (smooth = true) => {
+    const scrollToBottom = useCallback((smooth = true) => {
         if (!messagesEndRef.current) return;
 
-        // Use requestAnimationFrame to ensure DOM is ready and reduce layout thrashing
         requestAnimationFrame(() => {
             messagesEndRef.current?.scrollIntoView({
                 behavior: smooth ? 'smooth' : 'auto',
@@ -42,37 +44,41 @@ export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
             setHasUnreadMessages(false);
             isAtBottomRef.current = true;
         });
-    };
+    }, []);
 
-    const handleScroll = () => {
+    const handleScroll = useCallback(() => {
         if (!messagesListRef.current) return;
         const { scrollTop, scrollHeight, clientHeight } = messagesListRef.current;
+        const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
 
-        // Fallback: manual check only if observer isn't enough for button visibility
-        const isNearBottom = scrollHeight - scrollTop - clientHeight < 40;
+        // Show button when scrolled up (100px threshold)
+        const isNearBottom = distanceFromBottom < 100;
         setShowScrollButton(!isNearBottom && !isAtBottomRef.current);
-    };
+    }, []);
 
+    // Auto-scroll on new messages
     useEffect(() => {
-        // Check if we should auto-scroll
+        const messageCountChanged = messages.length !== lastMessageCountRef.current;
+        lastMessageCountRef.current = messages.length;
+
         let shouldScroll = isAtBottomRef.current;
 
-        // Magnetic Snap: If within 100px of bottom, force snap to bottom
+        // Magnetic Snap: within 150px of bottom
         if (!shouldScroll && messagesListRef.current) {
             const { scrollTop, scrollHeight, clientHeight } = messagesListRef.current;
-            if (scrollHeight - scrollTop - clientHeight < 100) {
+            if (scrollHeight - scrollTop - clientHeight < 150) {
                 shouldScroll = true;
             }
         }
 
         if (shouldScroll) {
-            // Instant scroll during streaming (responding) to prevent jitter
-            // Smooth scroll only when the response is complete (idle)
-            scrollToBottom(marieStatus === 'idle');
-        } else {
-            requestAnimationFrame(() => setHasUnreadMessages(true));
+            // Instant during streaming, smooth after
+            const useSmooth = marieStatus === 'idle' && !messageCountChanged;
+            scrollToBottom(useSmooth);
+        } else if (messageCountChanged) {
+            setHasUnreadMessages(true);
         }
-    }, [messages, marieStatus]);
+    }, [messages, marieStatus, scrollToBottom]);
 
     return {
         messagesEndRef,
@@ -81,7 +87,7 @@ export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
         hasUnreadMessages,
         scrollToBottom,
         handleScroll,
-        setHasUnreadMessages, // expose if needed
-        setShowScrollButton   // expose if needed
+        setHasUnreadMessages,
+        setShowScrollButton
     };
 }

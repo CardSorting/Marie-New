@@ -11,8 +11,26 @@
     overflow-anchor: auto;
     scrollbar-gutter: stable;
 
+    /* Performance optimizations */
+    will-change: scroll-position;
+    contain: layout style paint;
+    content-visibility: auto;
+
+    /* Smooth scrolling */
+    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+
     -webkit-mask-image: linear-gradient(to bottom, transparent, black 40px);
     mask-image: linear-gradient(to bottom, transparent, black 40px);
+
+    /* GPU acceleration for smoother scrolling */
+    transform: translateZ(0);
+    backface-visibility: hidden;
+}
+
+/* Disable smooth scroll during streaming for instant updates */
+.messages-list.streaming {
+    scroll-behavior: auto;
 }
 
 .message-row {

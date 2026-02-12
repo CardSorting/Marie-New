@@ -14,6 +14,7 @@ interface MessageListProps {
     messagesEndRef: React.RefObject<HTMLDivElement | null>;
     handleScroll: (e: React.UIEvent<HTMLDivElement>) => void;
     hasUnreadMessages: boolean;
+    scrollProgress?: number;
     onSendMessage: (text: string) => void;
     onNewSession: () => void;
 }
@@ -53,9 +54,12 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
         };
     };
 
+    // Apply streaming class for instant scroll during active generation
+    const isStreaming = marieStatus === 'thinking' || marieStatus === 'responding';
+
     return (
         <div
-            className={`messages-list ${hasUnreadMessages ? 'has-unread-pulse' : ''}`}
+            className={`messages-list ${hasUnreadMessages ? 'has-unread-pulse' : ''} ${isStreaming ? 'streaming' : ''}`}
             ref={messagesListRef}
             onScroll={handleScroll}
         >
@@ -107,7 +111,7 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
                     <div ref={messagesEndRef} />
                 </>
             )}
-        </div>
+        </div >
     );
 }, (prevProps, nextProps) => {
     // Custom comparison function for React.memo
