@@ -37,7 +37,7 @@ export class MarieAgentSwarm {
     /**
      * Executes high-velocity parallel reasoning turn with Race-to-Consensus and Entropy pivots.
      * 
-     * ENHANCED: Now uses AgentCoordination for intelligent agent prioritization and conflict resolution.
+     * ENHANCED: Now uses AgentCoordination + AgentSpecialization for intelligent agent prioritization.
      */
     public async evaluateSwarm(tracker: MarieProgressTracker, turnErrorCount: number, messages: any[]): Promise<void> {
         tracker.emitEvent({
@@ -49,8 +49,20 @@ export class MarieAgentSwarm {
 
         const startTime = Date.now();
 
+        // 0. Task Analysis for Specialization (NEW)
+        const lastMessage = messages[messages.length - 1]?.content || '';
+        const taskAnalysis = this.council.analyzeTask(lastMessage);
+
+        if (taskAnalysis.confidence > 0.5) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `🎯 TASK ANALYSIS: ${taskAnalysis.taskType} (${taskAnalysis.complexity}) - confidence: ${(taskAnalysis.confidence * 100).toFixed(0)}%`,
+                elapsedMs: tracker.elapsedMs()
+            });
+        }
+
         // 1. Predictive Error Shielding (Phase 8) - Sync Check
-        // Quantum Isolation: Deep clone snapshot to prevent parallel mutation leaks
         const snapshotRaw = this.council.getSnapshot();
         const snapshot = JSON.parse(JSON.stringify(snapshotRaw));
         const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
@@ -58,22 +70,38 @@ export class MarieAgentSwarm {
             this.council.registerVote('Auditor', 'DEBUG', `Predictive Shield: Hotspot detected in ${activeFile}`, 2.0);
         }
 
-        // BALANCED SUPREMACY: Coordinated Agent Execution with YOLO Authority
-        // Phase 1: Founder Evaluation First (YOLO sets the trajectory)
+        // 2. Founder Evaluation First (YOLO sets the trajectory)
         await this.runYOLOEvaluation(tracker, messages);
 
-        // Get swarm guidance from YOLO-Council integration
+        // 3. Get swarm guidance from YOLO-Council integration
         const swarmGuidance = this.council.getSwarmGuidance();
         const yoloDecision = this.council.getLastYoloDecision();
         const yoloHighConfidence = !!(yoloDecision && yoloDecision.confidence >= 2.5);
 
-        // ENHANCED: Use AgentCoordination for intelligent execution ordering
+        // 4. Setup Coordination with Specialization (ENHANCED)
         const coordination = this.council.getAgentCoordination();
+        const specialization = this.council.getAgentSpecialization();
 
         // Register agent contexts based on YOLO guidance
         this.registerAgentContexts(coordination, swarmGuidance, turnErrorCount);
 
-        // Calculate optimal execution order
+        // Apply task specialization (NEW)
+        if (taskAnalysis.confidence > 0.5) {
+            specialization.applySpecialization(coordination, taskAnalysis);
+
+            // Get best agent for this task type
+            const bestAgent = specialization.getBestAgentForTask(taskAnalysis.taskType);
+            if (bestAgent) {
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `⭐ SPECIALIZED AGENT: ${bestAgent} recommended for ${taskAnalysis.taskType}`,
+                    elapsedMs: tracker.elapsedMs()
+                });
+            }
+        }
+
+        // 5. Calculate optimal execution order
         const allAgents = ['Strategist', 'Auditor', 'QASRE', 'ISO9001'];
         const coordinationResult = coordination.calculateExecutionOrder(allAgents);
 
@@ -96,12 +124,14 @@ export class MarieAgentSwarm {
             });
         }
 
-        // Phase 2: Execute agents according to coordination plan
+        // 6. Execute agents according to coordination plan
         const agentPromises: Promise<void>[] = [];
 
         // Execute in parallel groups as determined by coordination
         for (const group of coordinationResult.parallelGroups) {
-            const groupPromises = group.map(agent => this.executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence));
+            const groupPromises = group.map(agent =>
+                this.executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence, taskAnalysis.taskType)
+            );
             agentPromises.push(...groupPromises);
         }
 
@@ -121,12 +151,12 @@ export class MarieAgentSwarm {
         );
 
         await Promise.all(agentPromises).then(() => {
-            // BALANCED SUPREMACY: Enhanced Post-Resolution with YOLO Authority
+            // Enhanced Post-Resolution with YOLO Authority
             this.resolveAgentConsensus(tracker, yoloHighConfidence);
         });
 
-        // Record agent performance for adaptive coordination
-        this.recordAgentPerformanceMetrics(coordination);
+        // 7. Record performance for adaptive coordination and specialization
+        this.recordAgentPerformanceMetrics(coordination, taskAnalysis.taskType);
 
         const duration = Date.now() - startTime;
         tracker.emitEvent({
@@ -182,7 +212,8 @@ export class MarieAgentSwarm {
         tracker: MarieProgressTracker,
         messages: any[],
         turnErrorCount: number,
-        yoloHighConfidence: boolean
+        yoloHighConfidence: boolean,
+        taskType: import("../council/AgentSpecialization.js").TaskType
     ): Promise<void> {
         const startTime = Date.now();
         let success = true;
@@ -207,15 +238,23 @@ export class MarieAgentSwarm {
             console.error(`Agent ${agent} execution failed:`, error);
         }
 
-        // Record performance for adaptive coordination
+        // Record performance for adaptive coordination and specialization
         const duration = Date.now() - startTime;
         this.council.getAgentCoordination().recordAgentPerformance(agent, success, duration);
+
+        // Record for specialization learning if task type is known
+        if (taskType && taskType !== 'UNKNOWN') {
+            this.council.recordTaskCompletion(agent, taskType, success, duration);
+        }
     }
 
     /**
      * Record performance metrics for all agents
      */
-    private recordAgentPerformanceMetrics(coordination: import("../council/AgentCoordination.js").AgentCoordination): void {
+    private recordAgentPerformanceMetrics(
+        coordination: import("../council/AgentCoordination.js").AgentCoordination,
+        taskType: import("../council/AgentSpecialization.js").TaskType
+    ): void {
         const metrics = coordination.getMetrics();
 
         // Share performance insights across agents via blackboard
@@ -223,7 +262,8 @@ export class MarieAgentSwarm {
             this.council.blackboard.write('agent:performanceSnapshot', {
                 timestamp: Date.now(),
                 stats: metrics.performanceStats,
-                avgPriority: metrics.avgAgentPriority
+                avgPriority: metrics.avgAgentPriority,
+                taskType
             });
         }
     }

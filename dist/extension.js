@@ -20677,7 +20677,7 @@ var MarieAgentSwarm = class {
   /**
    * Executes high-velocity parallel reasoning turn with Race-to-Consensus and Entropy pivots.
    * 
-   * ENHANCED: Now uses AgentCoordination for intelligent agent prioritization and conflict resolution.
+   * ENHANCED: Now uses AgentCoordination + AgentSpecialization for intelligent agent prioritization.
    */
   async evaluateSwarm(tracker, turnErrorCount, messages) {
     tracker.emitEvent({
@@ -20687,6 +20687,16 @@ var MarieAgentSwarm = class {
       elapsedMs: tracker.elapsedMs()
     });
     const startTime = Date.now();
+    const lastMessage = messages[messages.length - 1]?.content || "";
+    const taskAnalysis = this.council.analyzeTask(lastMessage);
+    if (taskAnalysis.confidence > 0.5) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: `\u{1F3AF} TASK ANALYSIS: ${taskAnalysis.taskType} (${taskAnalysis.complexity}) - confidence: ${(taskAnalysis.confidence * 100).toFixed(0)}%`,
+        elapsedMs: tracker.elapsedMs()
+      });
+    }
     const snapshotRaw = this.council.getSnapshot();
     const snapshot = JSON.parse(JSON.stringify(snapshotRaw));
     const activeFile = snapshot.recentFiles[snapshot.recentFiles.length - 1];
@@ -20698,7 +20708,20 @@ var MarieAgentSwarm = class {
     const yoloDecision = this.council.getLastYoloDecision();
     const yoloHighConfidence = !!(yoloDecision && yoloDecision.confidence >= 2.5);
     const coordination = this.council.getAgentCoordination();
+    const specialization = this.council.getAgentSpecialization();
     this.registerAgentContexts(coordination, swarmGuidance, turnErrorCount);
+    if (taskAnalysis.confidence > 0.5) {
+      specialization.applySpecialization(coordination, taskAnalysis);
+      const bestAgent = specialization.getBestAgentForTask(taskAnalysis.taskType);
+      if (bestAgent) {
+        tracker.emitEvent({
+          type: "reasoning",
+          runId: tracker.getRun().runId,
+          text: `\u2B50 SPECIALIZED AGENT: ${bestAgent} recommended for ${taskAnalysis.taskType}`,
+          elapsedMs: tracker.elapsedMs()
+        });
+      }
+    }
     const allAgents = ["Strategist", "Auditor", "QASRE", "ISO9001"];
     const coordinationResult = coordination.calculateExecutionOrder(allAgents);
     if (coordinationResult.conflicts.length > 0) {
@@ -20719,7 +20742,9 @@ var MarieAgentSwarm = class {
     }
     const agentPromises = [];
     for (const group of coordinationResult.parallelGroups) {
-      const groupPromises = group.map((agent) => this.executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence));
+      const groupPromises = group.map(
+        (agent) => this.executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence, taskAnalysis.taskType)
+      );
       agentPromises.push(...groupPromises);
     }
     agentPromises.push(
@@ -20738,7 +20763,7 @@ var MarieAgentSwarm = class {
     await Promise.all(agentPromises).then(() => {
       this.resolveAgentConsensus(tracker, yoloHighConfidence);
     });
-    this.recordAgentPerformanceMetrics(coordination);
+    this.recordAgentPerformanceMetrics(coordination, taskAnalysis.taskType);
     const duration = Date.now() - startTime;
     tracker.emitEvent({
       type: "reasoning",
@@ -20776,7 +20801,7 @@ var MarieAgentSwarm = class {
   /**
    * Execute a specific agent
    */
-  async executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence) {
+  async executeAgent(agent, tracker, messages, turnErrorCount, yoloHighConfidence, taskType) {
     const startTime = Date.now();
     let success = true;
     try {
@@ -20800,17 +20825,21 @@ var MarieAgentSwarm = class {
     }
     const duration = Date.now() - startTime;
     this.council.getAgentCoordination().recordAgentPerformance(agent, success, duration);
+    if (taskType && taskType !== "UNKNOWN") {
+      this.council.recordTaskCompletion(agent, taskType, success, duration);
+    }
   }
   /**
    * Record performance metrics for all agents
    */
-  recordAgentPerformanceMetrics(coordination) {
+  recordAgentPerformanceMetrics(coordination, taskType) {
     const metrics = coordination.getMetrics();
     if (metrics.performanceStats.length > 0) {
       this.council.blackboard.write("agent:performanceSnapshot", {
         timestamp: Date.now(),
         stats: metrics.performanceStats,
-        avgPriority: metrics.avgAgentPriority
+        avgPriority: metrics.avgAgentPriority,
+        taskType
       });
     }
   }
