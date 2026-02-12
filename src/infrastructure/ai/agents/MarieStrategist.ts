@@ -380,6 +380,39 @@ export class MarieStrategist {
     }
 
     /**
+     * The Council announces its strategic direction.
+     */
+    public announceStrategy(tracker: MarieProgressTracker, strategy: CouncilStrategy) {
+        let proclamation = "";
+        switch (strategy) {
+            case 'EXECUTE':
+                proclamation = "The Council decrees: Execute without hesitation.";
+                break;
+            case 'RESEARCH':
+                proclamation = "The Council decrees: Seek knowledge before action.";
+                break;
+            case 'DEBUG':
+                proclamation = "The Council decrees: Mend the broken threads.";
+                break;
+            case 'HYPE':
+                proclamation = "The Council decrees: Momentum is sacred.";
+                break;
+            case 'PANIC':
+                proclamation = "The Council decrees: Halt. Assess. Recover.";
+                break;
+        }
+
+        if (proclamation) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: proclamation,
+                elapsedMs: tracker.elapsedMs()
+            });
+        }
+    }
+
+    /**
      * Records the last written file for diagnostic pulse tracking.
      */
     public recordWrite(filePath: string) {
