@@ -40,10 +40,40 @@ export class MarieStrategist {
     }
 
     /**
-     * Council Silence Protocol: Tool execution is observed, not announced.
+     * The Council observes tool execution and narrates the action.
      */
     public announceToolStart(tracker: MarieProgressTracker, toolName: string, input?: any) {
-        // The Council observes in silence. No announcements required.
+        let action = "";
+        switch (toolName) {
+            case 'write_to_file':
+            case 'replace_file_content':
+            case 'multi_replace_file_content':
+                action = "The Council inscribes changes to the tapestry.";
+                break;
+            case 'run_command':
+                action = "The Council invokes the shell oracle.";
+                break;
+            case 'search_web':
+                action = "The Council seeks knowledge from the external ether.";
+                break;
+            case 'view_file':
+            case 'read_file':
+                action = "The Council examines the scrolls.";
+                break;
+            case 'mcp_stripe_create_customer':
+            case 'mcp_stripe_create_product':
+                action = "The Council transacts with the merchant spirits.";
+                break;
+        }
+
+        if (action) {
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: action,
+                elapsedMs: tracker.elapsedMs()
+            });
+        }
     }
 
     /**
@@ -110,7 +140,7 @@ export class MarieStrategist {
     }
 
     /**
-     * Tracks a successful tool execution. Council observes in silence.
+     * Tracks a successful tool execution. The Council records the success.
      */
     public trackSuccess(tracker: MarieProgressTracker, toolName: string, durationMs: number) {
         // Combo Decay: halve combo if > 60s since last tool
@@ -132,14 +162,19 @@ export class MarieStrategist {
         else if (durationMs > 5000) flowDelta = 3;
         this.council.updateFlowState(flowDelta);
 
-        // Council Silence Protocol: No speed hype, no combo announcements
-        // The Council observes. The cosmic ledger records.
+        // The Council records success in the cosmic ledger
+        tracker.emitEvent({
+            type: 'reasoning',
+            runId: tracker.getRun().runId,
+            text: `The Council confirms success. The weave strengthens.`,
+            elapsedMs: tracker.elapsedMs()
+        });
 
         this.lastToolWasFailure = false;
     }
 
     /**
-     * Resets the combo counter on failure. Council observes without commentary.
+     * Resets the combo counter on failure. The Council records the stumble.
      */
     public trackFailure(tracker: MarieProgressTracker, toolName?: string, filePath?: string) {
         // Record execution in Council with failure context
@@ -147,8 +182,13 @@ export class MarieStrategist {
             this.council.recordToolExecution(toolName, 0, false, filePath);
         }
 
-        // Council Silence Protocol: No combo breaker announcements, no motivational messages
-        // The cosmic ledger records the stumble. The Council waits for recovery.
+        // The Council records the stumble in the cosmic ledger
+        tracker.emitEvent({
+            type: 'reasoning',
+            runId: tracker.getRun().runId,
+            text: `The Council notes a disturbance in the pattern. The weave requires mending.`,
+            elapsedMs: tracker.elapsedMs()
+        });
 
         this.comboCount = 0;
         this.lastToolWasFailure = true;

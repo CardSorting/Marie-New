@@ -18349,9 +18349,39 @@ var MarieStrategist = class _MarieStrategist {
     });
   }
   /**
-   * Council Silence Protocol: Tool execution is observed, not announced.
+   * The Council observes tool execution and narrates the action.
    */
   announceToolStart(tracker, toolName, input) {
+    let action = "";
+    switch (toolName) {
+      case "write_to_file":
+      case "replace_file_content":
+      case "multi_replace_file_content":
+        action = "The Council inscribes changes to the tapestry.";
+        break;
+      case "run_command":
+        action = "The Council invokes the shell oracle.";
+        break;
+      case "search_web":
+        action = "The Council seeks knowledge from the external ether.";
+        break;
+      case "view_file":
+      case "read_file":
+        action = "The Council examines the scrolls.";
+        break;
+      case "mcp_stripe_create_customer":
+      case "mcp_stripe_create_product":
+        action = "The Council transacts with the merchant spirits.";
+        break;
+    }
+    if (action) {
+      tracker.emitEvent({
+        type: "reasoning",
+        runId: tracker.getRun().runId,
+        text: action,
+        elapsedMs: tracker.elapsedMs()
+      });
+    }
   }
   /**
    * Determines if a tool call should be auto-approved.
@@ -18433,7 +18463,7 @@ var MarieStrategist = class _MarieStrategist {
     return false;
   }
   /**
-   * Tracks a successful tool execution. Council observes in silence.
+   * Tracks a successful tool execution. The Council records the success.
    */
   trackSuccess(tracker, toolName, durationMs) {
     const timeSinceLast = Date.now() - this.lastToolTime;
@@ -18451,15 +18481,27 @@ var MarieStrategist = class _MarieStrategist {
     else if (durationMs > 5e3)
       flowDelta = 3;
     this.council.updateFlowState(flowDelta);
+    tracker.emitEvent({
+      type: "reasoning",
+      runId: tracker.getRun().runId,
+      text: `The Council confirms success. The weave strengthens.`,
+      elapsedMs: tracker.elapsedMs()
+    });
     this.lastToolWasFailure = false;
   }
   /**
-   * Resets the combo counter on failure. Council observes without commentary.
+   * Resets the combo counter on failure. The Council records the stumble.
    */
   trackFailure(tracker, toolName, filePath) {
     if (toolName) {
       this.council.recordToolExecution(toolName, 0, false, filePath);
     }
+    tracker.emitEvent({
+      type: "reasoning",
+      runId: tracker.getRun().runId,
+      text: `The Council notes a disturbance in the pattern. The weave requires mending.`,
+      elapsedMs: tracker.elapsedMs()
+    });
     this.comboCount = 0;
     this.lastToolWasFailure = true;
   }
