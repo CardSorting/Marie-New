@@ -15,6 +15,8 @@ export class MarieAgentSwarm {
     // BALANCED SUPREMACY: Agent coordination state
     private agentConsensusLog: Array<{ agent: string; strategy: string; confidence: number; timestamp: number }> = [];
     private lastCoordinationCycle: number = 0;
+    private agentSpecialization: Map<string, string> = new Map();
+    private crossAgentSignals: Map<string, any> = new Map();
 
     constructor(
         private council: MarieCouncil,
@@ -23,7 +25,14 @@ export class MarieAgentSwarm {
         private qasre: MarieQASRE,
         private iso9001: MarieISO9001,
         private yolo: MarieYOLO
-    ) { }
+    ) {
+        // Initialize agent specializations
+        this.agentSpecialization.set('YOLO', 'founder-authority');
+        this.agentSpecialization.set('Strategist', 'trajectory-planning');
+        this.agentSpecialization.set('Auditor', 'verification-safety');
+        this.agentSpecialization.set('QASRE', 'quality-regression');
+        this.agentSpecialization.set('ISO9001', 'readiness-release');
+    }
 
     /**
      * Executes high-velocity parallel reasoning turn with Race-to-Consensus and Entropy pivots.
