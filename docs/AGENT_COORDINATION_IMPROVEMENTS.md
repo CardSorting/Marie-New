@@ -154,11 +154,67 @@ MarieAgentSwarm
                     └── recordAgentPerformance()
 ```
 
+### 3. AgentSpecialization (`src/infrastructure/ai/council/AgentSpecialization.ts`)
+
+Dynamic agent specialization based on task type with cross-session learning.
+
+**Key Features:**
+- **Task Type Detection**: Automatically detects 9 task types from context
+- **Agent-Task Matching**: Matches agents to tasks based on historical performance
+- **Dynamic Priority Adjustment**: Boosts specialized agents, reduces poor performers
+- **Cross-Session Learning**: Specialization profiles persist across sessions
+- **Expertise Tracking**: Tracks expertise scores and success rates per task type
+
+**Task Types:**
+- `CODE_REFACTORING` - Restructuring and simplifying code
+- `FEATURE_IMPLEMENTATION` - Adding new functionality
+- `BUG_FIXING` - Fixing errors and crashes
+- `ARCHITECTURE_DESIGN` - System design and organization
+- `TESTING` - Writing and running tests
+- `DOCUMENTATION` - Writing docs and comments
+- `DEPENDENCY_MANAGEMENT` - Package and import management
+- `PERFORMANCE_OPTIMIZATION` - Speed and efficiency improvements
+- `SECURITY_AUDIT` - Security analysis and fixes
+
+**Usage:**
+```typescript
+const specialization = council.getAgentSpecialization();
+
+// Analyze task
+const analysis = specialization.analyzeTask("Implement new authentication feature");
+
+// Apply specialization to coordination
+specialization.applySpecialization(coordination, analysis);
+
+// Record completion for learning
+council.recordTaskCompletion('YOLO', 'FEATURE_IMPLEMENTATION', true, 120000);
+```
+
+## Cross-Session Persistence
+
+Agent performance and specialization data is now persisted across sessions in `.marie/agent_performance.json`.
+
+## Updated Architecture
+
+```
+MarieCouncil
+    ├── YOLOCouncilIntegration
+    ├── AgentCoordination
+    └── AgentSpecialization (NEW)
+            ├── analyzeTask()
+            ├── applySpecialization()
+            ├── recordTaskCompletion()
+            └── getSpecializationReport()
+```
+
+## Summary of Features Delivered
+
+1. ✅ **Dynamic agent specialization based on task type** - Complete
+2. ✅ **Cross-session agent performance persistence** - Complete
+
 ## Future Enhancements
 
 Potential future improvements:
 1. Machine learning for agent weight optimization
-2. Dynamic agent specialization based on task type
-3. Predictive conflict detection using historical patterns
-4. Cross-session agent performance persistence
-5. Visual dashboard for agent coordination metrics
+2. Predictive conflict detection using historical patterns
+3. Visual dashboard for agent coordination metrics

@@ -18153,6 +18153,34 @@ var MarieMemoryStore = class {
       resolveLock();
     }
   }
+  // Agent Performance Persistence
+  static agentPerformancePath = path3.join(process.cwd(), ".marie", "agent_performance.json");
+  /**
+   * Save agent performance data for cross-session persistence
+   */
+  static async syncAgentPerformance(data) {
+    try {
+      const dir = path3.dirname(this.agentPerformancePath);
+      await fs2.promises.mkdir(dir, { recursive: true });
+      await fs2.promises.writeFile(this.agentPerformancePath, JSON.stringify(data, null, 2));
+    } catch (e2) {
+      console.error("[MarieMemoryStore] Failed to save agent performance:", e2);
+    }
+  }
+  /**
+   * Load persisted agent performance data
+   */
+  static loadAgentPerformance() {
+    try {
+      if (fs2.existsSync(this.agentPerformancePath)) {
+        const data = fs2.readFileSync(this.agentPerformancePath, "utf8");
+        return JSON.parse(data);
+      }
+    } catch (e2) {
+      console.warn("[MarieMemoryStore] Failed to load agent performance:", e2);
+    }
+    return null;
+  }
 };
 
 // src/infrastructure/ai/agents/MarieScribe.ts
@@ -19836,6 +19864,332 @@ var YOLOCouncilIntegration = class {
   }
 };
 
+// src/infrastructure/ai/council/AgentSpecialization.ts
+var AgentSpecialization = class {
+  constructor(council) {
+    this.council = council;
+    this.loadProfiles();
+  }
+  profiles = /* @__PURE__ */ new Map();
+  taskHistory = [];
+  MAX_HISTORY = 100;
+  // Keywords for task type detection
+  taskKeywords = {
+    CODE_REFACTORING: ["refactor", "restructure", "simplify", "clean up", "modernize", "extract"],
+    FEATURE_IMPLEMENTATION: ["implement", "add feature", "new functionality", "create", "build"],
+    BUG_FIXING: ["fix", "bug", "error", "crash", "issue", "resolve", "repair"],
+    ARCHITECTURE_DESIGN: ["architecture", "design pattern", "structure", "organize", "module"],
+    TESTING: ["test", "spec", "verify", "assert", "mock", "coverage"],
+    DOCUMENTATION: ["document", "comment", "readme", "docstring", "explain"],
+    DEPENDENCY_MANAGEMENT: ["dependency", "import", "package", "npm", "install", "upgrade"],
+    PERFORMANCE_OPTIMIZATION: ["performance", "optimize", "speed", "cache", "memory", "efficient"],
+    SECURITY_AUDIT: ["security", "vulnerability", "sanitize", "validate", "auth", "encrypt"],
+    UNKNOWN: []
+  };
+  /**
+   * Analyze a task to determine its type
+   */
+  analyzeTask(context) {
+    const lowerContext = context.toLowerCase();
+    const scores = {};
+    for (const [taskType, keywords] of Object.entries(this.taskKeywords)) {
+      if (taskType === "UNKNOWN")
+        continue;
+      let score = 0;
+      for (const keyword of keywords) {
+        const regex = new RegExp(keyword, "gi");
+        const matches = lowerContext.match(regex);
+        if (matches) {
+          score += matches.length;
+        }
+      }
+      scores[taskType] = score;
+    }
+    let bestTaskType = "UNKNOWN";
+    let bestScore = 0;
+    for (const [taskType, score] of Object.entries(scores)) {
+      if (score > bestScore) {
+        bestScore = score;
+        bestTaskType = taskType;
+      }
+    }
+    const complexity = this.estimateComplexity(lowerContext);
+    const estimatedDuration = this.estimateDuration(bestTaskType, complexity);
+    return {
+      taskType: bestTaskType,
+      confidence: Math.min(1, bestScore / 3),
+      // Normalize confidence
+      complexity,
+      estimatedDuration,
+      requiredExpertise: this.getRequiredExpertise(bestTaskType)
+    };
+  }
+  /**
+   * Get the best agent for a specific task type
+   */
+  getBestAgentForTask(taskType, excludeAgents = []) {
+    const candidates = Array.from(this.profiles.entries()).filter(([agent]) => !excludeAgents.includes(agent)).map(([agent, profile]) => ({
+      agent,
+      score: this.calculateAgentTaskScore(profile, taskType)
+    })).sort((a2, b2) => b2.score - a2.score);
+    return candidates.length > 0 ? candidates[0].agent : null;
+  }
+  /**
+   * Apply specialization-based priorities to coordination
+   */
+  applySpecialization(coordination, taskAnalysis) {
+    const { taskType, complexity } = taskAnalysis;
+    this.profiles.forEach((profile, agent) => {
+      const isSpecialized = profile.taskTypes.includes(taskType);
+      const hasExpertise = profile.expertiseScore > 0.6;
+      const taskSuccessRate = profile.successRateByTask[taskType] || 0.5;
+      let specializationBonus = 1;
+      if (isSpecialized && hasExpertise) {
+        specializationBonus = 1.3 + profile.expertiseScore * 0.2;
+      } else if (taskSuccessRate > 0.7) {
+        specializationBonus = 1.2;
+      } else if (taskSuccessRate < 0.4) {
+        specializationBonus = 0.8;
+      }
+      if (complexity === "HIGH" && !hasExpertise) {
+        specializationBonus *= 0.9;
+      }
+      coordination.registerAgentContext(agent, {
+        priority: specializationBonus,
+        recommendedStrategy: this.getStrategyForTaskType(taskType)
+      });
+    });
+    this.council.blackboard.write("specialization:lastTaskAnalysis", {
+      taskType,
+      timestamp: Date.now(),
+      appliedToAgents: Array.from(this.profiles.keys())
+    });
+  }
+  /**
+   * Record task completion for learning
+   */
+  recordTaskCompletion(agent, taskType, success, duration) {
+    this.taskHistory.push({ taskType, agent, success, duration });
+    if (this.taskHistory.length > this.MAX_HISTORY) {
+      this.taskHistory.shift();
+    }
+    const profile = this.getOrCreateProfile(agent);
+    const currentRate = profile.successRateByTask[taskType] || 0.5;
+    const newRate = currentRate * 0.7 + (success ? 0.3 : 0);
+    profile.successRateByTask[taskType] = newRate;
+    const currentAvg = profile.avgSpeedByTask[taskType] || duration;
+    profile.avgSpeedByTask[taskType] = currentAvg * 0.7 + duration * 0.3;
+    const allRates = Object.values(profile.successRateByTask);
+    profile.expertiseScore = allRates.length > 0 ? allRates.reduce((a2, b2) => a2 + b2, 0) / allRates.length : 0.5;
+    if (success && newRate > 0.7 && !profile.taskTypes.includes(taskType)) {
+      profile.taskTypes.push(taskType);
+    }
+    profile.lastSpecializationUpdate = Date.now();
+    this.profiles.set(agent, profile);
+    this.saveProfiles();
+  }
+  /**
+   * Get specialization report for debugging
+   */
+  getSpecializationReport() {
+    const profiles = Array.from(this.profiles.values());
+    const topPerformers = {};
+    for (const taskType of Object.keys(this.taskKeywords)) {
+      if (taskType === "UNKNOWN")
+        continue;
+      const topAgents = profiles.filter((p2) => (p2.successRateByTask[taskType] || 0) > 0.7).sort((a2, b2) => (b2.successRateByTask[taskType] || 0) - (a2.successRateByTask[taskType] || 0)).slice(0, 3).map((p2) => p2.agent);
+      topPerformers[taskType] = topAgents;
+    }
+    const recommendations = [];
+    profiles.forEach((profile) => {
+      if (profile.expertiseScore > 0.8) {
+        recommendations.push(`${profile.agent} is highly specialized in ${profile.taskTypes.join(", ")}`);
+      }
+      const weakAreas = Object.entries(profile.successRateByTask).filter(([_2, rate]) => rate < 0.4).map(([task, _2]) => task);
+      if (weakAreas.length > 0) {
+        recommendations.push(`${profile.agent} struggles with ${weakAreas.join(", ")} - consider avoiding`);
+      }
+    });
+    return { profiles, topPerformers, recommendations };
+  }
+  /**
+   * Initialize specialization profiles for known agents
+   */
+  initializeDefaultProfiles() {
+    const defaultProfiles = [
+      {
+        agent: "YOLO",
+        taskTypes: ["FEATURE_IMPLEMENTATION", "ARCHITECTURE_DESIGN"],
+        expertiseScore: 0.9,
+        successRateByTask: {
+          FEATURE_IMPLEMENTATION: 0.85,
+          ARCHITECTURE_DESIGN: 0.8
+        },
+        avgSpeedByTask: {},
+        lastSpecializationUpdate: Date.now()
+      },
+      {
+        agent: "Strategist",
+        taskTypes: ["ARCHITECTURE_DESIGN", "CODE_REFACTORING"],
+        expertiseScore: 0.85,
+        successRateByTask: {
+          ARCHITECTURE_DESIGN: 0.8,
+          CODE_REFACTORING: 0.75
+        },
+        avgSpeedByTask: {},
+        lastSpecializationUpdate: Date.now()
+      },
+      {
+        agent: "Auditor",
+        taskTypes: ["BUG_FIXING", "SECURITY_AUDIT", "TESTING"],
+        expertiseScore: 0.9,
+        successRateByTask: {
+          BUG_FIXING: 0.85,
+          SECURITY_AUDIT: 0.8,
+          TESTING: 0.75
+        },
+        avgSpeedByTask: {},
+        lastSpecializationUpdate: Date.now()
+      },
+      {
+        agent: "QASRE",
+        taskTypes: ["TESTING", "BUG_FIXING", "SECURITY_AUDIT"],
+        expertiseScore: 0.85,
+        successRateByTask: {
+          TESTING: 0.8,
+          BUG_FIXING: 0.75,
+          SECURITY_AUDIT: 0.7
+        },
+        avgSpeedByTask: {},
+        lastSpecializationUpdate: Date.now()
+      },
+      {
+        agent: "ISO9001",
+        taskTypes: ["DOCUMENTATION", "TESTING"],
+        expertiseScore: 0.8,
+        successRateByTask: {
+          DOCUMENTATION: 0.75,
+          TESTING: 0.7
+        },
+        avgSpeedByTask: {},
+        lastSpecializationUpdate: Date.now()
+      }
+    ];
+    for (const profile of defaultProfiles) {
+      if (!this.profiles.has(profile.agent)) {
+        this.profiles.set(profile.agent, profile);
+      }
+    }
+  }
+  calculateAgentTaskScore(profile, taskType) {
+    let score = profile.expertiseScore * 0.3;
+    if (profile.taskTypes.includes(taskType)) {
+      score += 0.4;
+    }
+    score += (profile.successRateByTask[taskType] || 0.5) * 0.3;
+    return score;
+  }
+  estimateComplexity(context) {
+    const complexityIndicators = {
+      HIGH: ["complex", "architect", "redesign", "major", "breaking change", "fundamental"],
+      LOW: ["simple", "minor", "quick", "trivial", "update", "rename"]
+    };
+    for (const indicator of complexityIndicators.HIGH) {
+      if (context.includes(indicator))
+        return "HIGH";
+    }
+    for (const indicator of complexityIndicators.LOW) {
+      if (context.includes(indicator))
+        return "LOW";
+    }
+    return "MEDIUM";
+  }
+  estimateDuration(taskType, complexity) {
+    const baseDurations = {
+      CODE_REFACTORING: 3e5,
+      // 5 min
+      FEATURE_IMPLEMENTATION: 6e5,
+      // 10 min
+      BUG_FIXING: 18e4,
+      // 3 min
+      ARCHITECTURE_DESIGN: 48e4,
+      // 8 min
+      TESTING: 24e4,
+      // 4 min
+      DOCUMENTATION: 12e4,
+      // 2 min
+      DEPENDENCY_MANAGEMENT: 6e4,
+      // 1 min
+      PERFORMANCE_OPTIMIZATION: 42e4,
+      // 7 min
+      SECURITY_AUDIT: 36e4,
+      // 6 min
+      UNKNOWN: 3e5
+      // 5 min default
+    };
+    const base = baseDurations[taskType] || 3e5;
+    const multiplier = complexity === "HIGH" ? 2 : complexity === "LOW" ? 0.5 : 1;
+    return base * multiplier;
+  }
+  getRequiredExpertise(taskType) {
+    const expertiseMap = {
+      CODE_REFACTORING: ["pattern recognition", "code analysis"],
+      FEATURE_IMPLEMENTATION: ["design patterns", "API knowledge"],
+      BUG_FIXING: ["debugging", "root cause analysis"],
+      ARCHITECTURE_DESIGN: ["system design", "modularity"],
+      TESTING: ["test frameworks", "edge case identification"],
+      DOCUMENTATION: ["technical writing", "clarity"],
+      DEPENDENCY_MANAGEMENT: ["package management", "version control"],
+      PERFORMANCE_OPTIMIZATION: ["profiling", "algorithm optimization"],
+      SECURITY_AUDIT: ["security patterns", "vulnerability detection"],
+      UNKNOWN: []
+    };
+    return expertiseMap[taskType] || [];
+  }
+  getStrategyForTaskType(taskType) {
+    const strategyMap = {
+      CODE_REFACTORING: "EXECUTE",
+      FEATURE_IMPLEMENTATION: "EXECUTE",
+      BUG_FIXING: "DEBUG",
+      ARCHITECTURE_DESIGN: "RESEARCH",
+      TESTING: "DEBUG",
+      DOCUMENTATION: "EXECUTE",
+      DEPENDENCY_MANAGEMENT: "DEBUG",
+      PERFORMANCE_OPTIMIZATION: "DEBUG",
+      SECURITY_AUDIT: "DEBUG",
+      UNKNOWN: "RESEARCH"
+    };
+    return strategyMap[taskType] || "RESEARCH";
+  }
+  getOrCreateProfile(agent) {
+    if (!this.profiles.has(agent)) {
+      this.profiles.set(agent, {
+        agent,
+        taskTypes: [],
+        expertiseScore: 0.5,
+        successRateByTask: {},
+        avgSpeedByTask: {},
+        lastSpecializationUpdate: Date.now()
+      });
+    }
+    return this.profiles.get(agent);
+  }
+  loadProfiles() {
+    const saved = this.council.blackboard.read("agent:specializationProfiles");
+    if (saved && typeof saved === "object") {
+      for (const [agent, profile] of Object.entries(saved)) {
+        this.profiles.set(agent, profile);
+      }
+    } else {
+      this.initializeDefaultProfiles();
+    }
+  }
+  saveProfiles() {
+    const profilesObj = Object.fromEntries(this.profiles);
+    this.council.blackboard.write("agent:specializationProfiles", profilesObj);
+  }
+};
+
 // src/infrastructure/ai/council/MarieCouncil.ts
 var MarieCouncil = class {
   state;
@@ -19843,13 +20197,16 @@ var MarieCouncil = class {
   brain;
   moods;
   yoloIntegration;
+  specialization;
   constructor() {
     this.state = new CouncilState();
     this.consensus = new CouncilConsensus(this.state);
     this.brain = new CouncilBrain(this.state);
     this.moods = new CouncilMoods(this.state);
     this.yoloIntegration = new YOLOCouncilIntegration(this);
+    this.specialization = new AgentSpecialization(this);
     this.state.loadPersistent();
+    this.loadPersistentPerformance();
   }
   get blackboard() {
     return this.state.blackboard;
@@ -20187,6 +20544,68 @@ var MarieCouncil = class {
   getAgentCoordination() {
     return this.yoloIntegration.getCoordination();
   }
+  // ── Agent Specialization ──
+  /**
+   * Get the agent specialization system
+   */
+  getAgentSpecialization() {
+    return this.specialization;
+  }
+  /**
+   * Analyze a task to determine its type
+   */
+  analyzeTask(context) {
+    return this.specialization.analyzeTask(context);
+  }
+  /**
+   * Record task completion for specialization learning
+   */
+  recordTaskCompletion(agent, taskType, success, duration) {
+    this.specialization.recordTaskCompletion(agent, taskType, success, duration);
+    this.persistAgentPerformance();
+  }
+  /**
+   * Get specialization report
+   */
+  getSpecializationReport() {
+    return this.specialization.getSpecializationReport();
+  }
+  // ── Cross-Session Persistence ──
+  /**
+   * Persist agent performance data for cross-session learning
+   */
+  async persistAgentPerformance() {
+    const coordination = this.getAgentCoordination();
+    const metrics = coordination.getMetrics();
+    const persistenceData = {
+      timestamp: Date.now(),
+      performanceStats: metrics.performanceStats,
+      specializationProfiles: Array.from(this.specialization["profiles"].entries()),
+      yoloAnalytics: this.getYOLOAnalytics()
+    };
+    await MarieMemoryStore.syncAgentPerformance(persistenceData);
+  }
+  /**
+   * Load persistent agent performance data
+   */
+  loadPersistentPerformance() {
+    const saved = MarieMemoryStore.loadAgentPerformance();
+    if (!saved)
+      return;
+    if (saved.performanceStats) {
+      const coordination = this.getAgentCoordination();
+      saved.performanceStats.forEach((stat3) => {
+        for (let i2 = 0; i2 < stat3.totalCalls; i2++) {
+          coordination.recordAgentPerformance(stat3.agent, stat3.successRate > 0.5, stat3.avgExecutionTime);
+        }
+      });
+    }
+    if (saved.specializationProfiles) {
+      saved.specializationProfiles.forEach(([agent, profile]) => {
+        this.specialization["profiles"].set(agent, profile);
+      });
+    }
+  }
   getLastYoloDecision() {
     return this.state.memory.lastYoloDecision;
   }
@@ -20230,6 +20649,7 @@ ${diffs.join("\n")}`;
       sessionScore,
       snapshot.intuition
     );
+    await this.persistAgentPerformance();
   }
 };
 

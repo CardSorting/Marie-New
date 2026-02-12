@@ -7,6 +7,23 @@ export interface PersistentSwarmMemory {
     highScores: Array<{ score: number, grade: string, timestamp: number }>;
     strategyStats: Record<string, { attempts: number, successes: number }>;
     intuition: Record<string, string[]>; // file -> patterns
+    agentPerformance?: AgentPerformanceData;
+}
+
+export interface AgentPerformanceData {
+    timestamp: number;
+    performanceStats: Array<{
+        agent: string;
+        successRate: number;
+        avgExecutionTime: number;
+        totalCalls: number;
+    }>;
+    specializationProfiles: Array<[string, any]>;
+    yoloAnalytics: {
+        totalOverrides: number;
+        overrideSuccessRate: number;
+        avgConviction: number;
+    };
 }
 
 export class MarieMemoryStore {
@@ -117,5 +134,36 @@ export class MarieMemoryStore {
         } finally {
             resolveLock!();
         }
+    }
+
+    // Agent Performance Persistence
+    private static agentPerformancePath = path.join(process.cwd(), '.marie', 'agent_performance.json');
+
+    /**
+     * Save agent performance data for cross-session persistence
+     */
+    static async syncAgentPerformance(data: AgentPerformanceData): Promise<void> {
+        try {
+            const dir = path.dirname(this.agentPerformancePath);
+            await fs.promises.mkdir(dir, { recursive: true });
+            await fs.promises.writeFile(this.agentPerformancePath, JSON.stringify(data, null, 2));
+        } catch (e) {
+            console.error("[MarieMemoryStore] Failed to save agent performance:", e);
+        }
+    }
+
+    /**
+     * Load persisted agent performance data
+     */
+    static loadAgentPerformance(): AgentPerformanceData | null {
+        try {
+            if (fs.existsSync(this.agentPerformancePath)) {
+                const data = fs.readFileSync(this.agentPerformancePath, 'utf8');
+                return JSON.parse(data);
+            }
+        } catch (e) {
+            console.warn("[MarieMemoryStore] Failed to load agent performance:", e);
+        }
+        return null;
     }
 }

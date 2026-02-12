@@ -15,6 +15,7 @@ import { CouncilBrain } from "./CouncilBrain.js";
 import { CouncilMoods } from "./CouncilMoods.js";
 import { YOLOCouncilIntegration, YOLOInfluenceMetrics } from "./YOLOCouncilIntegration.js";
 import { AgentCoordination } from "./AgentCoordination.js";
+import { AgentSpecialization, TaskType } from "./AgentSpecialization.js";
 
 export * from "./MarieCouncilTypes.js";
 
@@ -24,6 +25,7 @@ export class MarieCouncil {
     private brain: CouncilBrain;
     private moods: CouncilMoods;
     private yoloIntegration: YOLOCouncilIntegration;
+    private specialization: AgentSpecialization;
 
     constructor() {
         this.state = new CouncilState();
@@ -31,8 +33,10 @@ export class MarieCouncil {
         this.brain = new CouncilBrain(this.state);
         this.moods = new CouncilMoods(this.state);
         this.yoloIntegration = new YOLOCouncilIntegration(this);
+        this.specialization = new AgentSpecialization(this);
 
         this.state.loadPersistent();
+        this.loadPersistentPerformance();
     }
 
     public get blackboard(): Blackboard {
@@ -402,6 +406,81 @@ export class MarieCouncil {
         return this.yoloIntegration.getCoordination();
     }
 
+    // ── Agent Specialization ──
+
+    /**
+     * Get the agent specialization system
+     */
+    public getAgentSpecialization(): AgentSpecialization {
+        return this.specialization;
+    }
+
+    /**
+     * Analyze a task to determine its type
+     */
+    public analyzeTask(context: string) {
+        return this.specialization.analyzeTask(context);
+    }
+
+    /**
+     * Record task completion for specialization learning
+     */
+    public recordTaskCompletion(agent: string, taskType: TaskType, success: boolean, duration: number): void {
+        this.specialization.recordTaskCompletion(agent, taskType, success, duration);
+        this.persistAgentPerformance();
+    }
+
+    /**
+     * Get specialization report
+     */
+    public getSpecializationReport() {
+        return this.specialization.getSpecializationReport();
+    }
+
+    // ── Cross-Session Persistence ──
+
+    /**
+     * Persist agent performance data for cross-session learning
+     */
+    public async persistAgentPerformance(): Promise<void> {
+        const coordination = this.getAgentCoordination();
+        const metrics = coordination.getMetrics();
+
+        const persistenceData = {
+            timestamp: Date.now(),
+            performanceStats: metrics.performanceStats,
+            specializationProfiles: Array.from(this.specialization['profiles'].entries()),
+            yoloAnalytics: this.getYOLOAnalytics()
+        };
+
+        await MarieMemoryStore.syncAgentPerformance(persistenceData);
+    }
+
+    /**
+     * Load persistent agent performance data
+     */
+    private loadPersistentPerformance(): void {
+        const saved = MarieMemoryStore.loadAgentPerformance();
+        if (!saved) return;
+
+        // Restore performance stats to coordination
+        if (saved.performanceStats) {
+            const coordination = this.getAgentCoordination();
+            saved.performanceStats.forEach((stat: any) => {
+                for (let i = 0; i < stat.totalCalls; i++) {
+                    coordination.recordAgentPerformance(stat.agent, stat.successRate > 0.5, stat.avgExecutionTime);
+                }
+            });
+        }
+
+        // Restore specialization profiles
+        if (saved.specializationProfiles) {
+            saved.specializationProfiles.forEach(([agent, profile]: [string, any]) => {
+                this.specialization['profiles'].set(agent, profile);
+            });
+        }
+    }
+
     public getLastYoloDecision(): YoloTelemetry | undefined {
         return this.state.memory.lastYoloDecision;
     }
@@ -449,5 +528,8 @@ export class MarieCouncil {
             sessionScore,
             snapshot.intuition
         );
+
+        // Also persist agent performance
+        await this.persistAgentPerformance();
     }
 }
