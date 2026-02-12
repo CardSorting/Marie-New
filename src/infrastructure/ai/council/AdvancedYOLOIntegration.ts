@@ -44,6 +44,14 @@ export interface StrategicAlignment {
  * - Dynamic mood influence propagation
  * - Rollback detection
  */
+export interface VetoAnalytics {
+    totalVetoes: number;
+    successRate: number;
+    avgConvictionAtVeto: number;
+    bestVetoContext: string;
+    recommendation: string;
+}
+
 export class AdvancedYOLOIntegration {
     private vetoOutcomes: VetoOutcome[] = [];
     private convictionHistory: Array<{ timestamp: number; conviction: number; strategy: CouncilStrategy }> = [];
@@ -134,13 +142,7 @@ export class AdvancedYOLOIntegration {
     /**
      * Get veto analytics for strategic improvement
      */
-    public getVetoAnalytics(): {
-        totalVetoes: number;
-        successRate: number;
-        avgConvictionAtVeto: number;
-        bestVetoContext: string;
-        recommendation: string;
-    } {
+    public getVetoAnalytics(): VetoAnalytics {
         const totalVetoes = this.vetoOutcomes.length;
         if (totalVetoes === 0) {
             return {
@@ -279,7 +281,7 @@ export class AdvancedYOLOIntegration {
     public getAdvancedAnalytics(): {
         convictionMomentum: ConvictionMomentum;
         strategicAlignment: StrategicAlignment;
-        vetoAnalytics: ReturnType<typeof this.getVetoAnalytics>;
+        vetoAnalytics: VetoAnalytics;
         moodInfluenceIntensity: number;
         recommendations: string[];
     } {

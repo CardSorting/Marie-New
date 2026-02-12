@@ -104,7 +104,7 @@ export class EnhancedAgentCoordination extends AgentCoordination {
         this.resourceAccessLog.forEach((accesses, resource) => {
             const recent = accesses.filter(a => a.timestamp > cutoff && agents.includes(a.agent));
             if (recent.length > 1) {
-                const competingAgents = [...new Set(recent.map(a => a.agent))];
+                const competingAgents = Array.from(new Set(recent.map(a => a.agent)));
                 if (competingAgents.length > 1) {
                     recentAccesses.set(resource, competingAgents);
                 }
@@ -281,7 +281,7 @@ export class EnhancedAgentCoordination extends AgentCoordination {
     public calculateEnhancedExecutionOrder(agents: string[]): CoordinationResult & {
         predictions: PredictedConflict[];
         contentions: ResourceContention[];
-        recommendations: any;
+        coordinationInsights: any;
     } {
         // Get base coordination result
         const baseResult = this.calculateExecutionOrder(agents);
@@ -313,7 +313,7 @@ export class EnhancedAgentCoordination extends AgentCoordination {
             parallelGroups: enhancedGroups,
             predictions,
             contentions,
-            recommendations: { collaboration, timeouts }
+            coordinationInsights: { collaboration, timeouts }
         };
     }
 
@@ -413,7 +413,7 @@ export class EnhancedAgentCoordination extends AgentCoordination {
                 .map(a => a.agent);
 
             if (relevantAgents.length > 1) {
-                const uniqueAgents = [...new Set(relevantAgents)];
+                const uniqueAgents = Array.from(new Set(relevantAgents));
                 resourceUsage.set(resource, uniqueAgents);
             }
         });
