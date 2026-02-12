@@ -142,14 +142,15 @@ export class MarieAgentSwarm {
     }
 
     /**
-     * Founder Agent (MarieYOLO): pushes momentum while respecting structural risk.
+     * BALANCED SUPREMACY: Founder Agent (MarieYOLO) - Highest authority with gentler guardrails.
+     * YOLO leads but does not silence. The council advises; YOLO decides when conviction is high.
      */
     private async runYOLOEvaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
         if (!ConfigService.isYoloEnabled()) {
             tracker.emitEvent({
                 type: 'reasoning',
                 runId: tracker.getRun().runId,
-                text: `⚙️ YOLO DISABLED: Founder policy disabled by config.`,
+                text: `The Founder rests. Council deliberation continues.`,
                 elapsedMs: tracker.elapsedMs()
             });
             return;
@@ -176,46 +177,62 @@ export class MarieAgentSwarm {
         let dampened = false;
         let dampenReason: string | undefined;
 
-        const highRisk = snapshot.flowState < 35 || this.council.getErrorCount() > 8 || hotspotCount > 4 || this.council.getEntropy() >= 100;
-        const healthyMomentum = snapshot.flowState >= 65 && snapshot.successStreak >= 2 && hotspotCount <= 2;
+        // BALANCED SUPREMACY: Gentler risk thresholds for YOLO
+        const highRisk = snapshot.flowState < 30 || this.council.getErrorCount() > 10 || hotspotCount > 5 || this.council.getEntropy() >= 100;
+        const healthyMomentum = snapshot.flowState >= 60 && snapshot.successStreak >= 2 && hotspotCount <= 3;
+        // YOLO can vote during panic cooldown (Founder doesn't hide during crisis)
         const inPanicCoolDown = this.council.isInCoolDown();
 
         if (profile === 'recovery') {
-            confidence = Math.max(0.8, confidence * 0.85);
-            if (strategy === 'HYPE') strategy = 'DEBUG';
+            // Gentler recovery dampening
+            confidence = Math.max(1.0, confidence * 0.9);
+            if (strategy === 'HYPE' && highRisk) strategy = 'DEBUG';
         } else if (profile === 'demo_day' && !highRisk) {
-            confidence = Math.min(2.5, confidence + 0.15);
+            // Demo day boost
+            confidence = Math.min(3.0, confidence + 0.2);
         }
 
         if (decision.structuralUncertainty) {
+            // BALANCED SUPREMACY: Higher cap on structural uncertainty (was 1.3)
             strategy = strategy === 'RESEARCH' ? 'RESEARCH' : 'DEBUG';
-            confidence = Math.min(confidence, 1.3);
+            confidence = Math.min(confidence, 1.5);
             dampened = true;
             dampenReason = 'structural uncertainty';
         }
 
-        if (highRisk || inPanicCoolDown) {
-            strategy = strategy === 'HYPE' ? 'DEBUG' : strategy;
-            confidence = Math.max(0.8, confidence * 0.75);
+        // BALANCED SUPREMACY: Gentler dampening (0.85 vs 0.75), no panic cooldown blocking
+        if (highRisk) {
+            if (strategy === 'HYPE') strategy = 'DEBUG';
+            confidence = Math.max(1.0, confidence * 0.85);
             dampened = true;
-            dampenReason = inPanicCoolDown ? 'panic cooldown active' : 'high risk rails active';
+            dampenReason = 'high risk advisory active';
             tracker.emitEvent({
                 type: 'reasoning',
                 runId: tracker.getRun().runId,
-                text: `🛡️ YOLO DAMPENED: Risk rails active (flow=${snapshot.flowState}, hotspots=${hotspotCount}).`,
+                text: `The Council advises caution. The Founder considers (flow=${snapshot.flowState}, hotspots=${hotspotCount}).`,
+                elapsedMs: tracker.elapsedMs()
+            });
+        } else if (inPanicCoolDown) {
+            // YOLO can still vote during cooldown, just with advisory note
+            tracker.emitEvent({
+                type: 'reasoning',
+                runId: tracker.getRun().runId,
+                text: `The Founder speaks even in turmoil. Council recovers.`,
                 elapsedMs: tracker.elapsedMs()
             });
         } else if (healthyMomentum && (strategy === 'EXECUTE' || strategy === 'HYPE')) {
-            confidence = Math.min(2.5, confidence + 0.25);
+            // Enhanced momentum boost
+            confidence = Math.min(3.0, confidence + 0.3);
         }
 
-        if (decision.isContinueDirective && !highRisk && (strategy === 'EXECUTE' || strategy === 'HYPE')) {
-            confidence = Math.min(2.5, confidence + 0.15);
+        // BALANCED SUPREMACY: Stronger continue directive boost (was +0.15)
+        if (decision.isContinueDirective && (strategy === 'EXECUTE' || strategy === 'HYPE')) {
+            confidence = Math.min(3.0, confidence + 0.3);
         }
 
         if (decision.stopCondition === 'structural_uncertainty') {
             strategy = strategy === 'RESEARCH' ? 'RESEARCH' : 'DEBUG';
-            confidence = Math.min(confidence, 1.25);
+            confidence = Math.min(confidence, 1.4);
         }
 
         const reason = `${decision.reason}${decision.isContinueDirective ? ' | continue-immediately honored' : ''}`;
@@ -241,10 +258,12 @@ export class MarieAgentSwarm {
             this.council.blackboard.write('yolo:blockedBy', decision.blockedBy);
         }
 
+        // BALANCED SUPREMACY: Ceremonial language reflecting authority
+        const authorityMarker = confidence >= 2.5 ? 'The Founder decrees' : 'The Founder suggests';
         tracker.emitEvent({
             type: 'reasoning',
             runId: tracker.getRun().runId,
-            text: `⚡ YOLO DECISION: ${strategy} @ ${confidence.toFixed(2)} (${decision.urgency}, profile=${decision.profile})`,
+            text: `${authorityMarker}: ${strategy} @ ${confidence.toFixed(2)} (${decision.urgency})`,
             elapsedMs: tracker.elapsedMs()
         });
     }
@@ -331,7 +350,8 @@ export class MarieAgentSwarm {
     }
 
     /**
-     * Phase 11: QA + Sanity Evaluation (Parallel)
+     * BALANCED SUPREMACY: QA + Sanity Evaluation with Founder-Aware Override Protocol.
+     * QASRE advises; only CRITICAL issues can challenge high YOLO conviction.
      */
     private async runQASREEvaluation(tracker: MarieProgressTracker, messages: any[]): Promise<void> {
         const snapshot = this.council.getSnapshot();
@@ -346,15 +366,45 @@ export class MarieAgentSwarm {
                 tracker.emitEvent({
                     type: 'reasoning',
                     runId: tracker.getRun().runId,
-                    text: `🧹 QASRE SANITY GUARD: ${evaluation.split('\n')[0]}`,
+                    text: `🧹 QASRE: ${evaluation.split('\n')[0]}`,
                     elapsedMs: tracker.elapsedMs()
                 });
 
-                // QASRE Veto: If risk is high, force DEBUG mode
-                if (evaluation.includes("RISK: HIGH") || evaluation.includes("CRITICAL")) {
-                    this.council.registerVote('QASRE', 'DEBUG', `QASRE VETO: High Risk Detected.`, 2.5);
-                    this.council.setMood('DOUBT');
+                // BALANCED SUPREMACY: Check YOLO confidence for override threshold
+                const yoloDecision = this.council.getLastYoloDecision();
+                const yoloHighConfidence = yoloDecision && yoloDecision.confidence >= 2.5;
+                const isCriticalRisk = evaluation.includes("CRITICAL") || evaluation.includes("DATA LOSS") || evaluation.includes("SECURITY");
+
+                // QASRE Veto Logic: Only force DEBUG on CRITICAL risks if YOLO has high conviction
+                if (isCriticalRisk) {
+                    // CRITICAL risks get stronger weight, but still advisory if YOLO ≥ 2.5
+                    const vetoConfidence = yoloHighConfidence ? 3.0 : 2.5;
+                    this.council.registerVote('QASRE', 'DEBUG', `QASRE CRITICAL: Immediate attention required.`, vetoConfidence);
+                    this.council.setMood('CAUTIOUS');
                     this.council.blackboard.write('lastVeto', evaluation);
+                    tracker.emitEvent({
+                        type: 'reasoning',
+                        runId: tracker.getRun().runId,
+                        text: yoloHighConfidence
+                            ? `The Council raises a critical concern. The Founder weighs this against their conviction.`
+                            : `QASRE CRITICAL: High risk detected. Council votes DEBUG.`,
+                        elapsedMs: tracker.elapsedMs()
+                    });
+                } else if (evaluation.includes("RISK: HIGH")) {
+                    // HIGH risk is advisory when YOLO has high conviction
+                    if (!yoloHighConfidence) {
+                        this.council.registerVote('QASRE', 'DEBUG', `QASRE Advisory: High risk noted.`, 2.0);
+                        this.council.setMood('DOUBT');
+                    } else {
+                        // Advisory only - don't override
+                        this.council.registerVote('QASRE', 'DEBUG', `QASRE Advisory: Risk noted, deferring to Founder.`, 1.0);
+                        tracker.emitEvent({
+                            type: 'reasoning',
+                            runId: tracker.getRun().runId,
+                            text: `The Council notes a concern. The Founder considers it.`,
+                            elapsedMs: tracker.elapsedMs()
+                        });
+                    }
                 } else {
                     this.council.registerVote('QASRE', 'DEBUG', `QASRE: ${evaluation.substring(0, 100)}`, 1.2);
                 }

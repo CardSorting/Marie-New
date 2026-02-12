@@ -2,7 +2,15 @@ import { CouncilState as StateManager } from './CouncilState';
 import { CouncilVote, CouncilStrategy, CouncilMood } from './MarieCouncilTypes';
 
 export class CouncilConsensus {
-    public agentWeights: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2, 'YOLO': 1.7 };
+    // BALANCED SUPREMACY: YOLO has highest weight but council still matters
+    public agentWeights: Record<string, number> = {
+        'YOLO': 2.5,        // Founder - First Among Equals (highest authority)
+        'Strategist': 2.0,  // Strategic planning
+        'Auditor': 1.5,     // Verification
+        'QASRE': 1.3,       // Quality/Safety (slight boost for importance)
+        'ISO9001': 1.3,     // Readiness (slight boost for importance)
+        'Engine': 1.0       // Base execution
+    };
     public agentAccuracy: Record<string, { success: number, total: number }> = {
         'Strategist': { success: 0, total: 0 },
         'Auditor': { success: 0, total: 0 },
@@ -68,18 +76,22 @@ export class CouncilConsensus {
         for (const v of recentVotes) {
             let baseWeight = (this.agentWeights[v.agent] || 1.0) * (v.confidence || 1.0);
 
-            // Founder momentum policy: YOLO accelerates in healthy conditions, throttles in risk.
+            // BALANCED SUPREMACY: YOLO's conviction carries more weight, gentler dampening
             if (v.agent === 'YOLO') {
                 const flow = this.state.memory.flowState;
                 const totalErrors = this.state.memory.totalErrorCount;
                 const hotspotCount = Object.keys(this.state.memory.errorHotspots || {}).length;
                 const hasEntropyAlert = !!this.state.blackboard.read('highEntropyDetected');
 
-                const healthy = flow >= 65 && totalErrors <= 3 && hotspotCount <= 2 && !hasEntropyAlert;
-                const risky = flow < 35 || totalErrors > 8 || hotspotCount > 4 || hasEntropyAlert;
+                const healthy = flow >= 60 && totalErrors <= 4 && hotspotCount <= 3 && !hasEntropyAlert;
+                const risky = flow < 30 || totalErrors > 10 || hotspotCount > 5 || hasEntropyAlert;
 
-                if (healthy) baseWeight *= 1.2;
-                if (risky) baseWeight *= 0.65;
+                // Enhanced boost in healthy conditions, gentler dampening in risk
+                if (healthy) baseWeight *= 1.3;
+                if (risky) baseWeight *= 0.8; // Gentler than before (was 0.65)
+
+                // Founder's Preference: YOLO wins ties through confidence multiplier
+                baseWeight *= (1 + (v.confidence - 1) * 0.1);
             }
 
             const stats = this.state.strategyStats[v.strategy];
@@ -97,12 +109,31 @@ export class CouncilConsensus {
             strategyCounts[v.strategy] = (strategyCounts[v.strategy] || 0) + (baseWeight * fresh);
         }
 
+        // BALANCED SUPREMACY: Determine winner with Founder's Preference
         let winningStrategy: CouncilStrategy = recentVotes[recentVotes.length - 1].strategy;
         let maxWeight = 0;
+        let yoloPreferredStrategy: CouncilStrategy | null = null;
+        let yoloWeight = 0;
+
         for (const [s, w] of Object.entries(strategyCounts)) {
+            // Track YOLO's preference separately
+            const yoloVote = recentVotes.find(v => v.agent === 'YOLO' && v.strategy === s);
+            if (yoloVote && w > yoloWeight) {
+                yoloWeight = w;
+                yoloPreferredStrategy = s as CouncilStrategy;
+            }
+
             if (w > maxWeight) {
                 maxWeight = w;
                 winningStrategy = s as CouncilStrategy;
+            }
+        }
+
+        // Founder's Preference: In ties or close calls (< 0.5 difference), YOLO wins
+        if (yoloPreferredStrategy && yoloWeight > 0) {
+            const weightDiff = maxWeight - yoloWeight;
+            if (weightDiff < 0.5 && yoloPreferredStrategy !== winningStrategy) {
+                winningStrategy = yoloPreferredStrategy;
             }
         }
 
@@ -127,7 +158,15 @@ export class CouncilConsensus {
             }
 
             const accuracy = stats.success / Math.max(1, stats.total);
-            const base: Record<string, number> = { 'Strategist': 2.0, 'Auditor': 1.5, 'Engine': 1.0, 'QASRE': 1.2, 'ISO9001': 1.2, 'YOLO': 1.7 };
+            // BALANCED SUPREMACY: Updated base weights with YOLO elevated
+            const base: Record<string, number> = {
+                'YOLO': 2.5,        // Founder authority
+                'Strategist': 2.0,
+                'Auditor': 1.5,
+                'QASRE': 1.3,
+                'ISO9001': 1.3,
+                'Engine': 1.0
+            };
             let newWeight = (base[agent] || 1.0) * (0.8 + (accuracy * 0.4));
 
             // STABILITY GUARD: Ensure the weight is a finite number

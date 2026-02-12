@@ -455,8 +455,15 @@ export class MarieEngine {
             return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
         }
 
+        // BALANCED SUPREMACY: Audit logic respects Founder's high conviction
         if (consecutiveErrorCount < 3 && finalContent.length > 20) {
-            const needsAudit = (snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0);
+            const yoloDecision = this.council.getLastYoloDecision();
+            const yoloHighConfidence = yoloDecision && yoloDecision.confidence >= 2.5;
+            const yoloHasHypeOrExecute = yoloDecision && (yoloDecision.strategy === 'HYPE' || yoloDecision.strategy === 'EXECUTE');
+
+            // Skip audit if YOLO has high conviction and we're in EXECUTE/HYPE mode
+            const needsAudit = !yoloHighConfidence && (snapshot.flowState < 40 || Object.keys(snapshot.errorHotspots).length > 0);
+
             if (needsAudit) {
                 const auditor = new MarieAuditor(this.provider, this.toolRegistry, this.approvalRequester, this.council);
                 const rejection = await auditor.audit(messages, tracker, saveHistory);
@@ -464,6 +471,14 @@ export class MarieEngine {
                     messages.push({ role: "user", content: `⚠️ AUDITOR FEEDBACK: ${rejection}` });
                     return await this._executeChatLoop(messages, tracker, saveHistory, signal, consecutiveErrorCount + 1, depth + 1);
                 }
+            } else if (yoloHighConfidence && yoloHasHypeOrExecute) {
+                // BALANCED SUPREMACY: Acknowledge Founder's authority in telemetry
+                tracker.emitEvent({
+                    type: 'reasoning',
+                    runId: tracker.getRun().runId,
+                    text: `The Founder's conviction holds. Audit deferred to maintain momentum.`,
+                    elapsedMs: tracker.elapsedMs()
+                });
             }
             this.scribe.generateReport(tracker).catch(e => console.error("Scribe async error:", e));
         }

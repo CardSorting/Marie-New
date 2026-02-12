@@ -22,6 +22,10 @@ export interface MarieYOLODecision {
 }
 
 export class MarieYOLO {
+    // BALANCED SUPREMACY: Conviction persistence across turns
+    private lastConfidence: number = 1.0;
+    private consecutiveSuccesses: number = 0;
+
     constructor(private provider: AIProvider) { }
 
     public async evaluate(
@@ -42,7 +46,8 @@ export class MarieYOLO {
             const aggression = runContext?.aggression ?? ConfigService.getYoloAggression();
             const maxRequiredActions = runContext?.maxRequiredActions ?? ConfigService.getYoloMaxRequiredActions();
 
-            const contextPrompt = `\n\n[FOUNDER CONTEXT]\n${councilContext}\n\n[RUNTIME SNAPSHOT]\nFlow: ${runContext?.flowState ?? 'N/A'}\nStreak: ${runContext?.successStreak ?? 'N/A'}\nTotal Errors: ${runContext?.totalErrors ?? 'N/A'}\nHotspot Count: ${runContext?.hotspotCount ?? 'N/A'}\nYOLO Profile: ${profile}\nYOLO Aggression: ${aggression}\n\nReturn founder guidance in the exact structure below:\nStrategy: EXECUTE|DEBUG|RESEARCH|HYPE\nUrgency: LOW|MEDIUM|HIGH\nConfidence: 0.5-2.5\nStructural Uncertainty: YES|NO\nContinue Directive: YES|NO\nRequired Actions: action1 | action2\nBlocked By: blocker1 | blocker2\nStop Condition: landed|structural_uncertainty\nReason: <one concise line>\n\nRequired Actions must be <= ${maxRequiredActions}.`;
+            // BALANCED SUPREMACY: Updated prompt reflects higher confidence range
+            const contextPrompt = `\n\n[FOUNDER CONTEXT]\n${councilContext}\n\n[RUNTIME SNAPSHOT]\nFlow: ${runContext?.flowState ?? 'N/A'}\nStreak: ${runContext?.successStreak ?? 'N/A'}\nTotal Errors: ${runContext?.totalErrors ?? 'N/A'}\nHotspot Count: ${runContext?.hotspotCount ?? 'N/A'}\nYOLO Profile: ${profile}\nYOLO Aggression: ${aggression}\n\nReturn founder guidance in the exact structure below:\nStrategy: EXECUTE|DEBUG|RESEARCH|HYPE\nUrgency: LOW|MEDIUM|HIGH\nConfidence: 0.5-3.0\nStructural Uncertainty: YES|NO\nContinue Directive: YES|NO\nRequired Actions: action1 | action2\nBlocked By: blocker1 | blocker2\nStop Condition: landed|structural_uncertainty\nReason: <one concise line>\n\nRequired Actions must be <= ${maxRequiredActions}.`;
 
             const providerResponse = await this.provider.createMessage({
                 model: ConfigService.getModel(),
@@ -55,16 +60,17 @@ export class MarieYOLO {
             });
 
             const raw = MarieResponse.wrap(providerResponse.content).getText().substring(0, 1200);
-            return this.parseDecision(raw, messages, profile, aggression, maxRequiredActions);
+            return this.parseDecision(raw, messages, profile, aggression, maxRequiredActions, runContext?.successStreak);
         } catch (error) {
             console.error("MarieYOLO evaluation error", error);
+            // BALANCED SUPREMACY: Higher fallback confidence with persistence
             return {
                 strategy: 'EXECUTE',
                 urgency: 'MEDIUM',
-                confidence: 1.0,
+                confidence: Math.max(1.2, this.lastConfidence * 0.8),
                 isContinueDirective: this.hasContinueDirective(messages),
                 structuralUncertainty: false,
-                reason: 'Founder fallback: preserve forward momentum with safe confidence.',
+                reason: 'The Founder maintains course. Safe confidence preserved.',
                 requiredActions: [],
                 blockedBy: [],
                 stopCondition: 'landed',
@@ -79,7 +85,8 @@ export class MarieYOLO {
         messages: any[],
         profile: 'demo_day' | 'balanced' | 'recovery',
         aggression: number,
-        maxRequiredActions: number
+        maxRequiredActions: number,
+        successStreak?: number
     ): MarieYOLODecision {
         const normalized = raw.replace(/\r/g, '');
 
@@ -106,7 +113,20 @@ export class MarieYOLO {
         const stopCondition = (stopConditionMatch?.[1]?.toLowerCase() as YoloStopCondition)
             || (structuralUncertainty ? 'structural_uncertainty' : 'landed');
 
-        confidence = this.applyProfileTuning(confidence, profile, aggression, structuralUncertainty);
+        confidence = this.applyProfileTuning(confidence, profile, aggression, structuralUncertainty, successStreak);
+
+        // BALANCED SUPREMACY: Stronger continue directive boost
+        if (isContinueDirective && (strategy === 'EXECUTE' || strategy === 'HYPE')) {
+            confidence = Math.min(3.0, confidence + 0.3);
+        }
+
+        // Update persistence for next turn
+        this.lastConfidence = confidence;
+        if (strategy === 'EXECUTE' || strategy === 'HYPE') {
+            this.consecutiveSuccesses++;
+        } else {
+            this.consecutiveSuccesses = 0;
+        }
 
         return {
             strategy,
@@ -156,23 +176,34 @@ export class MarieYOLO {
         return ['YES', 'TRUE'].includes(value.toUpperCase());
     }
 
+    // BALANCED SUPREMACY: Higher max confidence (3.0 vs 2.5)
     private clampConfidence(value: number): number {
         if (!Number.isFinite(value)) return 1.2;
-        return Math.min(2.5, Math.max(0.5, value));
+        return Math.min(3.0, Math.max(0.5, value));
     }
 
     private applyProfileTuning(
         baseConfidence: number,
         profile: 'demo_day' | 'balanced' | 'recovery',
         aggression: number,
-        structuralUncertainty: boolean
+        structuralUncertainty: boolean,
+        successStreak?: number
     ): number {
         let profileMultiplier = 1.0;
-        if (profile === 'demo_day') profileMultiplier = 1.15;
-        if (profile === 'recovery') profileMultiplier = 0.85;
+        // BALANCED SUPREMACY: Boosted profile multipliers
+        if (profile === 'demo_day') profileMultiplier = 1.2;
+        if (profile === 'recovery') profileMultiplier = 0.9;
 
-        let tuned = baseConfidence * profileMultiplier * aggression;
-        if (structuralUncertainty) tuned *= 0.8;
+        // BALANCED SUPREMACY: Success streak amplification (+0.05 per streak, max +0.5)
+        const streakBonus = Math.min(0.5, (successStreak || 0) * 0.05);
+
+        let tuned = baseConfidence * profileMultiplier * aggression * (1 + streakBonus);
+        // BALANCED SUPREMACY: Gentler structural uncertainty penalty
+        if (structuralUncertainty) tuned *= 0.85;
+
+        // BALANCED SUPREMACY: Conviction persistence (10% carryover from last turn)
+        const persistenceBonus = this.lastConfidence * 0.1;
+        tuned += persistenceBonus;
 
         return this.clampConfidence(tuned);
     }

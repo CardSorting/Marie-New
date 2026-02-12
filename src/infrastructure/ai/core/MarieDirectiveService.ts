@@ -10,9 +10,11 @@ export class MarieDirectiveService {
     public buildCouncilDirective(snapshot: any): string | null {
         const hotFiles = Object.entries(snapshot.errorHotspots).filter(([_, count]) => (count as number) >= 3);
 
-        // Optimistic skip for aggressive/stable flows
-        if (snapshot.strategy === 'EXECUTE' && snapshot.flowState > 60 && hotFiles.length === 0 && snapshot.mood === 'AGGRESSIVE') {
-            return null;
+        // BALANCED SUPREMACY: Skip directive only when Founder has high conviction and no hotspots
+        const yoloDecision = snapshot.lastYoloDecision;
+        const yoloHighConfidence = yoloDecision && yoloDecision.confidence >= 2.5;
+        if (snapshot.strategy === 'EXECUTE' && snapshot.flowState > 60 && hotFiles.length === 0 && yoloHighConfidence) {
+            return null; // Trust the Founder's high conviction
         }
 
         const parts: string[] = [`📊 Strategy: ${snapshot.strategy}, Mood: ${snapshot.mood}, Flow: ${snapshot.flowState}`];
@@ -26,11 +28,19 @@ export class MarieDirectiveService {
             parts.push(`⚡ Founder Signal Weight: ${yoloWeight.toFixed(2)}`);
         }
 
-        const yoloDecision = snapshot.lastYoloDecision;
+        // BALANCED SUPREMACY: Ceremonial recognition of Founder's authority
         if (yoloDecision) {
-            parts.push(`🧭 YOLO: ${yoloDecision.strategy} @ ${yoloDecision.confidence.toFixed(2)} (${yoloDecision.profile})`);
+            const authorityMarker = yoloDecision.confidence >= 2.5 ? 'Founder Decrees' :
+                yoloDecision.confidence >= 2.0 ? 'Founder Leads' : 'Founder Advises';
+            parts.push(`⚡ ${authorityMarker}: ${yoloDecision.strategy} @ ${yoloDecision.confidence.toFixed(2)} (${yoloDecision.profile})`);
+
             if (yoloDecision.dampened && yoloDecision.dampenReason) {
-                parts.push(`🛡️ YOLO Dampening: ${yoloDecision.dampenReason}`);
+                parts.push(`🛡️ Founder Consideration: ${yoloDecision.dampenReason}`);
+            }
+
+            // Add mandate indicator for high conviction
+            if (yoloDecision.confidence >= 2.5) {
+                parts.push(`👑 Founder's Mandate: The Council follows.`);
             }
         }
 
@@ -54,7 +64,12 @@ export class MarieDirectiveService {
         // Phase 12: Active Self-Healing (Ghost Critic Injection)
         const activeCritique = this.council.blackboard.read('activeCritique');
         if (activeCritique) {
-            parts.push(`\n🚨 CRITICAL GHOST CRITIC FEEDBACK: "${activeCritique}"\nImmediate correction required.`);
+            // BALANCED SUPREMACY: Only show critique as critical if YOLO confidence is not high
+            const critiqueSeverity = yoloHighConfidence ? 'Council Advisory' : 'Critical';
+            parts.push(`\n🚨 ${critiqueSeverity} FEEDBACK: "${activeCritique}"`);
+            if (!yoloHighConfidence) {
+                parts.push(`Immediate correction required.`);
+            }
             this.council.blackboard.clear('activeCritique'); // Consume the critique
         }
 
