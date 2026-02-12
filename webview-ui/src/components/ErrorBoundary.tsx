@@ -21,6 +21,19 @@ export class ErrorBoundary extends Component<Props, State> {
 
     public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         console.error("[Marie UI] Uncaught error:", error, errorInfo);
+        // STABILITY: Report error back to extension host for centralized logging
+        import('../utils/vscode').then(({ vscode }) => {
+            vscode.postMessage({
+                type: 'error',
+                value: {
+                    message: error.message || 'Unknown Error',
+                    stack: error.stack ?? undefined,
+                    componentStack: errorInfo.componentStack ?? undefined
+                }
+            });
+        }).catch(() => {
+            // Fallback if import fails
+        });
     }
 
     public render() {

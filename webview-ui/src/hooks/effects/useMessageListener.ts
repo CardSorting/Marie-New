@@ -37,21 +37,49 @@ export function useMessageListener({ registry, context }: MessageListenerProps):
     }, [registry, context]);
 
     useEffect(() => {
-        const handleMessage = (event: MessageEvent) => {
-            const message = event.data;
-            const messageType = message?.type as string;
+        const messageQueue: MessageEvent[] = [];
+        let isProcessing = false;
 
-            if (!messageType) return;
+        const processQueue = () => {
+            if (messageQueue.length === 0) {
+                isProcessing = false;
+                return;
+            }
 
-            // Look up the handler in the registry
-            const handler = registryRef.current[messageType];
+            isProcessing = true;
 
-            if (handler) {
-                try {
-                    handler(message, contextRef.current);
-                } catch (err) {
-                    console.error(`[useMessageListener] Handler crashed for type "${messageType}":`, err);
+            // Process a chunk of messages to prevent long-tasks if the queue is somehow massive
+            // 50 is a safe upper bound for one frame
+            const batch = messageQueue.splice(0, 50);
+
+            for (const event of batch) {
+                const message = event.data;
+                const messageType = message?.type as string;
+
+                if (!messageType) continue;
+
+                const handler = registryRef.current[messageType];
+                if (handler) {
+                    try {
+                        handler(message, contextRef.current);
+                    } catch (err) {
+                        console.error(`[useMessageListener] Handler crashed for type "${messageType}":`, err);
+                    }
                 }
+            }
+
+            if (messageQueue.length > 0) {
+                // Continue in next microtask if still more to do
+                queueMicrotask(processQueue);
+            } else {
+                isProcessing = false;
+            }
+        };
+
+        const handleMessage = (event: MessageEvent) => {
+            messageQueue.push(event);
+            if (!isProcessing) {
+                queueMicrotask(processQueue);
             }
         };
 

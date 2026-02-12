@@ -2,6 +2,7 @@ import React from 'react';
 import { Message } from './Message';
 import { WelcomeScreen } from './WelcomeScreen';
 import type { MessageType, MarieStatus, StreamState } from '../types';
+import { ErrorBoundary } from './ErrorBoundary';
 
 interface MessageListProps {
     messages: MessageType[];
@@ -30,7 +31,18 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
     onSendMessage,
     onNewSession
 }) {
+    const [showHistory, setShowHistory] = React.useState(false);
     const safeMessages = Array.isArray(messages) ? messages : [];
+
+    // STABILITY: Windowing/History Collapsing logic
+    // We only show the last 30 messages by default to prevent DOM bloat in long sessions
+    const WINDOW_SIZE = 30;
+    const hasLargeHistory = safeMessages.length > WINDOW_SIZE + 10;
+    const displayMessages = (hasLargeHistory && !showHistory)
+        ? safeMessages.slice(-WINDOW_SIZE)
+        : safeMessages;
+    const historyCount = safeMessages.length - displayMessages.length;
+
     const lastMsg = safeMessages.length > 0 ? safeMessages[safeMessages.length - 1] : null;
 
     // Optimistic working state: if marieStatus is 'thinking', we are working even if stream hasn't started
@@ -67,31 +79,44 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
                 <WelcomeScreen onAction={onSendMessage} onNewSession={onNewSession} />
             ) : (
                 <>
-                    {safeMessages.map((msg, i) => {
-                        const isLast = i === safeMessages.length - 1;
-                        const prevMsg = i > 0 ? safeMessages[i - 1] : null;
+                    {hasLargeHistory && !showHistory && (
+                        <div className="history-expansion-link" onClick={() => setShowHistory(true)}>
+                            Show {historyCount} previous messages...
+                        </div>
+                    )}
+
+                    {displayMessages.map((msg, i) => {
+                        // Create a stable key combining timestamp and content hash if possible
+                        // Using actual index in safeMessages if we are windowing to maintain continuity
+                        const globalIndex = safeMessages.length - displayMessages.length + i;
+                        const messageKey = `${msg.timestamp}-${msg.role}-${globalIndex}`;
+
+                        const isLast = globalIndex === safeMessages.length - 1;
+                        const prevMsg = globalIndex > 0 ? safeMessages[globalIndex - 1] : null;
                         const hideMetadata = !!(prevMsg && prevMsg.role === msg.role && prevMsg.variant !== 'tool-call' && msg.variant !== 'tool-call');
                         const activeStream = getActiveStream(isLast, msg.role);
 
                         return (
-                            <Message
-                                key={i}
-                                role={msg.role}
-                                text={msg.text}
-                                timestamp={msg.timestamp}
-                                variant={msg.variant}
-                                toolName={msg.toolName}
-                                toolInput={msg.toolInput}
-                                diff={msg.diff}
-                                hideMetadata={hideMetadata}
-                                stream={activeStream}
-                            />
+                            <ErrorBoundary key={messageKey}>
+                                <Message
+                                    role={msg.role}
+                                    text={msg.text}
+                                    timestamp={msg.timestamp}
+                                    variant={msg.variant}
+                                    toolName={msg.toolName}
+                                    toolInput={msg.toolInput}
+                                    diff={msg.diff}
+                                    hideMetadata={hideMetadata}
+                                    stream={activeStream}
+                                />
+                            </ErrorBoundary>
                         );
                     })}
 
                     {/* Work-in-progress Ghost Message */}
                     {isMarieWorking && (!lastMsg || lastMsg.role !== 'marie' || (lastMsg.variant === 'tool-call' && stream.streamStage !== 'responding')) && (
                         <Message
+                            key="ghost-message"
                             role="marie"
                             variant="thinking"
                             stream={{
@@ -113,14 +138,15 @@ export const MessageList = React.memo<MessageListProps>(function MessageList({
             )}
         </div >
     );
-}, (prevProps, nextProps) => {
-    // Custom comparison function for React.memo
-    // Only re-render if messages, stream state, or marieStatus actually changed
-    return (
-        prevProps.messages === nextProps.messages &&
-        prevProps.marieStatus === nextProps.marieStatus &&
-        prevProps.stream.streamStage === nextProps.stream.streamStage &&
-        prevProps.stream.completionPercent === nextProps.stream.completionPercent &&
-        prevProps.hasUnreadMessages === nextProps.hasUnreadMessages
-    );
-});
+},
+    (prevProps, nextProps) => {
+        // Custom comparison function for React.memo
+        // Only re-render if messages, stream state, or marieStatus actually changed
+        return (
+            prevProps.messages === nextProps.messages &&
+            prevProps.marieStatus === nextProps.marieStatus &&
+            prevProps.stream.streamStage === nextProps.stream.streamStage &&
+            prevProps.stream.completionPercent === nextProps.stream.completionPercent &&
+            prevProps.hasUnreadMessages === nextProps.hasUnreadMessages
+        );
+    });

@@ -17498,12 +17498,22 @@ var MarieToolProcessor = class _MarieToolProcessor {
           await backupFile(input.dest);
         }
       }
-      const result = await withRetry(
+      let result = await withRetry(
         () => tool.execute(input, void 0, signal),
         _MarieToolProcessor.RETRY_CONFIG,
         `Tool: ${toolCall.name}`,
         signal
       );
+      if (typeof result === "string" && result.length > 512 * 1024) {
+        console.warn(`[MarieStability] Tool ${toolCall.name} output exceeded 512KB. Truncating at source.`);
+        result = result.substring(0, 512 * 1024) + "\n\n\u{1F6A8} STABILITY ALERT: Output truncated at 512KB to prevent Extension Host lag.";
+      } else if (result && typeof result === "object") {
+        const json = JSON.stringify(result);
+        if (json.length > 512 * 1024) {
+          console.warn(`[MarieStability] Tool ${toolCall.name} JSON output exceeded 512KB. Truncating at source.`);
+          result = json.substring(0, 512 * 1024) + "\n\n\u{1F6A8} STABILITY ALERT: JSON output truncated at 512KB.";
+        }
+      }
       clearBackups();
       this.failureCircuitBreaker.delete(name);
       const toolDurationMs = Date.now() - toolStartTime;
@@ -19244,6 +19254,57 @@ var CouncilMoods = class {
   }
 };
 
+// src/infrastructure/ai/core/MarieStabilityMonitor.ts
+var MarieStabilityMonitor = class {
+  static lag = 0;
+  static interval = null;
+  static lastTick = Date.now();
+  static cooldownActive = false;
+  static start() {
+    if (this.interval)
+      return;
+    this.lastTick = Date.now();
+    this.interval = setInterval(() => {
+      const now = Date.now();
+      const drift = now - this.lastTick - 1e3;
+      this.lag = Math.max(0, drift);
+      this.lastTick = now;
+      if (this.lag > 150) {
+        console.warn(`[MarieStabilityMonitor] CRITICAL EVENT LOOP LAG: ${this.lag}ms. Triggering UI preservation cooldown.`);
+        this.cooldownActive = true;
+      } else if (this.lag < 50) {
+        this.cooldownActive = false;
+      }
+    }, 1e3);
+    if (this.interval.unref) {
+      this.interval.unref();
+    }
+  }
+  static stop() {
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = null;
+    }
+  }
+  static isHighPressure() {
+    const mem = process.memoryUsage();
+    const heapPressure = mem.heapUsed / mem.heapTotal > 0.85;
+    return this.lag > 100 || heapPressure || this.cooldownActive;
+  }
+  static getLag() {
+    return this.lag;
+  }
+  static getMetrics() {
+    const mem = process.memoryUsage();
+    return {
+      lagMs: this.lag,
+      heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
+      heapTotalMb: Math.round(mem.heapTotal / 1024 / 1024),
+      cooldown: this.cooldownActive
+    };
+  }
+};
+
 // src/infrastructure/ai/council/AgentCoordination.ts
 var AgentCoordination = class {
   constructor(council) {
@@ -20782,6 +20843,12 @@ var MarieCouncil = class {
   }
   decayFlowIfStale() {
     const elapsed = Date.now() - this.state.lastToolTimestamp;
+    if (MarieStabilityMonitor.isHighPressure()) {
+      this.updateFlowState(-1);
+      if (this.moods.currentMood !== "CAUTIOUS" && this.moods.currentMood !== "FRICTION") {
+        this.moods.setMood("CAUTIOUS");
+      }
+    }
     if (elapsed > 12e4) {
       this.updateFlowState(-1);
       this.state.lastToolTimestamp = Date.now();
@@ -22280,57 +22347,6 @@ var MariePulseService = class {
   }
 };
 
-// src/infrastructure/ai/core/MarieStabilityMonitor.ts
-var MarieStabilityMonitor = class {
-  static lag = 0;
-  static interval = null;
-  static lastTick = Date.now();
-  static cooldownActive = false;
-  static start() {
-    if (this.interval)
-      return;
-    this.lastTick = Date.now();
-    this.interval = setInterval(() => {
-      const now = Date.now();
-      const drift = now - this.lastTick - 1e3;
-      this.lag = Math.max(0, drift);
-      this.lastTick = now;
-      if (this.lag > 150) {
-        console.warn(`[MarieStabilityMonitor] CRITICAL EVENT LOOP LAG: ${this.lag}ms. Triggering UI preservation cooldown.`);
-        this.cooldownActive = true;
-      } else if (this.lag < 50) {
-        this.cooldownActive = false;
-      }
-    }, 1e3);
-    if (this.interval.unref) {
-      this.interval.unref();
-    }
-  }
-  static stop() {
-    if (this.interval) {
-      clearInterval(this.interval);
-      this.interval = null;
-    }
-  }
-  static isHighPressure() {
-    const mem = process.memoryUsage();
-    const heapPressure = mem.heapUsed / mem.heapTotal > 0.85;
-    return this.lag > 100 || heapPressure || this.cooldownActive;
-  }
-  static getLag() {
-    return this.lag;
-  }
-  static getMetrics() {
-    const mem = process.memoryUsage();
-    return {
-      lagMs: this.lag,
-      heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
-      heapTotalMb: Math.round(mem.heapTotal / 1024 / 1024),
-      cooldown: this.cooldownActive
-    };
-  }
-};
-
 // src/infrastructure/ai/core/ReasoningBudget.ts
 var ReasoningBudget = class _ReasoningBudget {
   iterations = [];
@@ -22700,12 +22716,22 @@ var MarieEngine = class _MarieEngine {
             }
             const target = input.path || input.targetFile || input.file || "GLOBAL";
             const contextId = tracker.getRun().runId;
-            (async () => {
+            const executeWithPressureAwareness = async () => {
+              if (MarieStabilityMonitor.isHighPressure()) {
+                tracker.emitEvent({
+                  type: "reasoning",
+                  runId: tracker.getRun().runId,
+                  text: `\u{1F422} HIGH PRESSURE DETECTED: Sequentializing tool ${tb.name} to preserve stability...`,
+                  elapsedMs: tracker.elapsedMs()
+                });
+                await this.lockManager.waitForAll();
+                await new Promise((resolve2) => setTimeout(resolve2, 200));
+              }
               const isWrite = ["write_to_file", "replace_file_content", "multi_replace_file_content", "run_command", "delete_file"].includes(tb.name);
               await this.lockManager.acquireLock(target, isWrite, signal, contextId);
               const selfPromise = executeTool({ id: tb.id, name: tb.name, input }).then((res) => {
                 const resultString = typeof res === "string" ? res : JSON.stringify(res);
-                if (resultString.length > 2 * 1024 * 1024) {
+                if (resultString.length > 512 * 1024) {
                   return {
                     ...typeof res === "object" ? res : { content: resultString },
                     content: resultString.substring(0, 512 * 1024) + "\n\n\u{1F6A8} STABILITY ALERT: Massive tool output truncated early (512KB limit)."
@@ -22715,7 +22741,8 @@ var MarieEngine = class _MarieEngine {
                 return res;
               });
               this.lockManager.registerExecution(target, isWrite, selfPromise, contextId);
-            })();
+            };
+            executeWithPressureAwareness();
           }
         } else if (event.type === "usage") {
           tracker.getRun().usage = event.usage;
@@ -22878,63 +22905,75 @@ var MarieSanitizer = class {
   static MAX_DEPTH = 10;
   static STRING_LIMIT = 5e3;
   static BREADTH_LIMIT = 100;
-  // Prevent massive objects with thousands of keys
+  static GLOBAL_MAX_SIZE = 512 * 1024;
+  // 512KB total safety cap
   /**
    * Sanitizes an object for safe JSON serialization and bridge transport.
    * @param obj The object to sanitize.
    */
   static sanitize(obj) {
     const seen = /* @__PURE__ */ new WeakSet();
-    return this.internalSanitize(obj, 0, seen);
-  }
-  static internalSanitize(obj, depth, seen) {
-    if (depth > this.MAX_DEPTH)
-      return "[Max Depth Reached]";
-    if (obj === null || obj === void 0)
-      return obj;
-    const type = typeof obj;
-    if (type === "string") {
-      if (obj.length > this.STRING_LIMIT) {
-        return obj.substring(0, this.STRING_LIMIT) + "... [Truncated]";
-      }
-      return obj;
-    }
-    if (type === "number" || type === "boolean")
-      return obj;
-    if (type === "function")
-      return "[Function]";
-    if (type === "symbol")
-      return "[Symbol]";
-    if (type === "object") {
-      if (seen.has(obj))
-        return "[Circular Reference]";
-      seen.add(obj);
-      if (Array.isArray(obj)) {
-        const arr = obj.slice(0, this.BREADTH_LIMIT).map((item) => this.internalSanitize(item, depth + 1, seen));
-        if (obj.length > this.BREADTH_LIMIT) {
-          arr.push(`... [${obj.length - this.BREADTH_LIMIT} items truncated]`);
+    let totalSize = 0;
+    const sanitizer = (val, depth) => {
+      if (totalSize > this.GLOBAL_MAX_SIZE)
+        return "[Global Size Limit Reached]";
+      if (depth > this.MAX_DEPTH)
+        return "[Max Depth Reached]";
+      if (val === null || val === void 0)
+        return val;
+      const type = typeof val;
+      if (type === "string") {
+        const effectiveLength = Math.min(val.length, this.STRING_LIMIT);
+        totalSize += effectiveLength;
+        if (val.length > this.STRING_LIMIT) {
+          return val.substring(0, this.STRING_LIMIT) + "... [Truncated]";
         }
-        return arr;
+        return val;
       }
-      const sanitized = {};
-      const keys = Object.keys(obj);
-      const limitedKeys = keys.slice(0, this.BREADTH_LIMIT);
-      for (const key of limitedKeys) {
-        if (key.startsWith("_") || key === "extensionContext" || key === "provider") {
-          continue;
+      if (type === "number") {
+        totalSize += 8;
+        return val;
+      }
+      if (type === "boolean") {
+        totalSize += 4;
+        return val;
+      }
+      if (type === "function")
+        return "[Function]";
+      if (type === "symbol")
+        return "[Symbol]";
+      if (type === "object") {
+        if (seen.has(val))
+          return "[Circular Reference]";
+        seen.add(val);
+        if (Array.isArray(val)) {
+          const arr = val.slice(0, this.BREADTH_LIMIT).map((item) => sanitizer(item, depth + 1));
+          if (val.length > this.BREADTH_LIMIT) {
+            arr.push(`... [${val.length - this.BREADTH_LIMIT} items truncated]`);
+          }
+          return arr;
         }
-        try {
-          sanitized[key] = this.internalSanitize(obj[key], depth + 1, seen);
-        } catch (e2) {
-          sanitized[key] = "[Unreadable Property]";
+        const sanitized = {};
+        const keys = Object.keys(val);
+        const limitedKeys = keys.slice(0, this.BREADTH_LIMIT);
+        for (const key of limitedKeys) {
+          if (key.startsWith("_") || key === "extensionContext" || key === "provider")
+            continue;
+          try {
+            totalSize += key.length;
+            sanitized[key] = sanitizer(val[key], depth + 1);
+          } catch {
+            sanitized[key] = "[Unreadable]";
+          }
         }
+        if (keys.length > this.BREADTH_LIMIT) {
+          sanitized["_truncated"] = `${keys.length - this.BREADTH_LIMIT} properties truncated`;
+        }
+        return sanitized;
       }
-      if (keys.length > this.BREADTH_LIMIT) {
-        sanitized["_truncated"] = `${keys.length - this.BREADTH_LIMIT} properties truncated`;
-      }
-      return sanitized;
-    }
-    return String(obj);
+      return String(val);
+    };
+    return sanitizer(obj, 0);
   }
 };
 
@@ -26297,6 +26336,7 @@ init_ProcessRegistry();
 function activate(context) {
   console.log("Marie is waking up... \u2728");
   HealthService.checkDependencies().catch((e2) => console.error("Health Check failed", e2));
+  MarieStabilityMonitor.start();
   const joyLogService = new JoyLogService(context);
   ContextArchiveService.init(context);
   let latestRunContext = {};

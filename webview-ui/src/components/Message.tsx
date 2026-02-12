@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import React, { useState, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { MarieMascot, UserIcon, CopyIcon, CheckIcon } from '../plumbing/ui/Icons'
@@ -12,6 +12,36 @@ import { ObjectiveRoadmap } from './ObjectiveRoadmap'
 import { WalkthroughCard } from './WalkthroughCard'
 import { ClockIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import type { StreamStage, ProgressObjective } from '../types'
+
+const ProgressRail = React.memo(({ percent }: { percent: number }) => (
+    <div className="message-progress-rail" style={{ width: `${percent}%` }} />
+));
+
+const MessageStatusBadge = React.memo(({ semanticContext, activeObjective, showRoadmap, onToggleRoadmap, hasObjectives }: {
+    semanticContext: string;
+    activeObjective?: string;
+    showRoadmap: boolean;
+    onToggleRoadmap: () => void;
+    hasObjectives: boolean;
+}) => (
+    <div className="message-status-badge-container">
+        <div className="message-status-badge stage-flash">
+            <span className="badge-orbit"></span>
+            <span className="badge-text">{semanticContext}</span>
+        </div>
+        {activeObjective && (
+            <div className="active-objective-label fade-in-out">
+                Target: {activeObjective}
+            </div>
+        )}
+        {hasObjectives && (
+            <button className="roadmap-toggle-pill" onClick={onToggleRoadmap}>
+                {showRoadmap ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />}
+                Roadmap
+            </button>
+        )}
+    </div>
+));
 
 interface MessageProps {
     role: 'user' | 'marie'
@@ -35,18 +65,19 @@ interface MessageProps {
     }
 }
 
-export function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff, hideMetadata, stream }: MessageProps) {
+export const Message = React.memo(function Message({ role, text, variant = 'default', timestamp, toolName, toolInput, diff, hideMetadata, stream }: MessageProps) {
     const senderName = role === 'marie' ? 'Marie' : 'You';
     const [copied, setCopied] = useState(false);
-
     const [showRoadmap, setShowRoadmap] = useState(false);
 
     const isCurrentStreaming = !!stream && variant !== 'default' && role === 'marie';
     const completionPercent = stream?.completionPercent ?? 0;
 
     // Semantic Context derivation
-    const semanticContext = stream?.currentStepLabel || stream?.activeFilePath || stream?.stage?.replace('_', ' ');
-    const activeObjective = stream?.activeObjective;
+    const semanticContext = useMemo(() =>
+        stream?.currentStepLabel || stream?.activeFilePath || stream?.stage?.replace('_', ' '),
+        [stream?.currentStepLabel, stream?.activeFilePath, stream?.stage]
+    );
 
     const formatTime = (ms: number) => {
         const seconds = Math.floor(ms / 1000);
@@ -106,26 +137,16 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
                 )}
                 <div className={`message-bubble ${role} ${variant === 'thinking' ? 'thinking-bubble' : ''} ${variant === 'tool-call' ? 'tool-call-bubble' : ''} ${isCurrentStreaming ? 'is-streaming' : ''} ${stream?.waitingForApproval ? 'blocked-pulse' : ''}`}>
                     {isCurrentStreaming && (
-                        <div className="message-progress-rail" style={{ width: `${completionPercent}%` }} />
+                        <ProgressRail percent={completionPercent} />
                     )}
-                    {isCurrentStreaming && stream.stage !== 'thinking' && (
-                        <div key={stream.stage} className="message-status-badge-container">
-                            <div className="message-status-badge stage-flash">
-                                <span className="badge-orbit"></span>
-                                <span className="badge-text">{semanticContext}</span>
-                            </div>
-                            {activeObjective && (
-                                <div className="active-objective-label fade-in-out">
-                                    Target: {activeObjective}
-                                </div>
-                            )}
-                            {stream.objectives && stream.objectives.length > 0 && (
-                                <button className="roadmap-toggle-pill" onClick={() => setShowRoadmap(!showRoadmap)}>
-                                    {showRoadmap ? <ChevronUpIcon size={10} /> : <ChevronDownIcon size={10} />}
-                                    Roadmap
-                                </button>
-                            )}
-                        </div>
+                    {isCurrentStreaming && stream?.stage !== 'thinking' && semanticContext && (
+                        <MessageStatusBadge
+                            semanticContext={semanticContext}
+                            activeObjective={stream?.activeObjective}
+                            showRoadmap={showRoadmap}
+                            onToggleRoadmap={() => setShowRoadmap(!showRoadmap)}
+                            hasObjectives={!!(stream?.objectives && stream.objectives.length > 0)}
+                        />
                     )}
                     {variant === 'thinking' ? (
                         <>
@@ -271,4 +292,26 @@ export function Message({ role, text, variant = 'default', timestamp, toolName, 
             </div>
         </div>
     )
-}
+}, (prev, next) => {
+    // Custom comparison to minimize re-renders during high-velocity streaming
+    if (prev.role !== next.role || prev.text !== next.text || prev.variant !== next.variant || prev.timestamp !== next.timestamp || prev.hideMetadata !== next.hideMetadata) return false;
+    if (prev.toolName !== next.toolName) return false;
+
+    // Deep compare toolInput ONLY if it's not a string (streaming text)
+    if (typeof next.toolInput === 'string') {
+        if (prev.toolInput !== next.toolInput) return false;
+    } else if (JSON.stringify(prev.toolInput) !== JSON.stringify(next.toolInput)) {
+        return false;
+    }
+
+    // Stream comparison - only re-render if essential metrics CHANGED
+    return (
+        prev.stream?.stage === next.stream?.stage &&
+        prev.stream?.completionPercent === next.stream?.completionPercent &&
+        prev.stream?.activeFilePath === next.stream?.activeFilePath &&
+        prev.stream?.reasoning === next.stream?.reasoning &&
+        prev.stream?.waitingForApproval === next.stream?.waitingForApproval &&
+        prev.stream?.currentStepLabel === next.stream?.currentStepLabel &&
+        prev.stream?.activeObjective === next.stream?.activeObjective
+    );
+});

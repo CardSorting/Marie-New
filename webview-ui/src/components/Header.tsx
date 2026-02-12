@@ -1,3 +1,4 @@
+import React from 'react';
 import { ClockIcon, ChevronDownIcon, SparkleIcon } from '../plumbing/ui/Icons'
 import type { Settings, MarieStatus, StreamStage } from '../types';
 
@@ -16,7 +17,7 @@ interface HeaderProps {
     isLoadingModels: boolean;
 }
 
-export function Header({
+export const Header = React.memo(function Header({
     onNewChat,
     onOpenHistory,
     activeFile,
@@ -126,4 +127,4 @@ export function Header({
             </div>
         </header>
     )
-}
+});

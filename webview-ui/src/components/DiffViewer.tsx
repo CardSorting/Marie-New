@@ -36,7 +36,7 @@ const getStyle = async () => {
 // Constants & Configuration
 // ─────────────────────────────────────────────────────────────────────────────
 
-const VIRTUALIZATION_THRESHOLD = 200;
+const VIRTUALIZATION_THRESHOLD = 150; // Lowered for better performance on mid-range devices
 const DEFAULT_CONTEXT_LINES = 3;
 const LINE_HEIGHT_PX = 22;
 const OVERSCAN_COUNT = 5;
@@ -254,8 +254,9 @@ export const DiffViewer = memo(function DiffViewer({
     // Determine if we should use virtualization
     const shouldVirtualize = enableVirtualization && displayLines.length > VIRTUALIZATION_THRESHOLD;
 
-    // Use syntax highlighting only for smaller diffs
-    const useSyntaxHighlighting = diffLines.length < 500;
+    // STABILITY: Only use syntax highlighting for smaller, static diffs.
+    // Highlighting is heavy and can cause frame drops during and after streaming.
+    const useSyntaxHighlighting = !isStreaming && diffLines.length < 300;
 
     // Virtual scroll state
     const virtualState = useVirtualScroll(

@@ -21,6 +21,7 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
         { name: '/help', description: 'Show available commands' }
     ];
 
+    const MAX_INPUT_LENGTH = 50000; // 50k chars is plenty for most requests, prevents UI lockup
     const filteredCommands = commands.filter(c => c.name.startsWith(input.toLowerCase()));
 
     // Auto-resize textarea
@@ -30,6 +31,27 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
             textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 200)}px`;
         }
     }, [input]);
+
+    const handleInput = (val: string) => {
+        if (val.length > MAX_INPUT_LENGTH) {
+            setInput(val.substring(0, MAX_INPUT_LENGTH));
+            // Trigger a minor "warning" pulse or similar if we had a dedicated toast/status
+        } else {
+            setInput(val);
+        }
+    };
+
+    const handlePaste = (e: React.ClipboardEvent) => {
+        const paste = e.clipboardData.getData('text');
+        if (paste.length > MAX_INPUT_LENGTH) {
+            // If they paste something massive, truncate it and notify
+            e.preventDefault();
+            const truncated = paste.substring(0, MAX_INPUT_LENGTH);
+            setInput(prev => prev + truncated);
+            // We could show a toast here if we had access to the toast system, 
+            // but for now truncation is at least a safety guard.
+        }
+    };
 
     useEffect(() => {
         // Check if input changed from previous render
@@ -87,6 +109,8 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
         }
     };
 
+    const isNearLimit = input.length > MAX_INPUT_LENGTH * 0.8;
+
     return (
         <div className="input-area">
             {showSuggestions && filteredCommands.length > 0 && (
@@ -103,16 +127,22 @@ export function InputArea({ onSend, onStop, disabled, isLoading, placeholder }: 
                     ))}
                 </div>
             )}
-            <div className={`input-wrapper ${isLoading ? 'loading' : ''}`}>
+            <div className={`input-wrapper ${isLoading ? 'loading' : ''} ${isNearLimit ? 'near-limit' : ''}`}>
                 <textarea
                     ref={textareaRef}
                     value={input}
-                    onChange={(e) => setInput(e.target.value)}
+                    onChange={(e) => handleInput(e.target.value)}
+                    onPaste={handlePaste}
                     onKeyDown={handleKeyDown}
                     placeholder={placeholder || "Ask Marie..."}
                     disabled={disabled || isLoading}
                     rows={1}
                 />
+                {isNearLimit && (
+                    <div className="char-limit-indicator">
+                        {input.length} / {MAX_INPUT_LENGTH}
+                    </div>
+                )}
                 <button
                     className={`send-button ${isLoading ? 'stop-button' : ''}`}
                     onClick={() => handleSend()}

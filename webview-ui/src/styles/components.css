@@ -138,6 +138,20 @@
     padding: 4px 0;
 }
 
+.input-wrapper.near-limit {
+    border-color: var(--vscode-inputValidation-warningBorder, #fbbf24);
+}
+
+.char-limit-indicator {
+    position: absolute;
+    bottom: -18px;
+    right: 12px;
+    font-size: 10px;
+    color: var(--vscode-inputValidation-warningForeground, #fbbf24);
+    font-weight: 500;
+    animation: fadeIn 0.2s ease-out;
+}
+
 .send-button {
     background: var(--accent-gradient);
     color: white;

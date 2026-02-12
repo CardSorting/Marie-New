@@ -76,7 +76,8 @@ export function useMarie() {
 
             const sanitizeForPersistence = (obj: any): any => {
                 const seen = new WeakSet();
-                const MAX_DEPTH = 6;
+                const MAX_DEPTH = 5; // Slightly shallower for safety
+                const MAX_MSG_HISTORY = 100; // Cap persistent history per session
 
                 const internalSanitize = (val: any, depth: number): any => {
                     if (depth > MAX_DEPTH) return undefined;
@@ -86,19 +87,24 @@ export function useMarie() {
                     if (type === "string" || type === "number" || type === "boolean") return val;
                     if (type !== "object") return undefined;
 
+                    // Circularity check
                     if (seen.has(val)) return undefined;
                     seen.add(val);
 
                     if (Array.isArray(val)) {
-                        return val.slice(0, 100).map(item => internalSanitize(item, depth + 1));
+                        // Limit array persistence for extreme cases
+                        const cap = depth === 1 && Array.isArray(val) && val.length > MAX_MSG_HISTORY ? MAX_MSG_HISTORY : 200;
+                        return val.slice(0, cap).map(item => internalSanitize(item, depth + 1));
                     }
 
                     const sanitized: any = {};
-                    for (const key in val) {
-                        if (Object.prototype.hasOwnProperty.call(val, key)) {
-                            if (key.startsWith('$$') || (key.startsWith('_') && key !== '_id')) continue;
-                            sanitized[key] = internalSanitize(val[key], depth + 1);
-                        }
+                    let keys = Object.keys(val);
+                    // Prevent huge objects from crashing the bridge
+                    if (keys.length > 100) keys = keys.slice(0, 100);
+
+                    for (const key of keys) {
+                        if (key.startsWith('$$') || (key.startsWith('_') && key !== '_id')) continue;
+                        sanitized[key] = internalSanitize(val[key], depth + 1);
                     }
                     return sanitized;
                 };
@@ -111,7 +117,24 @@ export function useMarie() {
                 }
             };
 
-            vscode.setState(sanitizeForPersistence(stateToPersist));
+            const sanitized = sanitizeForPersistence(stateToPersist);
+
+            // Final safety check: if sanitized state is somehow still massive, don't persist it
+            // as it might crash the webview-host bridge (IPC limit)
+            const serializedLength = JSON.stringify(sanitized).length;
+            if (serializedLength > 800000) { // ~800KB limit for VS Code persistence safety
+                console.warn("[useMarie] State too large to persist safely:", serializedLength);
+                // Maybe persist only settings and session metadata in extreme cases?
+                vscode.setState({
+                    settings: chat.state.settings,
+                    sessions: chat.state.sessions,
+                    currentSessionId: chat.state.currentSessionId,
+                    _warning: "History too large for persistence"
+                });
+            } else {
+                vscode.setState(sanitized);
+            }
+
             persistenceTimerRef.current = null;
         }, 500);
 

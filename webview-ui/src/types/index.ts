@@ -115,6 +115,7 @@ export type WebviewToExtensionMessage =
     | { type: 'openFile'; value: string }
     | { type: 'showDiff'; value: { modified: string; fileName: string } }
     | { type: 'requestRunState' }
+    | { type: 'error'; value: { message: string, stack?: string, componentStack?: string } }
     | { command: 'executeTool'; tool: string; args: unknown }; // Legacy format support or standardization?
 
 export interface ChatState {

@@ -33,15 +33,21 @@ export function useScroll(messages: MessageType[], marieStatus: MarieStatus) {
         setShowScrollButton(false);
     }, []);
 
-    // Handle scroll events - update button visibility
+    // Handle scroll events - update button visibility (throttled)
+    const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const handleScroll = useCallback(() => {
-        const atBottom = checkIsAtBottom();
-        isAtBottomRef.current = atBottom;
-        setShowScrollButton(!atBottom);
+        if (scrollTimerRef.current) return;
 
-        if (atBottom) {
-            setHasUnreadMessages(false);
-        }
+        scrollTimerRef.current = setTimeout(() => {
+            const atBottom = checkIsAtBottom();
+            isAtBottomRef.current = atBottom;
+            setShowScrollButton(!atBottom);
+
+            if (atBottom) {
+                setHasUnreadMessages(false);
+            }
+            scrollTimerRef.current = null;
+        }, 100);
     }, [checkIsAtBottom]);
 
     // Auto-scroll logic - only if user is at bottom
